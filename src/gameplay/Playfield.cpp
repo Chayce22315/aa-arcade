@@ -90,6 +90,15 @@ void Playfield::stopForClock(std::uint64_t tick) {
 }
 
 bool Playfield::absorb(std::uint64_t tick, std::size_t flyingIndex) {
+    if (untouchable_) { // the SPINDLE buff: bounces back, nothing is used up, but the launcher waits
+        ++newBounces_;
+        flying_.erase(flying_.begin() + static_cast<std::ptrdiff_t>(flyingIndex));
+        ++queue_;
+        const auto lock = static_cast<std::uint64_t>(std::llround(powerup::kBounceLockSeconds * geom::kTickRate));
+        const auto interval = static_cast<std::uint64_t>(config_.minFireIntervalTicks);
+        lastFireTick_ = tick + (lock > interval ? lock - interval : 0); // canFireAt() opens again at tick + lock
+        return true;
+    }
     if (!shield_) return false;
     shield_ = false;
     shieldBreakTick_ = tick;
@@ -130,10 +139,11 @@ int Playfield::chainTicksLeft(std::uint64_t tick) const {
 
 void Playfield::setCombo(int combo) { combo_ = config_.fireEnabled ? std::clamp(combo, 0, std::max(0, config_.fireCombo - 1)) : 0; }
 
-void Playfield::scorePlacement(double nearestGap, std::uint64_t tick, bool ghost) {
+void Playfield::scorePlacement(double angle, double nearestGap, double nearestAngle, std::uint64_t tick, bool ghost) {
     // A ghost may land right on top of another needle: that is not a close call.
     const bool closeCall = !ghost && nearestGap < kCloseCallFactor * minSeparation_;
-    newPlacements_.push_back({closeCall, comboFill(), onFire(tick), config_.fireEnabled, gold(tick)});
+    if (closeCall) lastCloseCall_ = {tick, angle, nearestAngle};
+    newPlacements_.push_back({closeCall, onFire(tick), gold(tick), 1.0});
     if (config_.fireEnabled && !onFire(tick)) {
         const int points = closeCall ? 2 : 1;
         const bool chained = lastPlaceTick_ && tick <= *lastPlaceTick_ + static_cast<std::uint64_t>(config_.chainWindowTicks);
@@ -214,14 +224,20 @@ void Playfield::step(std::uint64_t tick, double dt, double angleBefore, double a
                         failCollision(tick, *hit, i);
                         return;
                     }
-                    double nearest = geom::kPi;
-                    for (double a : angles_) nearest = std::min(nearest, collision::angularDistance(rel, a));
+                    double nearest = geom::kPi, nearestAngle = rel;
+                    for (double a : angles_) {
+                        const double d = collision::angularDistance(rel, a);
+                        if (d < nearest) {
+                            nearest = d;
+                            nearestAngle = a;
+                        }
+                    }
                     attached_.push_back({rel, false, false, tick});
                     angles_.push_back(rel);
                     ++placed_;
                     ++revision_;
                     flying_.erase(flying_.begin() + static_cast<std::ptrdiff_t>(i));
-                    scorePlacement(nearest, tick, ghost);
+                    scorePlacement(rel, nearest, nearestAngle, tick, ghost);
                     claimAt(rel, tick);
                     continue;
                 }
@@ -250,6 +266,43 @@ std::vector<PowerupKind> Playfield::takeClaims() {
     std::vector<PowerupKind> out;
     out.swap(newClaims_);
     return out;
+}
+
+int Playfield::takeBounces() {
+    const int n = newBounces_;
+    newBounces_ = 0;
+    return n;
+}
+
+PowerCarry Playfield::takeCarry() const {
+    PowerCarry c;
+    // The round stopped for this station when it cleared or failed.
+    const std::uint64_t end = status_ == FieldStatus::Cleared ? clearTick_ : status_ == FieldStatus::Failed ? failTick_ : 0;
+    if (end == 0) return c;
+    const auto left = [end](std::uint64_t until) { return until > end ? static_cast<std::uint32_t>(until - end) : 0u; };
+    c.goldTicks = left(goldUntil_);
+    if (fireStart_ >= playStart_) c.fireTicks = left(fireUntil_); // lit this round; carried fire does not carry again
+    if (lastPlaceTick_ && combo_ > 0) c.chainTicks = left(*lastPlaceTick_ + static_cast<std::uint64_t>(config_.chainWindowTicks));
+    c.shield = shield_;
+    c.ghost = ghost_;
+    return c;
+}
+
+void Playfield::restoreCarry(const PowerCarry& c, std::uint64_t tick) {
+    playStart_ = tick;
+    if (c.goldTicks > 0) goldUntil_ = tick + c.goldTicks;
+    if (c.fireTicks > 0 && config_.fireEnabled) {
+        fireUntil_ = tick + c.fireTicks;
+        const auto total = static_cast<std::uint64_t>(std::max(1, config_.fireTicks));
+        fireStart_ = tick + c.fireTicks > total ? tick + c.fireTicks - total : 0; // the flame resumes where it was
+        if (fireStart_ >= tick) fireStart_ = tick > 0 ? tick - 1 : 0;            // and counts as lit before this round
+    }
+    if (c.chainTicks > 0 && combo_ > 0) {
+        const auto window = static_cast<std::uint64_t>(config_.chainWindowTicks);
+        lastPlaceTick_ = tick + c.chainTicks > window ? tick + c.chainTicks - window : 0;
+    }
+    shield_ = shield_ || c.shield;
+    ghost_ = ghost_ || c.ghost;
 }
 
 int Playfield::takeShieldBreaks() {

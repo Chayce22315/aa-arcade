@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <map>
 #include <span>
 #include <string_view>
@@ -19,6 +20,9 @@ enum class Align { Left, Center, Right };
 class Renderer2D {
 public:
     explicit Renderer2D(SDL_Renderer* renderer) : renderer_(renderer) {}
+    ~Renderer2D() { releaseLayers(); }
+    Renderer2D(const Renderer2D&) = delete;
+    Renderer2D& operator=(const Renderer2D&) = delete;
 
     void begin(Color clearColor);
     void end(); // flushes the batch
@@ -38,6 +42,26 @@ public:
     void text(std::string_view s, Vec2 pos, float capHeight, Color c, Align align = Align::Left, float thickness = 0.0f);
     static float textWidth(std::string_view s, float capHeight);
 
+    // A vertical colour gradient over a rectangle (top colour to bottom colour).
+    void gradientRect(const Rect& r, Color top, Color bottom);
+    // A texture drawn over dst with a vertical gradient tint (multiplied with the texture).
+    void gradientQuad(SDL_Texture* texture, const Rect& dst, Color top, Color bottom);
+
+    // Every vertex position is mapped p * scale + offset while a transform is pushed; transforms
+    // compose. Used to draw a lane's circle smaller, and a lane into a small layer.
+    void pushTransform(float scale, Vec2 offset);
+    void popTransform();
+
+    // Off-screen layers: everything drawn between beginLayer and endLayer goes into a w x h texture
+    // (one per slot, kept between frames) instead of the screen. beginLayer returns false when the
+    // renderer has no render targets; nothing is redirected then. endLayer returns the texture,
+    // filtered with nearest-neighbour sampling, so drawing it bigger gives chunky pixels.
+    bool beginLayer(int slot, int w, int h);
+    SDL_Texture* endLayer();
+    void releaseLayers(); // the GPU device was reset: textures are made again on next use
+    bool layersSupported() const { return layersSupported_; }
+    std::size_t layersDrawn() const { return layersDrawn_; }
+
     std::size_t lastVertexCount() const { return lastVertices_; }
     std::size_t lastDrawCalls() const { return lastCalls_; }
 
@@ -48,7 +72,24 @@ private:
     const std::vector<Vec2>& unitCircle(int segments);
     void flush();
 
+    struct Transform {
+        float scale = 1.0f;
+        Vec2 offset{0.0f, 0.0f};
+    };
+    struct Layer {
+        SDL_Texture* texture = nullptr;
+        int w = 0;
+        int h = 0;
+    };
+    static constexpr int kLayerSlots = 4;
+
     SDL_Renderer* renderer_ = nullptr;
+    std::vector<Transform> transforms_;
+    Transform current_;
+    std::array<Layer, kLayerSlots> layers_{};
+    int activeLayer_ = -1;
+    bool layersSupported_ = true;
+    std::size_t layersDrawn_ = 0;
     SDL_Texture* batchTexture_ = nullptr;
     std::vector<SDL_Vertex> vertices_;
     std::vector<int> indices_;

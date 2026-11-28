@@ -122,6 +122,7 @@ void AudioSystem::mix(int frames) {
         if (v.position >= v.clip->size()) v.clip = nullptr;
     }
     synth_.setCue(static_cast<MusicScene>(musicScene_.load()), musicIntensity_.load());
+    synth_.setFlavor(static_cast<MusicFlavor>(musicFlavor_.load()));
     synth_.render(buffer_.data(), frames, music_.load());
     for (float& s : buffer_) s = std::clamp(s * master, -1.0f, 1.0f);
 }

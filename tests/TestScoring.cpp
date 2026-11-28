@@ -7,28 +7,27 @@
 
 using namespace spindle::gameplay::scoring;
 
-TEST_CASE(score_needles_close_calls_combo_and_fire) {
+TEST_CASE(score_needles_close_calls_style_and_fire) {
     Placement plain;
     CHECK_EQ(placementPoints(plain, 1), std::int64_t{10});
     CHECK_EQ(placementPoints(plain, 4), std::int64_t{40});
     Placement close;
     close.closeCall = true;
     CHECK_EQ(placementPoints(close, 2), std::int64_t{30});
-    Placement combo;
-    combo.fireMeter = true;
-    combo.comboFill = 0.5;
-    CHECK_EQ(placementPoints(combo, 2), std::int64_t{30}); // 20 x 1.5
-    combo.comboFill = 7.0;                                 // clamped to a full meter
-    CHECK_EQ(placementPoints(combo, 1), std::int64_t{20});
-    Placement noMeter;
-    noMeter.comboFill = 1.0; // ignored without the fire meter
-    CHECK_EQ(placementPoints(noMeter, 1), std::int64_t{10});
+    Placement styled;
+    styled.styleMult = 1.5;
+    CHECK_EQ(placementPoints(styled, 2), std::int64_t{30}); // 20 x 1.5
+    styled.styleMult = 99.0;                                 // clamped to the top rank's x3
+    CHECK_EQ(placementPoints(styled, 1), std::int64_t{30});
+    styled.styleMult = 0.2;                                  // never below x1
+    CHECK_EQ(placementPoints(styled, 1), std::int64_t{10});
     Placement fire;
     fire.onFire = true;
-    fire.fireMeter = true;
-    fire.comboFill = 1.0;
+    fire.styleMult = 1.3;
     fire.closeCall = true;
-    CHECK_EQ(placementPoints(fire, 3), std::int64_t{90}); // (10+5) x 3 x 2, fire replaces the combo multiplier
+    CHECK_EQ(placementPoints(fire, 3), std::int64_t{117}); // (10+5) x 3 x 1.3 x 2: fire stacks on the rank
+    fire.gold = true;
+    CHECK_EQ(placementPoints(fire, 3), std::int64_t{234}); // and gold doubles again
     CHECK_EQ(placementPoints(plain, 0), std::int64_t{10}); // round numbers below 1 count as 1
     CHECK_EQ(burnPoints(3, 2), std::int64_t{30});
     CHECK_EQ(burnPoints(-1, 2), std::int64_t{0});

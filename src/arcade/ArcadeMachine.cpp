@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 
+#include "arcade/GameSounds.hpp"
 #include "engine/Log.hpp"
 #include "gameplay/Geometry.hpp"
 
@@ -378,17 +379,27 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     case ArcadeState::Initials: return {MusicScene::Match, 0.2f};
     case ArcadeState::Playing: break;
     }
-    if (!match_ || suspended_ || pausedForDisconnect()) return {MusicScene::Match, 0.0f};
-    if (match_->phase() == gameplay::MatchPhase::Tally || match_->over()) return {MusicScene::Match, 0.25f};
+    const audio::MusicFlavor flavor = musicFlavor(currentMode_);
+    if (!match_ || suspended_ || pausedForDisconnect()) return {MusicScene::Match, 0.0f, flavor};
+    if (match_->phase() == gameplay::MatchPhase::Tally || match_->over()) return {MusicScene::Match, 0.25f, flavor};
     const std::uint64_t now = match_->tickCount();
     float heat = 0.0f;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !match_->stationInRound(s)) continue;
         const gameplay::Playfield& f = match_->field(s);
-        if (f.onFire(now)) return {MusicScene::Match, 1.0f};
+        if (f.onFire(now) || (match_->participant(s) && match_->participant(s)->style.spindle())) return {MusicScene::Match, 1.0f, flavor};
         heat = std::max(heat, static_cast<float>(f.comboFill()));
     }
-    return {MusicScene::Match, 0.4f + 0.38f * heat};
+    return {MusicScene::Match, 0.4f + 0.38f * heat, flavor};
+}
+
+audio::MusicFlavor musicFlavor(gameplay::ModeId mode) {
+    switch (mode) {
+    case gameplay::ModeId::Blitz: return audio::MusicFlavor::Blitz;
+    case gameplay::ModeId::Chaos: return audio::MusicFlavor::Chaos;
+    case gameplay::ModeId::Daily: return audio::MusicFlavor::Daily;
+    default: return audio::MusicFlavor::Normal;
+    }
 }
 
 StationProgress ArcadeMachine::stationProgress(int station) const {
@@ -418,7 +429,7 @@ void ArcadeMachine::earned(int station, const std::vector<Achievement>& list) {
         log::info("arcade: P{} earned '{}'", station + 1, achievementInfo(a).name);
         if (station >= 0 && station < gameplay::kMaxStations) toastQueue_[static_cast<std::size_t>(station)].push_back(a);
     }
-    sound(audio::SoundId::Powerup);
+    sound(audio::SoundId::Achievement);
     events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, station});
 }
 
@@ -673,29 +684,61 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
     if (!match_->paused() && !demo) matchSeconds_ += gameplay::geom::kTickSeconds;
     if (!demo) updateProgress();
     tallySounds(demo);
+    // The ready pause's 3-2-1, counted out loud once per number (the "go" comes with RoundStarted).
+    if (const int n = match_->readyCount(); n != countSaid_) {
+        constexpr audio::SoundId kCount[] = {audio::SoundId::Count1, audio::SoundId::Count2, audio::SoundId::Count3};
+        if (n > 0) sound(kCount[n - 1], demo);
+        countSaid_ = n;
+    }
+    // Rank sounds only for the humans' own lanes (four CPUs climbing would never stop chirping).
+    const auto human = [&](int s) { return s >= 0 && s < gameplay::kMaxStations && lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human; };
     for (const gameplay::MatchEvent& e : match_->takeEvents()) {
         switch (e.type) {
         case gameplay::MatchEventType::RoundStarted:
             for (auto& b : bots_)
                 if (b) b->beginRound(match_->mutator() == gameplay::Mutator::Blind);
-            sound(audio::SoundId::RoundStart, demo);
+            sound(audio::SoundId::CountGo, demo);
             break;
         case gameplay::MatchEventType::NeedlePlaced:
-            sound(audio::SoundId::NeedleHit, demo);
+            sound(needleSound(match_->field(e.station), match_->tickCount()), demo);
             haptic(HapticKind::Tick, e.station, demo);
             break;
-        case gameplay::MatchEventType::CloseCall: haptic(HapticKind::CloseCall, e.station, demo); break;
+        case gameplay::MatchEventType::NeedleLaunched: {
+            // A fire needle whooshes, a ghost needle woos (the launch just happened, so it is the last in flight).
+            const gameplay::Playfield& f = match_->field(e.station);
+            if (!f.flying().empty() && f.flying().back().fire) sound(audio::SoundId::FireWhoosh, demo);
+            else if (!f.flying().empty() && f.flying().back().ghost) sound(audio::SoundId::GhostWoo, demo);
+            break;
+        }
+        case gameplay::MatchEventType::CloseCall:
+            sound(audio::SoundId::CloseCall, demo);
+            haptic(HapticKind::CloseCall, e.station, demo);
+            break;
+        case gameplay::MatchEventType::RankUp:
+            if (human(e.station) || demo) sound(audio::SoundId::RankUp, demo);
+            break;
+        case gameplay::MatchEventType::RankDown:
+            if (human(e.station) || demo) sound(audio::SoundId::RankDown, demo);
+            break;
+        case gameplay::MatchEventType::SpindleStarted:
+            sound(audio::SoundId::Spindle, demo);
+            haptic(HapticKind::Crown, e.station, demo);
+            break;
+        case gameplay::MatchEventType::SpindleEnded: sound(audio::SoundId::SpindleEnd, demo); break;
+        case gameplay::MatchEventType::Bounced: sound(audio::SoundId::Shield, demo); break;
         case gameplay::MatchEventType::StationFailed:
             sound(audio::SoundId::Fail, demo);
+            if (e.value == 0) sound(audio::SoundId::Shatter, demo); // a touch, not the round timer
             haptic(HapticKind::Fail, e.station, demo);
             break;
         case gameplay::MatchEventType::StationCleared:
             sound(audio::SoundId::Clear, demo);
             haptic(HapticKind::Clear, e.station, demo);
             break;
-        case gameplay::MatchEventType::Winner: sound(audio::SoundId::Winner, demo); break;
+        case gameplay::MatchEventType::SuddenDeath: sound(audio::SoundId::Drumroll, demo); break;
+        case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
         case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
-        case gameplay::MatchEventType::PowerupClaimed: sound(audio::SoundId::Powerup, demo); break;
+        case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;
         case gameplay::MatchEventType::ShieldBroke: sound(audio::SoundId::Shield, demo); break;
         case gameplay::MatchEventType::Ignited:
             sound(audio::SoundId::Ignite, demo);

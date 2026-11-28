@@ -56,6 +56,11 @@ void arc(render::Renderer2D& r, Vec2 centre, float radius, float from, float to,
 void rainbowRim(const ScreenContext& c, Vec2 centre, float radius, float thickness);
 // The largest cap height at which `s` fits in `width` (never above maxCap).
 float fitCap(std::string_view s, float width, float maxCap);
+// Deterministic 0..1 noise for effect particles (seeded by a tick and an index), so the same moment
+// always looks the same: in replays, screenshots and the self-test.
+float effectNoise(std::uint64_t seed, int i);
+// A little four-point glint.
+void sparkle(const ScreenContext& c, Vec2 p, float radius, Color col);
 
 // ------------------------------------------------------------------ station pieces
 struct StationLook {
@@ -88,6 +93,10 @@ void frame(const ScreenContext& c, const Rect& r, float thickness, Color col);
 
 // ------------------------------------------------------------------ screens (one file each)
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo);       // Field.cpp
+void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s);       // StyleHud.cpp: score, rank arc, score log
+inline Color lerpColor(Color a, Color b, float t) {
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+}
 void drawTallyStation(const ScreenContext& c, const gameplay::Match& m, int s);    // Tally.cpp
 void drawCrownLayer(const ScreenContext& c, const gameplay::Match& m);             // Tally.cpp
 void drawInitialsColumn(const ScreenContext& c, int s);                            // Initials.cpp

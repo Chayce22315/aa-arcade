@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <vector>
 
 #include "Test.hpp"
 #include "arcade/ArcadeMachine.hpp"
@@ -455,4 +456,38 @@ TEST_CASE(arcade_music_is_calm_on_attract_and_builds_in_a_match) {
     ArcadeMachine silent(quiet, levels, factory(), {}, 5);
     silent.tick({});
     CHECK(silent.musicCue().scene == audio::MusicScene::Off);
+}
+
+TEST_CASE(arcade_match_counts_in_ticks_up_and_flavours_its_music) {
+    gameplay::LevelScript levels;
+    config::Settings s = testSettings();
+    s.bots.singleplayerBots = 3;
+    s.arcade.freePlay = true;
+    ArcadeMachine m(s, levels, factory(), {}, 9);
+    m.tick(startAt(0));
+    voteBattleAndPlay(m, {0});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.musicCue().flavor == audio::MusicFlavor::Normal); // battle
+    std::vector<audio::SoundId> heard;
+    for (int i = 0; i < 40 * kSecond && m.match() && m.match()->round() == 1; ++i) {
+        playTick(m, 0, aimed);
+        for (const auto& e : m.takeEvents())
+            if (e.type == arcade::ArcadeEventType::Sound) heard.push_back(e.sound);
+    }
+    // 3, 2, 1, go - in that order, before the first needle sticks.
+    const auto at = [&](audio::SoundId id) { return std::find(heard.begin(), heard.end(), id); };
+    REQUIRE(at(audio::SoundId::CountGo) != heard.end());
+    CHECK(at(audio::SoundId::Count3) < at(audio::SoundId::Count2));
+    CHECK(at(audio::SoundId::Count2) < at(audio::SoundId::Count1));
+    CHECK(at(audio::SoundId::Count1) < at(audio::SoundId::CountGo));
+    // Needles tick on the climbing scale now (the old single hit is the service menu's).
+    CHECK(at(audio::SoundId::NeedleHit) == heard.end());
+    const bool ticked = std::any_of(heard.begin(), heard.end(), [](audio::SoundId id) {
+        return static_cast<int>(id) >= static_cast<int>(audio::SoundId::Needle1) && static_cast<int>(id) <= static_cast<int>(audio::SoundId::Needle6);
+    });
+    CHECK(ticked);
+    CHECK(arcade::musicFlavor(gameplay::ModeId::Blitz) == audio::MusicFlavor::Blitz);
+    CHECK(arcade::musicFlavor(gameplay::ModeId::Chaos) == audio::MusicFlavor::Chaos);
+    CHECK(arcade::musicFlavor(gameplay::ModeId::Daily) == audio::MusicFlavor::Daily);
+    CHECK(arcade::musicFlavor(gameplay::ModeId::Marathon) == audio::MusicFlavor::Normal);
 }

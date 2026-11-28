@@ -11,9 +11,18 @@ constexpr double kTau = 2.0 * std::numbers::pi;
 constexpr int kStepsPerBar = 16;
 constexpr int kBars = 4;
 
-// A minor: Am, F, C/G, G (one chord per bar), as MIDI notes, with the bass roots.
-constexpr int kChords[kBars][3] = {{57, 60, 64}, {53, 57, 60}, {55, 60, 64}, {55, 59, 62}};
-constexpr int kRoots[kBars] = {45, 41, 48, 43};
+// One chord per bar, as MIDI notes, with the bass roots:
+//   0  A minor:       Am, F, C/G, G
+//   1  tense minor:   Am, Bb, Am, E
+//   2  calm major:    C, Am, F, G
+constexpr int kChordSets = 3;
+constexpr int kChords[kChordSets][kBars][3] = {
+    {{57, 60, 64}, {53, 57, 60}, {55, 60, 64}, {55, 59, 62}},
+    {{57, 60, 64}, {58, 62, 65}, {57, 60, 64}, {56, 59, 64}},
+    {{60, 64, 67}, {57, 60, 64}, {53, 57, 60}, {55, 59, 62}},
+};
+constexpr int kRoots[kChordSets][kBars] = {{45, 41, 48, 43}, {45, 46, 45, 40}, {48, 45, 41, 43}};
+constexpr double kWobbleHz = 4.5;
 constexpr int kArp[8] = {0, 1, 2, 1, 2, 0, 1, 2};
 
 double midiHz(int note) { return 440.0 * std::pow(2.0, (note - 69) / 12.0); }
@@ -30,9 +39,22 @@ float decayPerSample(double seconds, double rate) { return static_cast<float>(st
 
 } // namespace
 
+FlavorParams flavorParams(MusicFlavor flavor) {
+    switch (flavor) {
+    case MusicFlavor::Normal: break;
+    case MusicFlavor::Blitz: return {1.15, 0, 0.0f, 0.0f, 1.0f};
+    case MusicFlavor::Chaos: return {1.0, 0, 0.0f, 0.012f, 1.0f};
+    case MusicFlavor::Daily: return {0.9, 2, 0.12f, 0.0f, 0.8f};
+    case MusicFlavor::Tense: return {1.05, 1, 0.0f, 0.0f, 1.0f};
+    case MusicFlavor::Heavy: return {0.95, 0, 0.0f, 0.0f, 1.6f};
+    }
+    return {};
+}
+
 MusicSynth::MusicSynth(int sampleRate) {
     rate_ = static_cast<double>(std::max(8000, sampleRate));
     samplesPerStep_ = rate_ * 60.0 / (kBpm * 4.0);
+    stepLength_ = samplesPerStep_;
     stepClock_ = samplesPerStep_; // the first sample starts step 0
     smooth_ = 1.0f - decayPerSample(0.45, rate_);
     bassDecay_ = decayPerSample(0.16, rate_);
@@ -64,6 +86,11 @@ void MusicSynth::setCue(MusicScene scene, float intensity) {
     }
 }
 
+void MusicSynth::setFlavor(MusicFlavor flavor) {
+    const int i = static_cast<int>(flavor);
+    flavor_ = i >= 0 && i < kMusicFlavorCount ? flavor : MusicFlavor::Normal;
+}
+
 float MusicSynth::noise() {
     noise_ ^= noise_ << 13;
     noise_ ^= noise_ >> 17;
@@ -73,10 +100,17 @@ float MusicSynth::noise() {
 
 void MusicSynth::onStep() {
     step_ = (step_ + 1) % (kStepsPerBar * kBars);
+    // A new flavour lands on a step boundary: its tempo sets the step length, and swing stretches the
+    // even steps and squeezes the odd ones by the same amount (so a loop is still exactly four bars).
+    params_ = flavorParams(flavor_);
+    samplesPerStep_ = rate_ * 60.0 / (kBpm * std::clamp(params_.bpmScale, 0.5, 2.0) * 4.0);
+    const double swing = std::clamp(static_cast<double>(params_.swing), 0.0, 0.3);
+    stepLength_ = samplesPerStep_ * (step_ % 2 == 0 ? 1.0 + swing : 1.0 - swing);
+    const int set = std::clamp(params_.chords, 0, kChordSets - 1);
     const int bar = step_ / kStepsPerBar, beat = step_ % kStepsPerBar;
-    for (int i = 0; i < 3; ++i) padFreq_[i] = midiHz(kChords[bar][i]);
+    for (int i = 0; i < 3; ++i) padFreq_[i] = midiHz(kChords[set][bar][i]);
     if (beat % 2 == 0) { // bass on the 8ths, an octave up on the off-beats
-        bassFreq_ = midiHz(kRoots[bar] + (beat % 4 == 2 ? 12 : 0));
+        bassFreq_ = midiHz(kRoots[set][bar] + (beat % 4 == 2 ? 12 : 0));
         bassEnv_ = 1.0f;
     }
     if (beat % 4 == 0) {
@@ -88,16 +122,23 @@ void MusicSynth::onStep() {
     if (beat % 2 == 0) hatEnv_ = beat % 4 == 2 ? 1.0f : 0.55f;
     // The lead plays 16ths in a match, 8ths in attract.
     if (scene_ == MusicScene::Match || beat % 2 == 0) {
-        leadFreq_ = midiHz(kChords[bar][kArp[beat % 8]] + 12);
+        leadFreq_ = midiHz(kChords[set][bar][kArp[beat % 8]] + 12);
         leadEnv_ = 1.0f;
     }
 }
 
 float MusicSynth::next() {
     stepClock_ += 1.0;
-    if (stepClock_ >= samplesPerStep_) {
-        stepClock_ -= samplesPerStep_;
+    if (stepClock_ >= stepLength_) {
+        stepClock_ -= stepLength_;
         onStep();
+    }
+    // Chaos: the pad and the lead drift sharp and flat together.
+    double bend = 1.0;
+    if (params_.wobble > 0.0f) {
+        wobblePhase_ += kWobbleHz / rate_;
+        wobblePhase_ -= std::floor(wobblePhase_);
+        bend = 1.0 + static_cast<double>(std::clamp(params_.wobble, 0.0f, 0.05f)) * std::sin(kTau * wobblePhase_);
     }
     pad_ += (padT_ - pad_) * smooth_;
     bass_ += (bassT_ - bass_) * smooth_;
@@ -110,8 +151,10 @@ float MusicSynth::next() {
     if (pad_ > 1e-4f) { // two slightly detuned triangles per chord tone
         float p = 0.0f;
         for (int i = 0; i < 3; ++i) {
-            padPhase_[i] += padFreq_[i] / rate_;
-            padPhase2_[i] += padFreq_[i] * 1.004 / rate_;
+            padPhase_[i] += padFreq_[i] * bend / rate_;
+            padPhase2_[i] += padFreq_[i] * 1.004 * bend / rate_;
+            padPhase_[i] -= std::floor(padPhase_[i]);
+            padPhase2_[i] -= std::floor(padPhase2_[i]);
             p += triangle(padPhase_[i]) + triangle(padPhase2_[i]);
         }
         out += p * 0.028f * pad_;
@@ -121,7 +164,13 @@ float MusicSynth::next() {
         bassPhase_ -= std::floor(bassPhase_);
         const float pulse = bassPhase_ < 0.3 ? 1.0f : -1.0f;
         bassLp_ += (pulse - bassLp_) * 0.08f;
-        out += bassLp_ * bassEnv_ * 0.13f * bass_;
+        const float weight = std::clamp(params_.bass, 0.0f, 2.0f);
+        out += bassLp_ * bassEnv_ * 0.13f * bass_ * std::min(weight, 1.0f);
+        if (weight > 1.0f) { // heavy: a sine an octave under the bass
+            subPhase_ += bassFreq_ * 0.5 / rate_;
+            subPhase_ -= std::floor(subPhase_);
+            out += static_cast<float>(std::sin(kTau * subPhase_)) * bassEnv_ * 0.12f * (weight - 1.0f) * bass_;
+        }
     }
     bassEnv_ *= bassDecay_;
     if (kick_ > 1e-4f && kickEnv_ > 1e-4f) { // a sine falling from 130 Hz to 45 Hz
@@ -143,7 +192,7 @@ float MusicSynth::next() {
     }
     hatEnv_ *= hatDecay_;
     if (lead_ > 1e-4f) {
-        leadPhase_ += leadFreq_ / rate_;
+        leadPhase_ += leadFreq_ * bend / rate_;
         leadPhase_ -= std::floor(leadPhase_);
         const float sq = leadPhase_ < 0.5 ? 1.0f : -1.0f;
         leadLp_ += (sq - leadLp_) * 0.12f;

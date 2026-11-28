@@ -158,7 +158,8 @@ void App::pumpEvents() {
             updateLayout();
             break;
         case SDL_EVENT_RENDER_DEVICE_RESET: {
-            // Shapes are rebuilt every frame; the one texture has to be created again.
+            // Shapes are rebuilt every frame; the one texture (and the layers) have to be made again.
+            if (renderer_) renderer_->releaseLayers();
             std::string err;
             if (textures_.load(display_.renderer(), &err))
                 log::warn("render: device reset; textures reloaded");
@@ -256,7 +257,7 @@ void App::tick(std::uint64_t tickEndNs) {
     if (progressDirty_) saveProgress();
     {
         const auto cue = arcade_->musicCue();
-        audio_.setMusic(cue.scene, cue.intensity);
+        audio_.setMusic(cue.scene, cue.intensity, cue.flavor);
     }
     haptics_.update(SDL_GetTicksNS());
     updateScreenSaver();

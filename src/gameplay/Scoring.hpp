@@ -20,10 +20,9 @@ inline constexpr std::int64_t kFailPenalty = 50; // blitz: a fail costs this, x 
 // How one needle landed, recorded by the playfield when it sticks.
 struct Placement {
     bool closeCall = false;    // landed closer than kCloseCallFactor x the minimum gap to a neighbour
-    double comboFill = 0.0;    // fire-meter fill (0..1) before this needle
-    bool onFire = false;       // the station was on fire when it landed
-    bool fireMeter = false;    // the fire meter is on this round (no meter = no combo multiplier)
-    bool gold = false;         // a gold ring is active: the needle's points are doubled
+    bool onFire = false;       // the station was on fire when it landed: x2
+    bool gold = false;         // a gold ring is active: x2
+    double styleMult = 1.0;    // the style rank's multiplier (style::rankMultiplier), set by the match
 };
 
 std::int64_t placementPoints(const Placement& p, int round);
@@ -36,6 +35,10 @@ struct ClearInfo {
     bool firstClear = false;  // the earliest clear (ties share it) with 2+ players in the round
 };
 std::int64_t clearBonus(const ClearInfo& info, int round);
+// The parts of clearBonus, for the score log: clearing, the seconds left, the first clear.
+std::int64_t clearPart(int round);
+std::int64_t timePart(double secondsLeft, int round);
+std::int64_t firstClearPart(int round);
 std::int64_t failPenalty(int round);
 
 // total + delta, kept inside 0..kMaxScore.

@@ -36,7 +36,7 @@ TEST_CASE(layout_four_columns_and_scale) {
     ScreenLayout l = computeLayout(1920, 1080);
     CHECK_NEAR(l.scale, 1.0, 1e-6);
     CHECK_NEAR(l.columns[3].x, 1440.0, 1e-3);
-    CHECK_NEAR(l.circleCenter[0].x, 240.0, 1e-3);
+    CHECK_NEAR(l.circleCenter[0].x, 240.0f + ScreenLayout::kCircleShiftX, 1e-3); // right of the middle: the style meter is on the left
     ScreenLayout wide = computeLayout(3440, 1440);
     CHECK_NEAR(wide.scale, 1440.0 / 1080.0, 1e-5);
     CHECK(wide.area.x > 0.0f); // pillarboxed

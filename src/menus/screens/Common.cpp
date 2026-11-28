@@ -104,6 +104,21 @@ Color hsv(float h, float s, float v, float a) {
     }
 }
 
+float effectNoise(std::uint64_t seed, int i) {
+    std::uint64_t z = seed * std::uint64_t{0x9E3779B97F4A7C15u} + static_cast<std::uint64_t>(static_cast<std::uint32_t>(i)) * std::uint64_t{0xD1B54A32D192ED03u} +
+                      std::uint64_t{0x94D049BB133111EBu};
+    z = (z ^ (z >> 30)) * std::uint64_t{0xBF58476D1CE4E5B9u};
+    z = (z ^ (z >> 27)) * std::uint64_t{0x94D049BB133111EBu};
+    z ^= z >> 31;
+    return static_cast<float>(z >> 40) / static_cast<float>(std::uint64_t{1} << 24);
+}
+
+void sparkle(const ScreenContext& c, Vec2 p, float radius, Color col) {
+    const float t = std::max(1.0f, radius * 0.22f);
+    c.r.line({p.x - radius, p.y}, {p.x + radius, p.y}, t, col);
+    c.r.line({p.x, p.y - radius}, {p.x, p.y + radius}, t, col);
+}
+
 void arc(render::Renderer2D& r, Vec2 centre, float radius, float from, float to, float thickness, Color col) {
     const float span = to - from;
     if (std::fabs(span) < 1e-4f || radius <= 0.0f) return;
@@ -285,7 +300,7 @@ void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Col
 
 void drawStationStatus(const ScreenContext& c, int s, std::string_view text, Color col, float cap) {
     const Rect& r = c.layout.columns[static_cast<std::size_t>(s)];
-    textAt(c, text, r.x + r.w * 0.5f, r.y + px(c, 168), cap, col);
+    textAt(c, text, c.layout.circleCenter[static_cast<std::size_t>(s)].x, r.y + px(c, 168), cap, col);
 }
 
 void drawCrown(const ScreenContext& c, Vec2 base, float size, Color col) {

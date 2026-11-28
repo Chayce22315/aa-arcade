@@ -227,3 +227,48 @@ loop a replay is cut at 75 s so a long record game does not hold the loop.
 **The daily code is a typo check.** Twelve base32 characters hold 60 bits: 16 for the day since
 2024-01-01, 24 for the score (the score cap fits) and 20 from SHA-256 of the date and score. Without a
 secret it cannot prove anything, and spindle is open source, so the docs say so plainly.
+
+**Scores show during play (1.2).** 1.1 kept scores hidden until the round end screen as a reveal; the
+style meter needs a live number next to it, so the total now counts up as you play. The round end screen
+still types the total in and shows the breakdown, so the reveal moment stays.
+
+**The style rank replaces the combo multiplier.** Two stacking "play fast" multipliers would double count
+the same thing, so the 1.1 combo multiplier (x1 to x2 by fire-meter fill) became the rank multiplier
+(x1.0 to x1.9, x3.0 at SPINDLE). The fire meter still fills by quick needles and sets you on fire.
+
+**SPINDLE is untouchable, with a cooldown and a bounce lock.** The buff bounces touches back instead of
+costing a try. The self-test found two ways to abuse it: a player who only spammed fire could chain
+SPINDLE forever (the bounced needles refilled the meter), and because the round-end safe freezes the buff
+between rounds, spamming cleared each round in a fraction of a second and stretched 6 seconds of buff over
+about twenty rounds. So after the buff SPINDLE waits 15 seconds of play, and every bounce locks the
+launcher for 0.5 s.
+
+**Fire and SPINDLE carry over once.** The round-end safe counts a power down only while its station is
+playing. Fire and the SPINDLE buff stop you failing, and a burning or untouchable player who mashes clears
+a round in a fraction of a second, so a 1.5 s fire or a 6 s buff would last many rounds (the self-test's
+elimination match ran past round 25). They now carry into the next round only once; gold, an armed shield
+or ghost and the combo chain carry fully, which is what the safe is for: a power is not wasted because the
+round ended.
+
+**Sudden death resets and freezes the style meter.** A tie-break never turns on a buff.
+
+**The SPINDLE lane is drawn through a layer.** The renderer draws the lane into a small render-target
+texture and draws it back up with nearest-neighbour sampling under a purple-to-white vertex gradient:
+real pixelation without shaders. Where render targets are missing the lane is drawn as usual under the
+purple wash, and the log says so.
+
+**Effects are drawn from match state, not spawned as particles (1.2).** Sparks, the close-call arc,
+shards, confetti, embers and the crown's sparkles are computed every frame from what the match already
+keeps (when a needle stuck, the last close call, when the station failed or cleared) with noise seeded by
+the tick. There is no particle list to keep in sync, a replay or the self-test shows exactly the same
+effects every time, and nothing in the core changes for the look.
+
+**A sound for most moments, but rank sounds only for humans.** Needles tick up a pentatonic scale with the
+combo, each ring has its own pickup, the ready pause counts in, and a touch shatters. The style meter's
+rank-up and rank-down chirps play only for human stations (and in the demo): four CPUs climbing ranks
+would never stop chirping. The SPINDLE sting plays for everyone; it is rare and it should be heard.
+
+**One music loop, coloured per mode.** Instead of more tracks, the live synth takes a flavour: blitz is
+faster, chaos wobbles, the daily challenge is slower with major chords and a swing. A flavour changes on a
+step boundary so the beat never stumbles, and swing evens out over each pair of steps, so a loop is still
+exactly four bars.

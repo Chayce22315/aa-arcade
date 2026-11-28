@@ -46,6 +46,8 @@ inline constexpr double kSwiftFactor = 1.6;
 inline constexpr int kPurgeCount = 2;
 // How long gold doubles the station's needle points. Uncalibrated: tune by feel.
 inline constexpr double kGoldSeconds = 5.0;
+// SPINDLE buff: a bounced needle locks the launcher this long, so mashing through a crowded circle is slow.
+inline constexpr double kBounceLockSeconds = 0.5;
 } // namespace powerup
 
 std::string_view powerupName(PowerupKind kind);

@@ -12,11 +12,8 @@ std::int64_t r(int round) { return std::max(1, round); }
 
 std::int64_t placementPoints(const Placement& p, int round) {
     const std::int64_t base = (kNeedle + (p.closeCall ? kCloseCall : 0)) * r(round);
-    double mult = 1.0;
-    if (p.onFire)
-        mult = 2.0;
-    else if (p.fireMeter)
-        mult = 1.0 + std::clamp(std::isfinite(p.comboFill) ? p.comboFill : 0.0, 0.0, 1.0);
+    double mult = std::isfinite(p.styleMult) ? std::clamp(p.styleMult, 1.0, 3.0) : 1.0;
+    if (p.onFire) mult *= 2.0;
     if (p.gold) mult *= 2.0;
     return static_cast<std::int64_t>(std::llround(static_cast<double>(base) * mult));
 }
@@ -25,12 +22,18 @@ std::int64_t burnPoints(int needles, int round) { return std::max(0, needles) * 
 
 std::int64_t powerupPoints(int round) { return kPowerup * r(round); }
 
+std::int64_t clearPart(int round) { return kClear * r(round); }
+
+std::int64_t timePart(double secondsLeft, int round) {
+    const double left = std::isfinite(secondsLeft) ? std::max(0.0, secondsLeft) : 0.0;
+    return static_cast<std::int64_t>(std::floor(left)) * kPerSecondLeft * r(round);
+}
+
+std::int64_t firstClearPart(int round) { return kFirstClear * r(round); }
+
 std::int64_t clearBonus(const ClearInfo& info, int round) {
     if (!info.cleared) return 0;
-    const double left = std::isfinite(info.secondsLeft) ? std::max(0.0, info.secondsLeft) : 0.0;
-    std::int64_t b = kClear * r(round) + static_cast<std::int64_t>(std::floor(left)) * kPerSecondLeft * r(round);
-    if (info.firstClear) b += kFirstClear * r(round);
-    return b;
+    return clearPart(round) + timePart(info.secondsLeft, round) + (info.firstClear ? firstClearPart(round) : 0);
 }
 
 std::int64_t failPenalty(int round) { return kFailPenalty * r(round); }

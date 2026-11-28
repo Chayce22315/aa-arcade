@@ -7,6 +7,7 @@
 #include "Test.hpp"
 #include "audio/MusicSynth.hpp"
 
+using spindle::audio::MusicFlavor;
 using spindle::audio::MusicScene;
 using spindle::audio::MusicSynth;
 
@@ -85,4 +86,47 @@ TEST_CASE(music_fades_out_and_honours_gain) {
     q.setCue(MusicScene::Match, 1.0f);
     CHECK(renderFor(q, 3.0, 0.0f).peak == 0.0f);
     CHECK(renderFor(q, 3.0, std::nanf("")).peak == 0.0f);
+}
+
+TEST_CASE(music_flavours_stay_finite_unclipped_and_in_time) {
+    for (int f = 0; f < spindle::audio::kMusicFlavorCount; ++f)
+        for (MusicScene scene : {MusicScene::Attract, MusicScene::Match}) {
+            MusicSynth m(kRate);
+            m.setFlavor(static_cast<MusicFlavor>(f));
+            m.setCue(scene, 1.0f);
+            const Stats s = renderFor(m, 12.0);
+            CHECK(s.finite);
+            CHECK(s.peak <= 0.9f);
+            CHECK(s.rms > 0.005);
+        }
+    // Swing stretches even steps and squeezes odd ones: a loop is still exactly four bars at the
+    // flavour's tempo.
+    for (MusicFlavor f : {MusicFlavor::Daily, MusicFlavor::Blitz, MusicFlavor::Heavy}) {
+        MusicSynth m(kRate);
+        m.setFlavor(f);
+        m.setCue(MusicScene::Attract, 0.0f);
+        renderFor(m, 0.01);
+        const int first = m.step();
+        renderFor(m, 64.0 * 60.0 / (MusicSynth::kBpm * spindle::audio::flavorParams(f).bpmScale * 4.0));
+        CHECK_EQ(m.step(), first);
+    }
+}
+
+TEST_CASE(music_flavours_change_tempo_and_chords) {
+    MusicSynth normal(kRate), blitz(kRate);
+    blitz.setFlavor(MusicFlavor::Blitz);
+    renderFor(normal, 4.0);
+    renderFor(blitz, 4.0);
+    CHECK(blitz.step() > normal.step()); // faster
+    MusicSynth a(kRate), b(kRate);
+    b.setFlavor(MusicFlavor::Daily);
+    a.setCue(MusicScene::Match, 0.6f);
+    b.setCue(MusicScene::Match, 0.6f);
+    std::vector<float> x(48000, 0.0f), y(48000, 0.0f);
+    a.render(x.data(), static_cast<int>(x.size()), 1.0f);
+    b.render(y.data(), static_cast<int>(y.size()), 1.0f);
+    CHECK(x != y);
+    MusicSynth odd(kRate);
+    odd.setFlavor(static_cast<MusicFlavor>(99));
+    CHECK(odd.flavor() == MusicFlavor::Normal);
 }

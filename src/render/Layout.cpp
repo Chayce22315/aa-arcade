@@ -25,7 +25,7 @@ ScreenLayout computeLayout(int pixelWidth, int pixelHeight, Rect safe) {
     l.area = {x0, y0, 4.0f * colW, colH};
     for (std::size_t i = 0; i < 4; ++i) {
         l.columns[i] = {x0 + colW * static_cast<float>(i), y0, colW, colH};
-        l.circleCenter[i] = {l.columns[i].x + colW * 0.5f, y0 + ScreenLayout::kCircleY * l.scale};
+        l.circleCenter[i] = {l.columns[i].x + colW * 0.5f + ScreenLayout::kCircleShiftX * l.scale, y0 + ScreenLayout::kCircleY * l.scale};
     }
     return l;
 }

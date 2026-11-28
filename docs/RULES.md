@@ -78,7 +78,8 @@ only output is a fire press on its own station, with the same fire interval, tri
 
 ## Rounds and tries
 
-- Every surviving player starts each round together after `ready_delay`.
+- Every surviving player starts each round together after `ready_delay`, counted in with a 3-2-1 on
+  every circle (and out loud: three beeps and a "go" chord).
 - Clearing a round costs nothing; the player waits (shown as `clear`) until the round ends.
 - Failing a round (a touch, or still playing when `round_time_limit` runs out) costs one try; the
   player waits for the next round.
@@ -177,15 +178,17 @@ when empty and fills with colour from the bottom as the combo grows.
 
 ## Score
 
-Every player builds a score over the match. Scores are hidden while a round is played; the round end
-screen reveals them. All values are uncalibrated (tune by feel); R is the round number.
+Every player builds a score over the match. It counts up at the top of the style meter while you play,
+and the round end screen types each new total in. All values are uncalibrated (tune by feel); R is the
+round number.
 
 | Earned while playing (round points) | Points |
 |---|---|
 | a needle placed | 10 x R |
 | a close call (the fire meter's rule: within 1.4x the minimum gap) | +5 x R |
-| combo multiplier (fire meter on) | x (1 + the meter's fill before the needle), so x1 to x2 |
-| on fire | x2 (instead of the combo multiplier) |
+| style rank multiplier (see the style meter) | x1.0 at D up to x1.9 at SSS, x3.0 at SPINDLE |
+| on fire | x2 (on top of the rank) |
+| gold ring active | x2 (on top of the rank and fire) |
 | a needle your fire needle or a purge burnt away | +5 x R each |
 | a powerup ring taken | +25 x R |
 
@@ -196,6 +199,43 @@ screen reveals them. All values are uncalibrated (tune by feel); R is the round 
 | the first clear, when two or more players are in the round (same tick = both) | +50 x R |
 
 Totals are capped at 9,999,999 (seven digits). Bots score by the same rules.
+
+## Style meter
+
+Down the left side of every lane: the **live score** on top, the **style meter** below it and the
+**score log** below both. (Scores used to stay hidden until the round end screen; since 1.2 they count
+up as you play, and the round end screen still types each total in.)
+
+- **Ranks:** `D dull`, `C clean`, `B bold`, `A ace`, `S sharp`, `SS slick`, `SSS savage`, then
+  **SPINDLE**. The half-arc fills as you play well and drains slowly when you go quiet; a full arc goes up
+  a rank, an empty one drops a rank. The arc is made of square cells that get bigger with every rank, so
+  it looks more and more pixelated the higher you climb.
+- **What fills it:** a needle +0.16, a close call +0.30, a ring +0.35, each needle burnt +0.08, a clear
+  +0.50, the first clear +0.25, divided by `1 + 0.25 x rank` (higher ranks are harder). It drains
+  `0.06 + 0.035 x rank` per second, only while you are playing your round.
+- **Misses:** a fail drops two ranks; a shield saving you drops one.
+- **Points:** your rank multiplies your needle points: x1.0 at D, x1.15, x1.3, x1.45, x1.6, x1.75, x1.9
+  at SSS and x3.0 at SPINDLE. On fire (x2) and gold (x2) stack on top. (This replaces the 1.1 combo
+  multiplier; the fire meter still fills the same way to set you on fire.)
+- **SPINDLE:** filling SSS starts a 6 second buff: needle points x3, and your circle is **untouchable**
+  (a touch bounces the needle back to the queue instead of costing a try, and your launcher waits 0.5 s
+before the next needle). Your lane goes pixelated and
+  purple, fading to white. When it runs out you drop to SSS, and SPINDLE cannot come back for 15 seconds
+  of play. A real miss (the round timer) ends it early.
+- **The score log** lists what just scored (`+30 hit` for a needle, `+60 fire` or `+60 gold` for a
+  doubled one, `+15 close`, `+75 ring`, `+400 clear`, `SPINDLE!`) and fades out after a couple of seconds.
+- In **sudden death** the style meter is reset to D and frozen there: tie-breaks are decided by skill
+  alone.
+
+## Round-end safe
+
+When a station's round ends (it clears, fails or the round stops), its **timed powers freeze**: what is
+left of gold, of being on fire, of the SPINDLE buff, of the combo chain, and an armed shield or ghost not
+used yet. They resume exactly where they were when its next round starts. The style meter does not drain
+over the round end screen or the ready pause either. Slim and swift still last one round. The two powers
+that stop you failing, **fire and the SPINDLE buff, carry over once**: what is left goes into your next
+round, and if it is still running when that round ends, it ends there. Carried powers are cleared when a
+player is knocked out and when sudden death starts.
 
 ## Round end screen
 

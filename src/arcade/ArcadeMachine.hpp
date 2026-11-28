@@ -111,6 +111,7 @@ public:
     const config::Settings& settings() const { return settings_; }
 
     const gameplay::Match* match() const { return match_.get(); }
+    gameplay::Match* matchForTest() { return match_.get(); } // the self-test's hooks
     const players::Lineup& lineup() const { return lineup_; }
     const std::array<bool, gameplay::kMaxStations>& joined() const { return joined_; }
     // The vote screen.
@@ -136,6 +137,7 @@ public:
     struct MusicCue {
         audio::MusicScene scene = audio::MusicScene::Off;
         float intensity = 0.0f;
+        audio::MusicFlavor flavor = audio::MusicFlavor::Normal; // the mode's colour on the match music
     };
     MusicCue musicCue() const;
 
@@ -267,11 +269,14 @@ private:
     int tallyTicks_ = 0; // round end screen sounds already played this tally
     bool tallyDone_ = false;
     bool tallyCrown_ = false;
+    int countSaid_ = 0; // the ready pause's 3-2-1 already counted out loud (0 = none)
     bool serviceOpen_ = false;
     bool suspended_ = false;
     std::vector<ArcadeEvent> events_;
 };
 
 const char* arcadeStateName(ArcadeState s);
+// The match music's flavour for a mode (docs/SETTINGS.md "music_volume").
+audio::MusicFlavor musicFlavor(gameplay::ModeId mode);
 
 } // namespace spindle::arcade

@@ -48,7 +48,7 @@ void Renderer2D::prepare(SDL_Texture* texture) {
 
 int Renderer2D::vertex(float x, float y, Color c, float u, float v0) {
     SDL_Vertex v;
-    v.position = {x, y};
+    v.position = {x * current_.scale + current_.offset.x, y * current_.scale + current_.offset.y};
     v.color = {c.r, c.g, c.b, c.a};
     v.tex_coord = {u, v0};
     vertices_.push_back(v);
@@ -186,6 +186,82 @@ void Renderer2D::sprite(SDL_Texture* texture, Vec2 center, float w, float h, flo
 }
 
 float Renderer2D::textWidth(std::string_view s, float capHeight) { return measureText(s, capHeight); }
+
+void Renderer2D::gradientRect(const Rect& r, Color top, Color bottom) {
+    if (!(r.w > 0.0f) || !(r.h > 0.0f)) return;
+    prepare(nullptr);
+    const int a = vertex(r.x, r.y, top), b = vertex(r.x + r.w, r.y, top), d = vertex(r.x + r.w, r.y + r.h, bottom),
+              e = vertex(r.x, r.y + r.h, bottom);
+    tri(a, b, d);
+    tri(a, d, e);
+}
+
+void Renderer2D::gradientQuad(SDL_Texture* texture, const Rect& dst, Color top, Color bottom) {
+    if (!texture || !(dst.w > 0.0f) || !(dst.h > 0.0f)) return;
+    prepare(texture);
+    const int a = vertex(dst.x, dst.y, top, 0.0f, 0.0f), b = vertex(dst.x + dst.w, dst.y, top, 1.0f, 0.0f),
+              d = vertex(dst.x + dst.w, dst.y + dst.h, bottom, 1.0f, 1.0f), e = vertex(dst.x, dst.y + dst.h, bottom, 0.0f, 1.0f);
+    tri(a, b, d);
+    tri(a, d, e);
+}
+
+void Renderer2D::pushTransform(float scale, Vec2 offset) {
+    transforms_.push_back(current_);
+    // New point = (p * scale + offset) mapped through the transform already in place.
+    current_ = {current_.scale * scale, {offset.x * current_.scale + current_.offset.x, offset.y * current_.scale + current_.offset.y}};
+}
+
+void Renderer2D::popTransform() {
+    if (transforms_.empty()) return;
+    current_ = transforms_.back();
+    transforms_.pop_back();
+}
+
+bool Renderer2D::beginLayer(int slot, int w, int h) {
+    if (!layersSupported_ || activeLayer_ >= 0 || slot < 0 || slot >= kLayerSlots || w <= 0 || h <= 0) return false;
+    Layer& l = layers_[static_cast<std::size_t>(slot)];
+    if (!l.texture || l.w != w || l.h != h) {
+        if (l.texture) SDL_DestroyTexture(l.texture);
+        l.texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
+        if (!l.texture) {
+            SDL_Log("render: no render targets (%s); layers drawn flat", SDL_GetError());
+            layersSupported_ = false;
+            return false;
+        }
+        l.w = w;
+        l.h = h;
+        SDL_SetTextureScaleMode(l.texture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureBlendMode(l.texture, SDL_BLENDMODE_BLEND);
+    }
+    flush();
+    if (!SDL_SetRenderTarget(renderer_, l.texture)) {
+        SDL_Log("render: cannot draw into a layer (%s); layers drawn flat", SDL_GetError());
+        layersSupported_ = false;
+        return false;
+    }
+    SDL_SetRenderDrawColorFloat(renderer_, 0.0f, 0.0f, 0.0f, 0.0f);
+    SDL_RenderClear(renderer_);
+    activeLayer_ = slot;
+    return true;
+}
+
+SDL_Texture* Renderer2D::endLayer() {
+    if (activeLayer_ < 0) return nullptr;
+    flush();
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_Texture* t = layers_[static_cast<std::size_t>(activeLayer_)].texture;
+    activeLayer_ = -1;
+    ++layersDrawn_;
+    return t;
+}
+
+void Renderer2D::releaseLayers() {
+    for (Layer& l : layers_) {
+        if (l.texture) SDL_DestroyTexture(l.texture);
+        l = {};
+    }
+    activeLayer_ = -1;
+}
 
 void Renderer2D::text(std::string_view s, Vec2 pos, float capHeight, Color c, Align align, float thickness) {
     if (s.empty() || !(capHeight > 0.0f)) return;
