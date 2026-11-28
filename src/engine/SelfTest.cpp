@@ -717,10 +717,12 @@ void SelfTest::build() {
         drive({M()->round() == 1 ? P::Oracle : P::Spam, P::Idle, P::Idle, P::Idle});
         return false;
     }, 120);
-    add("solo: ends with no winner after 1 cleared round (T10)", [this, A, M] {
+    // Fire caught in round 1 can carry into round 2 (the round-end safe) and burn through it, so the
+    // mashing may clear one more round before the miss.
+    add("solo: ends with no winner after the cleared rounds (T10)", [this, A, M] {
         const auto& res = A().lastResult();
         check(res && res->winner == -1, "solo match declared a winner");
-        check(res && res->roundsCleared[0] == 1, std::format("rounds cleared {}", res ? res->roundsCleared[0] : -1));
+        check(res && res->roundsCleared[0] >= 1 && res->roundsCleared[0] <= 2, std::format("rounds cleared {}", res ? res->roundsCleared[0] : -1));
         check(M() && M()->lastDecision().rule == gameplay::RuleCase::T10, "solo not decided by T10");
         (void)this;
         return true;

@@ -16,6 +16,7 @@ namespace {
 using gameplay::style::Rank;
 
 constexpr float kLeft = 14.0f, kWidth = 108.0f;              // the strip, reference px (clear of the fire ring)
+constexpr float kLogWidth = 120.0f;                           // the log reaches a little further (it sits below the ring's widest point)
 constexpr float kScoreY = 146.0f;
 constexpr float kArcX = 68.0f, kArcR = 46.0f, kArcThick = 12.0f;
 constexpr double kLogSeconds = 2.5;
@@ -79,7 +80,7 @@ std::string logLine(const gameplay::LogEntry& e) {
     using gameplay::LogKind;
     const char* what = "";
     switch (e.kind) {
-    case LogKind::Needle: what = "needle"; break;
+    case LogKind::Needle: what = "hit"; break;
     case LogKind::CloseCall: what = "close"; break;
     case LogKind::Ring: what = "ring"; break;
     case LogKind::Burn: what = "burn"; break;
@@ -122,7 +123,7 @@ void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s) {
     drawArc(c, col, arcY, rank, st.spindle() ? 1.0 : st.gauge(), false);
     const float ax = col.x + px(c, kArcX);
     const std::string_view letter = gameplay::style::rankLetter(rank);
-    const float letterCap = fitCap(letter, r * 1.5f, std::min(capPx(c, rank == Rank::Spindle ? 16 : 26), r * 0.7f));
+    const float letterCap = fitCap(letter, r * 1.5f, std::min(capPx(c, rank == Rank::Spindle ? 16.0f : 26.0f), r * 0.7f));
     c.r.text(letter, {ax, arcY - letterCap - px(c, 4.0f)}, letterCap, rankColor(rank), Align::Center);
     y = arcY + px(c, 8.0f);
     const float small = capPx(c, 11);
@@ -134,7 +135,9 @@ void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s) {
 
     // The score log: newest on top, each line fading out.
     const std::uint64_t now = m.tickCount();
-    const float logCap = capPx(c, 13);
+    // One size for every line (sized for a typical long one), so lines don't jump between sizes.
+    const float logW = px(c, kLogWidth);
+    const float logCap = fitCap("+888 clear", logW, capPx(c, 13));
     int lines = 0;
     for (std::size_t n = 0; lines < kLogLines; ++n) {
         const gameplay::LogEntry* e = p->recentLog(n);
@@ -148,7 +151,7 @@ void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s) {
                            : e->points < 0                       ? kMissRed
                            : e->kind == gameplay::LogKind::Needle ? colors::kWhite
                                                                   : kGold;
-        c.r.text(line, {x, y - slide}, fitCap(line, w, logCap), col2.withAlpha(a), Align::Left);
+        c.r.text(line, {x, y - slide}, fitCap(line, logW, logCap), col2.withAlpha(a), Align::Left);
         y += logCap * 1.75f;
         ++lines;
     }

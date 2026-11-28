@@ -221,8 +221,8 @@ up as you play, and the round end screen still types each total in.)
 before the next needle). Your lane goes pixelated and
   purple, fading to white. When it runs out you drop to SSS, and SPINDLE cannot come back for 15 seconds
   of play. A real miss (the round timer) ends it early.
-- **The score log** lists what just scored (`+30 needle`, `+15 close`, `+75 ring`, `+400 clear`, `+60
-  fire`, `SPINDLE!`) and fades out after a couple of seconds.
+- **The score log** lists what just scored (`+30 hit` for a needle, `+60 fire` or `+60 gold` for a
+  doubled one, `+15 close`, `+75 ring`, `+400 clear`, `SPINDLE!`) and fades out after a couple of seconds.
 - In **sudden death** the style meter is reset to D and frozen there: tie-breaks are decided by skill
   alone.
 
