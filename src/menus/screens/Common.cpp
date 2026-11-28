@@ -214,6 +214,25 @@ void drawPowerupIcon(render::Renderer2D& r, gameplay::PowerupKind kind, Vec2 c, 
         }
         break;
     }
+    case gameplay::PowerupKind::Magnet: { // a horseshoe magnet: a U with its two poles
+        const float w = radius * 0.32f;
+        std::vector<Vec2> u;
+        for (int i = 0; i <= 10; ++i) {
+            const float a = std::numbers::pi_v<float> * static_cast<float>(i) / 10.0f; // the bottom half of a circle
+            u.push_back({c.x + w * std::cos(a), c.y + radius * 0.06f + w * std::sin(a)});
+        }
+        r.line({c.x + w, c.y - radius * 0.42f}, {c.x + w, c.y + radius * 0.06f}, t, col);
+        r.line({c.x - w, c.y - radius * 0.42f}, {c.x - w, c.y + radius * 0.06f}, t, col);
+        r.polyline(u, t, col);
+        r.fillRect({c.x + w - t, c.y - radius * 0.5f, t * 2.0f, radius * 0.14f}, col);
+        r.fillRect({c.x - w - t, c.y - radius * 0.5f, t * 2.0f, radius * 0.14f}, col);
+        break;
+    }
+    case gameplay::PowerupKind::Twin: // two dots facing each other across the middle
+        r.fillCircle({c.x - radius * 0.4f, c.y}, radius * 0.17f, col);
+        r.fillCircle({c.x + radius * 0.4f, c.y}, radius * 0.17f, col);
+        r.line({c.x - radius * 0.15f, c.y}, {c.x + radius * 0.15f, c.y}, std::max(1.0f, t * 0.6f), col.withAlpha(col.a * 0.6f));
+        break;
     }
 }
 
@@ -228,6 +247,8 @@ const char* powerupBlurb(gameplay::PowerupKind kind) {
     case gameplay::PowerupKind::Swift: return "faster needles";
     case gameplay::PowerupKind::Gold: return "double points for 5 s";
     case gameplay::PowerupKind::Ghost: return "next needle passes through";
+    case gameplay::PowerupKind::Magnet: return "next needle slides to the gap's middle";
+    case gameplay::PowerupKind::Twin: return "next needle sticks a twin opposite";
     }
     return "";
 }
@@ -243,6 +264,8 @@ const char* powerupLabel(gameplay::PowerupKind kind) {
     case gameplay::PowerupKind::Swift: return "swift";
     case gameplay::PowerupKind::Gold: return "gold";
     case gameplay::PowerupKind::Ghost: return "ghost";
+    case gameplay::PowerupKind::Magnet: return "magnet";
+    case gameplay::PowerupKind::Twin: return "twin";
     }
     return "";
 }
@@ -389,6 +412,35 @@ void drawModeIcon(const ScreenContext& c, gameplay::ModeId mode, Vec2 o, float r
             c.r.line({o.x + std::cos(a) * rad * 0.55f, o.y + std::sin(a) * rad * 0.55f}, {o.x + std::cos(a) * rad * 0.82f, o.y + std::sin(a) * rad * 0.82f}, t,
                      col);
         }
+        break;
+    case gameplay::ModeId::OneShot: // a single needle in a crosshair
+        c.r.ring(o, rad * 0.62f, t, col);
+        c.r.line({o.x, o.y - rad * 0.85f}, {o.x, o.y - rad * 0.35f}, t, col);
+        c.r.line({o.x, o.y + rad * 0.35f}, {o.x, o.y + rad * 0.85f}, t, col);
+        c.r.line({o.x - rad * 0.85f, o.y}, {o.x - rad * 0.35f, o.y}, t, col);
+        c.r.line({o.x + rad * 0.35f, o.y}, {o.x + rad * 0.85f, o.y}, t, col);
+        c.r.fillCircle(o, ball * 1.3f, col);
+        break;
+    case gameplay::ModeId::Bounty: { // a five-point star (a sheriff's badge)
+        std::vector<Vec2> star;
+        for (int i = 0; i <= 10; ++i) {
+            const float a = -std::numbers::pi_v<float> * 0.5f + kTau * static_cast<float>(i) / 10.0f;
+            const float r = (i % 2 == 0) ? rad * 0.85f : rad * 0.36f;
+            star.push_back({o.x + std::cos(a) * r, o.y + std::sin(a) * r});
+        }
+        c.r.polyline(star, t, col);
+        c.r.fillCircle(o, ball, col);
+        break;
+    }
+    case gameplay::ModeId::Gauntlet: // steps climbing to a flag
+        for (int i = 0; i < 3; ++i) {
+            const float x = o.x - rad * 0.8f + rad * 0.5f * static_cast<float>(i);
+            const float y = o.y + rad * 0.7f - rad * 0.38f * static_cast<float>(i);
+            c.r.line({x, y}, {x + rad * 0.5f, y}, t, col);
+            c.r.line({x + rad * 0.5f, y}, {x + rad * 0.5f, y - rad * 0.38f}, t, col);
+        }
+        c.r.line({o.x + rad * 0.7f, o.y - rad * 0.44f}, {o.x + rad * 0.7f, o.y - rad * 0.95f}, t, col);
+        c.r.fillRect({o.x + rad * 0.7f, o.y - rad * 0.95f, rad * 0.32f, rad * 0.22f}, col);
         break;
     }
 }

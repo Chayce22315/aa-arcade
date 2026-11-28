@@ -13,6 +13,7 @@ namespace spindle::menus::screens {
 namespace {
 
 constexpr Color kJunk{1.0f, 0.5f, 0.22f, 1.0f};
+constexpr Color kBoss{1.0f, 0.32f, 0.5f, 1.0f}; // boss rounds
 constexpr float kBlindShow = 0.5f, kBlindFade = 0.3f; // seconds a needle shows, then fades, in a blind round
 
 std::string clockText(double seconds) {
@@ -29,13 +30,23 @@ void drawModeBanner(const ScreenContext& c, const gameplay::Match& m, bool demo)
     case gameplay::ModeId::Race: line += std::format("  first to {}", mode.target); break;
     case gameplay::ModeId::Crown: line += std::format("  round {} of {}", std::min(mode.target, m.roundsPlayed() + 1), mode.target); break;
     case gameplay::ModeId::Daily: line += std::format("  {}", c.arcade.highScores().today()); break;
+    case gameplay::ModeId::OneShot: line += "  one try"; break;
+    case gameplay::ModeId::Bounty: line += std::format("  first to {},{:03}", mode.target / 1000, mode.target % 1000); break;
+    case gameplay::ModeId::Gauntlet: line += std::format("  stage {} of {}", std::min(m.round(), mode.target), mode.target); break;
     default: break;
     }
     if (demo) line = (c.arcade.showingReplay() ? "replay  " : "demo  ") + line;
     if (m.suddenDeath()) line = "sudden death";
     if (m.phase() == gameplay::MatchPhase::Ready) {
         textAt(c, std::format("round {}", m.round()), cx, areaY(c, 4), 30, colors::kWhite);
-        if (m.mutator() != gameplay::Mutator::None) textAt(c, gameplay::mutatorName(m.mutator()), cx, areaY(c, 44), 18, kGold);
+        if (m.bossRound()) {
+            // The boss banner slams in and throbs.
+            const float k = easeOut(static_cast<float>(std::min(1.0, m.phaseTime() / 0.35)));
+            const float throb = 1.0f + 0.06f * std::sin(static_cast<float>(m.phaseTime()) * 12.0f);
+            textAt(c, "boss round  x2", cx, areaY(c, 42), 24.0f * (1.6f - 0.6f * k) * throb, kBoss.withAlpha(k));
+        } else if (m.mutator() != gameplay::Mutator::None) {
+            textAt(c, gameplay::mutatorName(m.mutator()), cx, areaY(c, 44), 18, kGold);
+        }
     } else if (mode.end == gameplay::MatchEnd::Clock) {
         const double left = m.clockLeft();
         textAt(c, clockText(left), cx, areaY(c, 6), 30, left <= 10.0 ? kMissRed : colors::kWhite);
@@ -44,6 +55,7 @@ void drawModeBanner(const ScreenContext& c, const gameplay::Match& m, bool demo)
     }
     if (m.phase() == gameplay::MatchPhase::Playing && m.mutator() != gameplay::Mutator::None)
         textAt(c, gameplay::mutatorName(m.mutator()), cx, areaY(c, 44), 14, kGold.withAlpha(0.7f));
+    if (m.phase() == gameplay::MatchPhase::Playing && m.bossRound()) textAt(c, "boss round  x2", cx, areaY(c, 44), 15, kBoss.withAlpha(0.85f));
 }
 
 // Under a station's header: race wins, crown points or its team.
@@ -171,6 +183,11 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
         }
     }
 
+    // A boss round: a slow red pulse around every circle.
+    if (m.bossRound()) {
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(static_cast<double>(now) * geom::kTickSeconds) * 4.0f);
+        c.r.ring(centre, px(c, L + ball * 2.6f), px(c, 3.0f), kBoss.withAlpha(0.25f + 0.25f * pulse));
+    }
     // Powerup rings still to be taken, turning with the circle.
     for (const auto& ring : f.pickups())
         if (!ring.claimed)
@@ -293,6 +310,13 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
         if (k == 0 && f.ghostArmed() && !f.onFire(now)) c.r.ring({centre.x, centre.y + px(c, y)}, px(c, ball * 1.7f), px(c, 1.5f), fg.withAlpha(0.5f));
         drawBall(c, {centre.x, centre.y + px(c, y)}, ball, left - k, col, true);
     }
+    // Magnet armed: two little poles either side of the launcher. Twin armed: a ghost ball where the twin
+    // will stick, at the top of the circle opposite the landing spot.
+    if (left > 0 && f.magnetArmed()) {
+        const float y = centre.y + px(c, static_cast<float>(geom::kLaunchDistance));
+        for (float side : {-1.0f, 1.0f}) c.r.fillRect({centre.x + side * px(c, ball * 2.0f) - px(c, 2.5f), y - px(c, ball), px(c, 5.0f), px(c, ball * 2.0f)}, fg.withAlpha(0.7f));
+    }
+    if (left > 0 && f.twinArmed()) c.r.ring({centre.x, centre.y - px(c, L)}, px(c, ball), px(c, 1.6f), fg.withAlpha(0.55f));
     // Gold: a gold halo around the core that shrinks away with the time left.
     if (f.gold(now)) {
         const double goldLeft = ticksToSeconds(now, f.goldUntilTick());

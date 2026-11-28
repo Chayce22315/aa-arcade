@@ -21,12 +21,14 @@ enum class PowerupKind {
     Purge,  // burns away the pre-placed needles nearest to where the ring was taken
     Swift,  // this station's needles fly faster for the rest of the round
     Gold,   // this station's needles score double for a few seconds
-    Ghost   // the next needle this station fires passes through everything and sticks even when it overlaps
+    Ghost,  // the next needle this station fires passes through everything and sticks even when it overlaps
+    Magnet, // the next needle that lands slides into the middle of the gap it landed in (if that is close)
+    Twin    // the next needle that lands also sticks a twin exactly opposite it (a taken spot is a miss)
 };
 
-inline constexpr std::array<PowerupKind, 9> kAllPowerups{PowerupKind::Shield, PowerupKind::Skip,  PowerupKind::Slim,
-                                                         PowerupKind::Mend,   PowerupKind::Heat,  PowerupKind::Purge,
-                                                         PowerupKind::Swift,  PowerupKind::Gold,  PowerupKind::Ghost};
+inline constexpr std::array<PowerupKind, 11> kAllPowerups{PowerupKind::Shield, PowerupKind::Skip,  PowerupKind::Slim,  PowerupKind::Mend,
+                                                          PowerupKind::Heat,   PowerupKind::Purge, PowerupKind::Swift, PowerupKind::Gold,
+                                                          PowerupKind::Ghost,  PowerupKind::Magnet, PowerupKind::Twin};
 
 struct Pickup {
     double angle = 0.0; // relative to the rotor, radians
@@ -48,6 +50,8 @@ inline constexpr int kPurgeCount = 2;
 inline constexpr double kGoldSeconds = 5.0;
 // SPINDLE buff: a bounced needle locks the launcher this long, so mashing through a crowded circle is slow.
 inline constexpr double kBounceLockSeconds = 0.5;
+// Magnet: the furthest a landing needle slides to reach the middle of its gap (radians, 12 degrees).
+inline constexpr double kMagnetReach = 12.0 * 3.14159265358979323846 / 180.0;
 } // namespace powerup
 
 std::string_view powerupName(PowerupKind kind);

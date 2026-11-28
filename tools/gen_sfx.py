@@ -422,6 +422,30 @@ def spindle_end() -> list[float]:
     return mix(fall, air)
 
 
+def ring_magnet() -> list[float]:
+    # a magnetic hum pulled into a click
+    hum = tone(lambda t: 220 + 30 * math.sin(t * 60), 0.22, ((1, 0.6), (2, 0.35), (3, 0.2)), attack=0.03, release=0.04)
+    click = at(0.2, mix(noise_burst(233, 0.02, 0.7, attack=0.0003, release=0.01, decay=0.004),
+                        tone(lambda t: 1760.0, 0.12, ((1, 0.6), (2, 0.2)), attack=0.001, release=0.05, decay=0.05)))
+    return mix(hum, click)
+
+
+def ring_twin() -> list[float]:
+    # the same note twice, an octave apart, one on each side of a beat
+    a = tone(lambda t: 1046.5, 0.14, ((1, 0.9), (2, 0.2)), attack=0.002, release=0.06, decay=0.08)
+    b = tone(lambda t: 2093.0, 0.18, ((1, 0.8), (2, 0.15)), attack=0.002, release=0.08, decay=0.1)
+    return mix(a, at(0.09, b))
+
+
+def boss_round() -> list[float]:
+    # a boss round: two low hits and a dark brass-like swell
+    hit = lambda: mix(tone(lambda t: 65 - 20 * min(1.0, t / 0.2), 0.3, ((1, 1.0), (2, 0.3)), attack=0.001, release=0.12, decay=0.15),
+                      noise_burst(241, 0.08, 0.5, attack=0.0005, release=0.04, decay=0.02))
+    swell = mix(*[tone(lambda t, f=f: f * (1 + 0.004 * math.sin(t * 25)), 0.9, ((1, 0.4), (2, 0.25), (3, 0.15), (4, 0.08)), attack=0.25, release=0.3)
+                  for f in (110.0, 130.81, 164.81)])
+    return mix(hit(), at(0.32, hit()), at(0.5, swell))
+
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -475,6 +499,9 @@ RECIPES = {
     "rank_down": rank_down,
     "spindle": spindle_sting,
     "spindle_end": spindle_end,
+    "ring_magnet": ring_magnet,
+    "ring_twin": ring_twin,
+    "boss_round": boss_round,
 }
 
 

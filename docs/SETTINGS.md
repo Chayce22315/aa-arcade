@@ -20,7 +20,7 @@ and a comment describing the valid values.
 - **Phones and tablets** write the same file into the app's private data folder, with one different
   default: `free_play = 1` (a phone has no coin slot). The display settings are ignored there: the game
   always fills the screen in landscape.
-- `powerup_types` is a comma list of `shield`, `skip`, `slim`, `mend`, `heat`, `purge`, `swift`, `gold`, `ghost` (or `none`); it is stored in
+- `powerup_types` is a comma list of `shield`, `skip`, `slim`, `mend`, `heat`, `purge`, `swift`, `gold`, `ghost`, `magnet`, `twin` (or `none`); it is stored in
   that canonical order. An unknown name makes the whole value invalid (default used).
 
 Check a file without starting the game:
@@ -95,7 +95,7 @@ Round rules shared by every station. Speed values are uncalibrated: tune by feel
 | `start_round` | `1` | 1..50 | round number a match starts at |
 | `seed` | `0` | text | 0 = new random levels each match; any other number repeats the same levels |
 | `powerups` | `1` | 0 \| 1 | 1 = powerup rings appear on the circles from round 3 (never in sudden death) |
-| `powerup_types` | `shield, skip, slim, mend, heat, purge, swift, gold, ghost` | text | which rings may appear: shield, skip, slim, mend, heat, purge, swift, gold, ghost (comma list, or none); heat needs the fire meter |
+| `powerup_types` | `shield, skip, slim, mend, heat, purge, swift, gold, ghost, magnet, twin` | text | which rings may appear: shield, skip, slim, mend, heat, purge, swift, gold, ghost, magnet, twin (comma list, or none); heat needs the fire meter |
 | `fire_meter` | `1` | 0 \| 1 | 1 = quick needles fill a combo meter; full = on fire, needles burn through (never in sudden death) |
 | `fire_combo` | `8` | 4..30 | combo points to catch fire; a needle is 1, a close call 2 |
 | `fire_seconds` | `1.5` | 0.5..5.0 | seconds a player stays on fire |
@@ -168,6 +168,10 @@ Game modes players can vote for (1 = on). With every mode off, battle stays on.
 | `teams` | `1` | 0 \| 1 | P1 + P2 against P3 + P4, shared tries |
 | `chaos` | `1` | 0 \| 1 | every round rolls a mutator |
 | `daily` | `1` | 0 \| 1 | today's levels, same for everyone |
+| `oneshot` | `1` | 0 \| 1 | one try each, and the circle speeds up every round |
+| `bounty` | `1` | 0 \| 1 | no knock-outs - first to 20,000 wins, the crown pays double |
+| `gauntlet` | `1` | 0 \| 1 | a level pack, stage by stage - get to the end |
+| `gauntlet_pack` | `starter` | text | the level pack the gauntlet plays: `starter` (built in) or the name of a pack in the user folder's `packs/` (docs/RULES.md "Level packs"); a missing or broken pack falls back to the starter |
 
 ### [Keys.Player1]
 

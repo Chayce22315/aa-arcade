@@ -70,10 +70,10 @@ TEST_CASE(progress_lifetime_stats_complete_tourist_and_thousand_needles) {
         p.addMatch(s, 6);
     }
     CHECK(p.earned(Achievement::Tourist));
-    CHECK_EQ(p.stats().matches, std::uint64_t{9});
-    CHECK_EQ(p.stats().needles, std::uint64_t{1080});
+    CHECK_EQ(p.stats().matches, std::uint64_t{gameplay::kModeCount});
+    CHECK_EQ(p.stats().needles, std::uint64_t{120 * gameplay::kModeCount});
     CHECK(p.earned(Achievement::ThousandNeedles));
-    CHECK_EQ(p.stats().roundsCleared, std::uint64_t{54});
+    CHECK_EQ(p.stats().roundsCleared, std::uint64_t{6 * gameplay::kModeCount});
     CHECK_EQ(p.stats().bestScore, std::int64_t{4200});
     CHECK_EQ(p.stats().bestRound, 7);
     // Lifetime needles plus this match's count during play.

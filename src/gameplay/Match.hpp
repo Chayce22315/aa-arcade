@@ -138,7 +138,8 @@ enum class MatchEventType {
     RankDown,       // station, value = the new style rank
     SpindleStarted, // station: reached the SPINDLE rank, the buff is on
     SpindleEnded,   // station: the buff ran out (or a miss ended it)
-    Bounced         // station: the SPINDLE buff bounced a touch back
+    Bounced,        // station: the SPINDLE buff bounced a touch back
+    BossRound       // value = round number: this round is a boss round (after RoundReady)
 };
 
 struct MatchEvent {
@@ -202,6 +203,14 @@ public:
     std::int64_t liveScore(int station) const;
     // Self-test and tests only: fills a station's style meter up to the SPINDLE rank at once.
     void forceSpindleForTest(int station);
+    // Self-test: the next round prepared is `round` (reaches a boss round without playing nine).
+    void skipToRoundForTest(int round);
+    // Self-test: puts a magnet and a twin ring on the station's circle (in its widest gaps) and arms both.
+    void newRingsForTest(int station);
+    // A boss round: every score in it counts double (docs/RULES.md "Boss rounds").
+    bool bossRound() const { return boss_; }
+    // Bounty: the station whose live score reached the target first (-1 = nobody yet).
+    int targetReachedBy() const { return targetReached_; }
     int crownBefore() const { return crownBefore_; } // holder before the last round end (for the crown's flight)
     // The round end screen of the last round: its timeline and who is in it.
     const scoring::TallyTiming& tallyTiming() const { return tally_; }
@@ -220,6 +229,8 @@ private:
     void applyDecision(const RoundDecision& d);
     void sendJunk(int from, int count);
     std::vector<ScoreTotals> totals(bool aliveOnly = false) const;
+    // Points as this round pays them: double in a boss round, and a needle by the bounty's crown holder doubles again.
+    std::int64_t boosted(std::int64_t points, int station, bool needle) const;
     FieldConfig roundFieldConfig(Mutator m) const;
     void emit(MatchEventType type, int station = -1, int value = 0) { events_.push_back({type, station, value}); }
 
@@ -234,6 +245,8 @@ private:
     MatchPhase phase_ = MatchPhase::Ready;
     int round_ = 1;
     bool suddenDeath_ = false;
+    bool boss_ = false;
+    int targetReached_ = -1;
     std::vector<int> suddenDeathSet_;
     int tiedSuddenDeaths_ = 0;
     bool overAfterResolve_ = false;

@@ -56,8 +56,11 @@ numbers are uncalibrated starting values.
 | teams | a shared pool per team (tries x 2) | one team left | P1 + P2 against P3 + P4; CPUs fill every empty seat; a failed round costs the team one try, an empty pool knocks the whole team out |
 | chaos | tries | one player left | the last one standing; every round rolls one mutator for everyone: blind (needles fade a moment after they stick), tiny balls, big balls, fast, or 2 extra needles - kept only if the round stays playable |
 | daily | tries | everyone is out | the best score; the levels come from the local date, so everyone gets the same ones that day; its table keeps today's scores only |
+| one shot | one try each, whatever the settings say | one player left | the last one standing; the circle turns 5% faster every round (never past the speed limit) |
+| bounty | none; a failed round costs 50 x R points | someone's score reaches 20,000 | the first to get there: the score is checked every tick while playing, the round stops for everyone the moment it is reached, and two players crossing on the same tick go to the lower station (as in T11). The crown holder's needles score double |
+| gauntlet | tries | the level pack's last stage, or everyone is out | the most stages cleared, then the best score; the rounds are the stages of a level pack in order (see Level packs) |
 
-- **Score ties** (marathon, blitz, race, crown, daily): the mode's own count (rounds won, crown
+- **Score ties** (marathon, blitz, race, crown, daily, bounty, gauntlet): the mode's own count (rounds won, crown
   points), then score, then needles placed, then rounds cleared, then the lowest station.
 - **Teams tie** (both pools empty in the same round): the team with the better combined score, then
   needles, then rounds cleared.
@@ -65,6 +68,14 @@ numbers are uncalibrated starting values.
 - Mend gives a try back only in modes with personal tries.
 - In a blind round CPUs aim with 1.5x their usual timing error, since they read the circle as data.
 - The attract demo plays a random switched-on mode each time.
+
+### Boss rounds
+
+In battle, marathon and one shot, every 10th round (10, 20, 30, ...) is a boss round: the circle whips
+back and forth, more needles are already in it, and there are no rings. **Every score in a boss round
+counts double** (needles, rings, burns and the round end bonus). A banner and a red pulse round every
+circle announce it. The level comes from `boss_level(round, limits)` in `levels.lua`; a script without
+one plays an ordinary round, still worth double. There are no boss rounds in sudden death.
 
 ## Singleplayer and multiplayer
 
@@ -138,13 +149,17 @@ and the identical round conditions are untouched.
 | swift | double chevron | this station's needles fly 1.6x faster for the rest of the round, so there is less to lead |
 | gold | coin | for 5 s, every needle this station places scores double (on top of the combo or fire multiplier); the needle that takes the ring is scored before it takes it |
 | ghost | dashed ring | the next needle this station fires touches nothing in flight and sticks wherever it lands, even right on another needle (not a close call); once stuck it is an ordinary needle that later needles can touch. A needle fired while on fire stays a fire needle and the ghost waits for the next one |
+| magnet | horseshoe | the next needle that lands slides into the middle of the gap it landed in, when that middle is within 12 degrees and free; otherwise it stays where it landed. Two poles beside the launcher show it is armed. A ghost needle is not pulled: the magnet waits for the next one |
+| twin | two dots | the next needle that lands also sticks a twin exactly opposite it. The twin scores as a needle but does not come out of the queue. Its spot has to be free too: a taken spot is a miss (double the risk), unless a shield or the SPINDLE buff bounces it. A faint ball at the top of the circle shows where the twin will go |
 
 - Rounds 3-8 have one ring, 9-15 two, 16 on three (fewer when the circle is too crowded to place
   them clear of the pre-placed needles). At most one ring per round is a mend, and at most one is a heat.
 - Rings never appear in sudden death: tie-breaks are decided by skill alone.
 - Operators switch powerups on or off and choose the ring types (`[Gameplay] powerups`,
   `powerup_types`, or the service menu's game settings).
-- Bots take rings by the same rule: they only get a ring by landing a needle on it.
+- Bots take rings by the same rule: they only get a ring by landing a needle on it. With a twin armed
+  they wait for a spot where both needles are safe (or the best there is when time runs short).
+- An armed magnet or twin is kept by the round-end safe, like a shield or a ghost.
 
 ## Fire meter
 
@@ -257,6 +272,32 @@ pause; the numbers appear at once).
 - A holder who is knocked out loses it (it tumbles off); the round's outright winner among the players
   still in can take it at the same round end.
 - It is cosmetic: no rule, timer or tie-break looks at it.
+
+## Level packs
+
+A level pack is a list of hand-made rounds in a small text file. The gauntlet plays one pack's levels
+in order, one stage per round: every round is the next stage for everyone, a failed stage costs a try,
+and getting through the last stage with tries left beats the pack. The cabinet remembers the most
+stages anyone got through on each pack (`progress.ini`, shown on the gauntlet's card).
+
+spindle ships with a 15-stage `starter` pack (built in). Operators can drop their own packs into the
+`packs/` folder of the user folder and pick one with `[Modes] gauntlet_pack`; a pack that is missing or
+broken falls back to the starter pack (logged).
+
+```
+; spindle level pack            (';' or '#' starts a comment)
+name = my pack
+[level]
+needles = 8                     needles each player places
+pins = 0, 45.5, 90              needles already in the circle, degrees (0 = right, clockwise)
+spin = 70/0/30; -90/0.5/4       rotation: speed deg/s / ramp s / hold s, looping
+start = 70                      optional: the starting speed (default: the first segment's)
+rings = 120 shield, 300 gold    optional: powerup rings, degrees and kind
+```
+
+Every level is checked like a scripted round (counts, spacing, speeds, needles fitting round the
+circle); a problem names the line or the level. A pack holds at most 99 levels. Rings a pack places
+still follow the operator's ring types. Record replays are not kept for the gauntlet: a pack can change.
 
 ## High scores
 

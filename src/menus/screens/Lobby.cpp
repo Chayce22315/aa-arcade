@@ -12,11 +12,13 @@
 namespace spindle::menus::screens {
 namespace {
 
-constexpr float kCardW = 560.0f, kCardH = 150.0f, kGap = 30.0f, kGridTop = 120.0f;
+// Twelve cards: four across, three down (above the column panels at y 700).
+constexpr int kCardCols = 4;
+constexpr float kCardW = 420.0f, kCardH = 150.0f, kGap = 26.0f, kGridTop = 120.0f;
 
 Rect cardRect(const ScreenContext& c, int index) {
-    const int col = index % 3, row = index / 3;
-    const float gridW = 3.0f * kCardW + 2.0f * kGap;
+    const int col = index % kCardCols, row = index / kCardCols;
+    const float gridW = static_cast<float>(kCardCols) * kCardW + static_cast<float>(kCardCols - 1) * kGap;
     const float x0 = midX(c) - px(c, gridW) * 0.5f;
     return {x0 + px(c, (kCardW + kGap) * static_cast<float>(col)), areaY(c, kGridTop + (kCardH + kGap) * static_cast<float>(row)), px(c, kCardW),
             px(c, kCardH)};
@@ -31,21 +33,38 @@ void drawCards(const ScreenContext& c, const arcade::VoteBox& v) {
         const int votes = v.votesFor(i);
         frame(c, r, px(c, pointed ? 3.0f : 1.5f), pointed ? colors::kWhite : colors::kOut);
         const gameplay::ModeId m = modes[static_cast<std::size_t>(i)];
-        drawModeIcon(c, m, {r.x + px(c, 72), r.y + r.h * 0.5f}, px(c, 42), pointed ? colors::kWhite : colors::kDim);
-        c.r.text(gameplay::modeName(m), {r.x + px(c, 140), r.y + px(c, 26)}, px(c, 34), pointed ? colors::kWhite : colors::kDim);
+        drawModeIcon(c, m, {r.x + px(c, 58), r.y + px(c, 70)}, px(c, 34), pointed ? colors::kWhite : colors::kDim);
+        // The name sits under the cursor tags; the blurb wraps onto two lines when it is long.
+        const std::string_view name = gameplay::modeName(m);
+        const float textX = r.x + px(c, 112), textW = r.w - px(c, 124);
+        c.r.text(name, {textX, r.y + px(c, 42)}, fitCap(name, textW, px(c, 30)), pointed ? colors::kWhite : colors::kDim);
         const std::string_view blurb = gameplay::modeBlurb(m);
-        c.r.text(blurb, {r.x + px(c, 140), r.y + px(c, 86)}, fitCap(blurb, r.w - px(c, 160), px(c, 15)), colors::kDim);
-        // Vote pips along the bottom edge.
-        for (int k = 0; k < votes; ++k) c.r.fillCircle({r.x + r.w - px(c, 24 + 26.0f * static_cast<float>(k)), r.y + r.h - px(c, 22)}, px(c, 8), kGold);
+        const float blurbCap = px(c, 14);
+        if (render::Renderer2D::textWidth(blurb, blurbCap) <= textW) {
+            c.r.text(blurb, {textX, r.y + px(c, 92)}, blurbCap, colors::kDim);
+        } else {
+            // Break at the space nearest the middle.
+            std::size_t cut = blurb.size() / 2;
+            for (std::size_t d = 0; d < blurb.size() / 2; ++d) {
+                if (cut + d < blurb.size() && blurb[cut + d] == ' ') { cut += d; break; }
+                if (cut >= d && blurb[cut - d] == ' ') { cut -= d; break; }
+            }
+            const std::string_view a = blurb.substr(0, cut), b = blurb.substr(std::min(blurb.size(), cut + 1));
+            const float cap = std::min(fitCap(a, textW, blurbCap), fitCap(b, textW, blurbCap));
+            c.r.text(a, {textX, r.y + px(c, 86)}, cap, colors::kDim);
+            c.r.text(b, {textX, r.y + px(c, 86) + cap * 1.7f}, cap, colors::kDim);
+        }
+        // Vote pips along the bottom, under the icon.
+        for (int k = 0; k < votes; ++k) c.r.fillCircle({r.x + px(c, 22 + 24.0f * static_cast<float>(k)), r.y + r.h - px(c, 18)}, px(c, 8), kGold);
         // Cursor tags: P1..P4 along the top edge; filled once that player voted here.
         for (int s = 0; s < 4; ++s) {
             if (!v.joined(s) || v.cursor(s) != i) continue;
-            const Vec2 at{r.x + r.w - px(c, 34 + 52.0f * static_cast<float>(3 - s)), r.y + px(c, 8)};
+            const Vec2 at{r.x + r.w - px(c, 30 + 48.0f * static_cast<float>(3 - s)), r.y + px(c, 6)};
             const bool voted = v.vote(s) == i;
-            const Rect tag{at.x - px(c, 22), at.y, px(c, 44), px(c, 28)};
+            const Rect tag{at.x - px(c, 20), at.y, px(c, 40), px(c, 24)};
             if (voted) c.r.fillRect(tag, colors::kWhite);
             else frame(c, tag, px(c, 2), colors::kWhite);
-            c.r.text(std::format("P{}", s + 1), {at.x, at.y + px(c, 6)}, px(c, 16), voted ? colors::kBlack : colors::kWhite, Align::Center);
+            c.r.text(std::format("P{}", s + 1), {at.x, at.y + px(c, 5)}, px(c, 14), voted ? colors::kBlack : colors::kWhite, Align::Center);
         }
     }
 }
@@ -119,8 +138,12 @@ void drawWheel(const ScreenContext& c) {
         if (lit) arc(c.r, o, R - px(c, 14), a0 + 0.02f, a0 + w - 0.02f, px(c, 16), kGold);
         const gameplay::ModeId m = a.vote().modes()[static_cast<std::size_t>(wheel[static_cast<std::size_t>(k)])];
         const Vec2 label{o.x + R * 0.64f * std::cos(mid), o.y + R * 0.64f * std::sin(mid)};
-        drawModeIcon(c, m, {label.x, label.y - px(c, 26)}, px(c, 24), lit ? kGold : colors::kWhite);
-        c.r.text(gameplay::modeName(m), {label.x, label.y + px(c, 8)}, px(c, 24), lit ? kGold : colors::kWhite, Align::Center);
+        // Up to twelve slices: labels shrink to fit their slice.
+        const float room = R * 0.64f * w * 0.9f;
+        const float iconR = std::min(px(c, 24), room * 0.3f);
+        drawModeIcon(c, m, {label.x, label.y - iconR - px(c, 2)}, iconR, lit ? kGold : colors::kWhite);
+        c.r.text(gameplay::modeName(m), {label.x, label.y + px(c, 8)}, fitCap(gameplay::modeName(m), room, px(c, 24)), lit ? kGold : colors::kWhite,
+                 Align::Center);
     }
     c.r.fillCircle(o, core, colors::kWhite);
     // The needle comes up from below in the last moment and sticks in the winner.
@@ -143,7 +166,14 @@ void drawIntro(const ScreenContext& c) {
     drawModeIcon(c, m, {cx, areaY(c, 330)}, px(c, 110) * (0.6f + 0.4f * k), colors::kWhite.withAlpha(k));
     textAt(c, gameplay::modeName(m), cx, areaY(c, 500), 110, colors::kWhite.withAlpha(k));
     textAt(c, gameplay::modeBlurb(m), cx, areaY(c, 660), 28, colors::kDim.withAlpha(k));
-    if (blink(c.time, 0.5)) textAt(c, "get ready", cx, areaY(c, 780), 26, colors::kWhite.withAlpha(k));
+    if (gameplay::modeRules(m).levelPack) { // which pack, and the best run on it
+        const auto& pack = c.arcade.gauntletPack();
+        const int best = c.arcade.progress().gauntletBest(gameplay::packFileName(pack.name));
+        const int n = static_cast<int>(pack.levels.size());
+        textAt(c, best > 0 ? std::format("{} pack  -  {} stages  -  best {} of {}", pack.name, n, best, n) : std::format("{} pack  -  {} stages", pack.name, n),
+               cx, areaY(c, 712), 22, kGold.withAlpha(k));
+    }
+    if (blink(c.time, 0.5)) textAt(c, "get ready", cx, areaY(c, 790), 26, colors::kWhite.withAlpha(k));
 }
 
 } // namespace

@@ -98,6 +98,10 @@ public:
     // Turns a look on or off; a look that is still locked stays off.
     void setLook(Look l, bool on);
     const LifetimeStats& stats() const { return stats_; }
+    // Gauntlet: the most stages anyone got through, per pack (by its file name; 0 = never played).
+    int gauntletBest(std::string_view pack) const;
+    // Records a gauntlet run; returns true when it beats the pack's best.
+    bool noteGauntlet(std::string_view pack, int stages);
     void reset() { *this = Progress{}; }
 
     std::string serialize() const;
@@ -110,6 +114,7 @@ private:
     std::array<bool, kAchievementCount> earned_{};
     std::array<bool, kLookCount> looks_{}; // chosen (only shown when unlocked)
     LifetimeStats stats_;
+    std::vector<std::pair<std::string, int>> gauntlet_; // sorted by pack name, at most kMaxGauntletPacks
 };
 
 } // namespace spindle::arcade

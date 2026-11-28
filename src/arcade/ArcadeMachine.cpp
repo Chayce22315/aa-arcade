@@ -32,7 +32,15 @@ ArcadeMachine::ArcadeMachine(const config::Settings& settings, gameplay::LevelPr
                              Bookkeeping bookkeeping, std::uint64_t entropy)
     : settings_(settings), levels_(levels), botFactory_(std::move(botFactory)), bookkeeping_(std::move(bookkeeping)),
       credits_(creditConfigFrom(settings)), rng_(entropy, 0x5851F42D4C957F2DULL) {
+    if (auto starter = gameplay::starterPack()) packLevels_.setPack(std::move(*starter));
+    else log::error("arcade: the built-in starter pack is missing or broken; the gauntlet plays a fallback round");
     enter(ArcadeState::Attract);
+}
+
+void ArcadeMachine::setGauntletPack(gameplay::LevelPack pack) {
+    if (pack.levels.empty()) return;
+    log::info("arcade: the gauntlet plays '{}' ({} stages)", pack.name, pack.levels.size());
+    packLevels_.setPack(std::move(pack));
 }
 
 void ArcadeMachine::applySettings(const config::Settings& settings) {
@@ -192,7 +200,7 @@ void ArcadeMachine::enterAttractPage(AttractPage p) {
                     spec.kind == gameplay::ParticipantKind::Bot ? players::SeatKind::Bot : players::SeatKind::Human;
                 ++(spec.kind == gameplay::ParticipantKind::Bot ? lineup_.bots : lineup_.humans);
             }
-            match_ = std::make_unique<gameplay::Match>(r->config, r->participants, levels_);
+            match_ = std::make_unique<gameplay::Match>(r->config, r->participants, levelsFor(mode));
             replayPlayer_.emplace(*r);
             replayShowing_ = mode;
             demoOverTime_ = 0.0;
@@ -223,6 +231,11 @@ gameplay::MatchConfig ArcadeMachine::matchConfig(bool demo, gameplay::ModeId mod
     }
     // Daily: everyone gets the same levels today, whatever the operator's seed.
     if (c.mode.dailySeed && !demo) c.seed = gameplay::dailySeed(highScores_.today());
+    // Gauntlet: the pack's stages from the first, one round each.
+    if (c.mode.levelPack) {
+        c.mode.target = std::max(1, packLevels_.size());
+        c.startRound = 1;
+    }
     return c;
 }
 
@@ -231,7 +244,7 @@ void ArcadeMachine::startDemo() {
     const auto modes = enabledModes();
     currentMode_ = modes[static_cast<std::size_t>(rng_.range(0, static_cast<std::int64_t>(modes.size()) - 1))];
     lineup_ = players::demoLineup();
-    match_ = std::make_unique<gameplay::Match>(matchConfig(true, currentMode_), lineup_.participants(), levels_);
+    match_ = std::make_unique<gameplay::Match>(matchConfig(true, currentMode_), lineup_.participants(), levelsFor(currentMode_));
     for (int s = 0; s < gameplay::kMaxStations; ++s)
         bots_[static_cast<std::size_t>(s)] =
             botFactory_ ? botFactory_(settings_.bots.demoDifficulty, (static_cast<std::uint64_t>(rng_.next()) << 8) | static_cast<std::uint64_t>(s)) : nullptr;
@@ -244,7 +257,7 @@ void ArcadeMachine::startMatch(gameplay::ModeId mode) {
     players::BotFill fill{settings_.bots.singleplayerBots, settings_.bots.multiplayerBots};
     fill.fillAll = gameplay::modeRules(mode).teams; // teams always seats four
     lineup_ = players::buildLineup(joined_, fill);
-    match_ = std::make_unique<gameplay::Match>(matchConfig(false, mode), lineup_.participants(), levels_);
+    match_ = std::make_unique<gameplay::Match>(matchConfig(false, mode), lineup_.participants(), levelsFor(mode));
     recorder_.begin(match_->config(), lineup_.participants(), mode, replayBuild_);
     matchDate_ = std::string(highScores_.today());
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
@@ -307,6 +320,11 @@ void ArcadeMachine::endMatch() {
             const StationProgress sp = stationProgress(s);
             earned(s, progress_.update(sp));
             earned(s, progress_.addMatch(sp, match_->participant(s)->roundsCleared));
+            if (gameplay::modeRules(currentMode_).levelPack) { // the pack's best run: stages got through
+                const gameplay::Participant& p = *match_->participant(s);
+                const int stages = p.eliminated ? std::max(0, p.eliminatedRound - 1) : match_->roundsPlayed();
+                progress_.noteGauntlet(gameplay::packFileName(packLevels_.pack().name), stages);
+            }
         }
         events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, -1});
     }
@@ -345,6 +363,7 @@ void ArcadeMachine::clearReplays() {
 // higher score is the record, and it is the same game either way.
 void ArcadeMachine::maybeKeepReplay() {
     if (!recorder_.finished()) return;
+    if (gameplay::modeRules(currentMode_).levelPack) return; // a record replays only with the same pack, which may change
     int best = -1;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const auto i = static_cast<std::size_t>(s);
@@ -398,6 +417,8 @@ audio::MusicFlavor musicFlavor(gameplay::ModeId mode) {
     case gameplay::ModeId::Blitz: return audio::MusicFlavor::Blitz;
     case gameplay::ModeId::Chaos: return audio::MusicFlavor::Chaos;
     case gameplay::ModeId::Daily: return audio::MusicFlavor::Daily;
+    case gameplay::ModeId::OneShot: return audio::MusicFlavor::Tense;
+    case gameplay::ModeId::Bounty: return audio::MusicFlavor::Heavy;
     default: return audio::MusicFlavor::Normal;
     }
 }
@@ -736,6 +757,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
             haptic(HapticKind::Clear, e.station, demo);
             break;
         case gameplay::MatchEventType::SuddenDeath: sound(audio::SoundId::Drumroll, demo); break;
+        case gameplay::MatchEventType::BossRound: sound(audio::SoundId::BossRound, demo); break;
         case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
         case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
         case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;

@@ -172,6 +172,8 @@ bool BotBrain::decide(const BotView& v) {
     setNumber(L, obs, "attach_angle", v.attachAngle);
     lua_pushboolean(L, v.fireReady ? 1 : 0);
     lua_setfield(L, obs, "fire_ready");
+    lua_pushboolean(L, v.twinArmed ? 1 : 0);
+    lua_setfield(L, obs, "twin_armed");
     lua_rawgeti(L, LUA_REGISTRYINDEX, pickupsRef_);
     lua_setfield(L, obs, "pickups");
     setInteger(L, obs, "pickup_count", np);

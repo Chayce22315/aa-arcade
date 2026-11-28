@@ -63,6 +63,9 @@ enum class SoundId {
     RankDown,
     Spindle,
     SpindleEnd,
+    RingMagnet,
+    RingTwin,
+    BossRound,
     Count
 };
 enum class SoundCategory { Sfx, Ui };
@@ -131,6 +134,9 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::RankDown, "audio/rank_down.wav", SoundCategory::Sfx, "rank down"},
     {SoundId::Spindle, "audio/spindle.wav", SoundCategory::Sfx, "SPINDLE"},
     {SoundId::SpindleEnd, "audio/spindle_end.wav", SoundCategory::Sfx, "SPINDLE ends"},
+    {SoundId::RingMagnet, "audio/ring_magnet.wav", SoundCategory::Sfx, "ring: magnet"},
+    {SoundId::RingTwin, "audio/ring_twin.wav", SoundCategory::Sfx, "ring: twin"},
+    {SoundId::BossRound, "audio/boss_round.wav", SoundCategory::Sfx, "boss round"},
 }};
 
 } // namespace spindle::audio

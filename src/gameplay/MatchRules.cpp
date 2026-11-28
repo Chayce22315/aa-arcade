@@ -22,6 +22,8 @@ std::string_view ruleCaseName(RuleCase c) {
     case RuleCase::Race: return "race";
     case RuleCase::Crown: return "crown";
     case RuleCase::Clock: return "clock";
+    case RuleCase::Target: return "target";
+    case RuleCase::Stages: return "stages";
     case RuleCase::Team: return "team";
     }
     return "-";

@@ -66,6 +66,7 @@ public:
     void saveProgress() override;
     void saveReplays() override;
     void saveReplay(gameplay::ModeId mode);
+    void loadGauntletPack();
     void requestShutdown() override { requestQuit(0); }
     double frameMilliseconds() const override { return frameMs_; }
 

@@ -66,6 +66,7 @@ int BotController::think(const gameplay::RotorState& rotor, const gameplay::Play
     v.minSeparation = field.minSeparation();
     v.attachAngle = gameplay::geom::kAttachAngle;
     v.fireReady = field.canFireAt(tick);
+    v.twinArmed = field.twinArmed();
     pickupScratch_.clear();
     for (const auto& p : field.pickups())
         if (!p.claimed) pickupScratch_.push_back(p.pickup.angle);

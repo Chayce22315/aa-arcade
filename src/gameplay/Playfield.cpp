@@ -153,6 +153,40 @@ void Playfield::scorePlacement(double angle, double nearestGap, double nearestAn
     lastPlaceTick_ = tick;
 }
 
+void Playfield::attachNeedle(double rel, std::uint64_t tick, bool ghost) {
+    double nearest = geom::kPi, nearestAngle = rel;
+    for (double a : angles_) {
+        const double d = collision::angularDistance(rel, a);
+        if (d < nearest) {
+            nearest = d;
+            nearestAngle = a;
+        }
+    }
+    attached_.push_back({rel, false, false, tick});
+    angles_.push_back(rel);
+    ++placed_;
+    ++revision_;
+    scorePlacement(rel, nearest, nearestAngle, tick, ghost);
+    claimAt(rel, tick);
+}
+
+double Playfield::magnetSlide(double rel) const {
+    if (angles_.empty()) return rel;
+    // Offsets of every needle ahead of rel, 0..2 pi: the gap runs from the last one (behind) to the first.
+    double ahead = geom::kTwoPi, behind = 0.0;
+    for (double a : angles_) {
+        double o = std::fmod(a - rel, geom::kTwoPi);
+        if (o < 0.0) o += geom::kTwoPi;
+        ahead = std::min(ahead, o);
+        behind = std::max(behind, o);
+    }
+    const double mid = (behind - geom::kTwoPi + ahead) * 0.5; // from rel to the middle of its gap
+    if (std::fabs(mid) > powerup::kMagnetReach) return rel;
+    const double to = collision::wrapAngle(rel + mid);
+    if (collision::findAttachConflict(to, angles_, minSeparation_)) return rel; // the gap is too tight: it stays put
+    return to;
+}
+
 void Playfield::claimAt(double relAngle, std::uint64_t tick) {
     for (PickupState& ps : pickups_) {
         if (ps.claimed || collision::angularDistance(relAngle, ps.pickup.angle) > claimAngle_) continue;
@@ -193,6 +227,8 @@ void Playfield::claimAt(double relAngle, std::uint64_t tick) {
             goldUntil_ = tick + static_cast<std::uint64_t>(std::llround(powerup::kGoldSeconds * geom::kTickRate));
             break;
         case PowerupKind::Ghost: ghost_ = true; break;
+        case PowerupKind::Magnet: magnet_ = true; break;
+        case PowerupKind::Twin: twin_ = true; break;
         }
         return; // rings are spaced so one needle can take at most one
     }
@@ -213,32 +249,32 @@ void Playfield::step(std::uint64_t tick, double dt, double angleBefore, double a
                 const bool fireNeedle = flying_[i].fire;
                 const bool ghost = flying_[i].ghost;
                 if (next <= config_.needleLength) {
-                    const double rel = collision::wrapAngle(geom::kAttachAngle - angle);
+                    double rel = collision::wrapAngle(geom::kAttachAngle - angle);
+                    if (magnet_ && !ghost) rel = magnetSlide(rel); // a ghost sticks where it lands; the magnet waits
+                    // Twin: a second needle sticks exactly opposite, and its spot has to be free too.
+                    const bool twin = twin_;
+                    const double twinAt = collision::wrapAngle(rel + geom::kPi);
                     if (ghost) {
                         // Sticks wherever it lands; from now on it is an ordinary needle.
                     } else if (fireNeedle) {
                         while (auto hit = collision::findAttachConflict(rel, angles_, minSeparation_)) burn(*hit, tick);
-                    } else if (auto hit = collision::findAttachConflict(rel, angles_, minSeparation_)) {
-                        if (absorb(tick, i)) continue;
-                        flying_[i].distance = config_.needleLength;
-                        failCollision(tick, *hit, i);
-                        return;
-                    }
-                    double nearest = geom::kPi, nearestAngle = rel;
-                    for (double a : angles_) {
-                        const double d = collision::angularDistance(rel, a);
-                        if (d < nearest) {
-                            nearest = d;
-                            nearestAngle = a;
+                        if (twin)
+                            while (auto hit = collision::findAttachConflict(twinAt, angles_, minSeparation_)) burn(*hit, tick);
+                    } else {
+                        auto hit = collision::findAttachConflict(rel, angles_, minSeparation_);
+                        if (!hit && twin) hit = collision::findAttachConflict(twinAt, angles_, minSeparation_); // double the risk
+                        if (hit) {
+                            if (absorb(tick, i)) continue;
+                            flying_[i].distance = config_.needleLength;
+                            failCollision(tick, *hit, i);
+                            return;
                         }
                     }
-                    attached_.push_back({rel, false, false, tick});
-                    angles_.push_back(rel);
-                    ++placed_;
-                    ++revision_;
+                    if (!ghost) magnet_ = false;
+                    twin_ = false;
                     flying_.erase(flying_.begin() + static_cast<std::ptrdiff_t>(i));
-                    scorePlacement(rel, nearest, nearestAngle, tick, ghost);
-                    claimAt(rel, tick);
+                    attachNeedle(rel, tick, ghost);
+                    if (twin && status_ == FieldStatus::Playing) attachNeedle(twinAt, tick, ghost);
                     continue;
                 }
                 if (ghost) {
@@ -285,6 +321,8 @@ PowerCarry Playfield::takeCarry() const {
     if (lastPlaceTick_ && combo_ > 0) c.chainTicks = left(*lastPlaceTick_ + static_cast<std::uint64_t>(config_.chainWindowTicks));
     c.shield = shield_;
     c.ghost = ghost_;
+    c.magnet = magnet_;
+    c.twin = twin_;
     return c;
 }
 
@@ -303,6 +341,8 @@ void Playfield::restoreCarry(const PowerCarry& c, std::uint64_t tick) {
     }
     shield_ = shield_ || c.shield;
     ghost_ = ghost_ || c.ghost;
+    magnet_ = magnet_ || c.magnet;
+    twin_ = twin_ || c.twin;
 }
 
 int Playfield::takeShieldBreaks() {

@@ -78,6 +78,8 @@ struct PowerCarry {
     std::uint32_t chainTicks = 0; // combo chain window left
     bool shield = false;          // armed, not yet used
     bool ghost = false;           // armed, not yet fired
+    bool magnet = false;          // armed, no needle landed yet
+    bool twin = false;            // armed, no needle landed yet
     bool operator==(const PowerCarry&) const = default;
 };
 
@@ -127,6 +129,10 @@ public:
     bool slim() const { return slim_; }
     bool swift() const { return swift_; }
     bool ghostArmed() const { return ghost_; }             // the next needle fired will be a ghost
+    bool magnetArmed() const { return magnet_; }           // the next needle to land slides to its gap's middle
+    bool twinArmed() const { return twin_; }               // the next needle to land sticks a twin opposite
+    // Self-test: puts a ring on this circle (shot 31 shows the new rings).
+    void addPickupForTest(const Pickup& p) { pickups_.push_back({p, false}); }
     // SPINDLE buff: touches bounce back like an unbreakable shield (the needle returns to the queue).
     void setUntouchable(bool on) { untouchable_ = on; }
     bool untouchable() const { return untouchable_; }
@@ -175,6 +181,10 @@ private:
     void burn(std::size_t attachedIndex, std::uint64_t tick);
     void ignite(std::uint64_t tick);
     void scorePlacement(double angle, double nearestGap, double nearestAngle, std::uint64_t tick, bool ghost);
+    // Sticks a needle at rel (scored, and it may take a ring there).
+    void attachNeedle(double rel, std::uint64_t tick, bool ghost);
+    // Magnet: where a needle landing at rel ends up (the middle of its gap when that is close and free).
+    double magnetSlide(double rel) const;
 
     FieldConfig config_{};
     FieldStatus status_ = FieldStatus::Idle;
@@ -200,6 +210,8 @@ private:
     bool slim_ = false;
     bool swift_ = false;
     bool ghost_ = false;
+    bool magnet_ = false;
+    bool twin_ = false;
     bool untouchable_ = false;
     int newBounces_ = 0;
     std::uint64_t playStart_ = 0; // the tick this round's play started (restoreCarry)
