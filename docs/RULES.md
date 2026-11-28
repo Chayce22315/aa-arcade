@@ -231,8 +231,10 @@ before the next needle). Your lane goes pixelated and
 When a station's round ends (it clears, fails or the round stops), its **timed powers freeze**: what is
 left of gold, of being on fire, of the SPINDLE buff, of the combo chain, and an armed shield or ghost not
 used yet. They resume exactly where they were when its next round starts. The style meter does not drain
-over the round end screen or the ready pause either. Slim and swift still last one round. Carried powers
-are cleared when a player is knocked out and when sudden death starts.
+over the round end screen or the ready pause either. Slim and swift still last one round. The two powers
+that stop you failing, **fire and the SPINDLE buff, carry over once**: what is left goes into your next
+round, and if it is still running when that round ends, it ends there. Carried powers are cleared when a
+player is knocked out and when sudden death starts.
 
 ## Round end screen
 

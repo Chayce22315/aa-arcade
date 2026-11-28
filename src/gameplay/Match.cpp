@@ -187,6 +187,7 @@ void Match::startRound() {
         auto& p = participants_[static_cast<std::size_t>(s)];
         if (!suddenDeath_) f.restoreCarry(p->carry, tick_);
         p->carry = {};
+        p->style.roundStarted();
     }
     emit(MatchEventType::RoundStarted, -1, round_);
 }
@@ -419,6 +420,8 @@ void Match::resolveRound() {
         p->carriedCombo = o.cleared && !suddenDeath_ ? f.combo() : 0;
         // Round-end safe: timed powers freeze where they were when the station's round stopped.
         p->carry = suddenDeath_ ? PowerCarry{} : f.takeCarry();
+        p->style.roundEnded();
+        styleEvents(s);
     }
 
     scoreRound(outcomes);

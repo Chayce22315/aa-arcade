@@ -101,6 +101,17 @@ void StyleMeter::tick() {
     gauge_ = kDropRefill;
 }
 
+void StyleMeter::roundEnded() {
+    if (spindle() && carried_) { // carried once already: it ends with this round
+        spindleTicks_ = 0;
+        setRank(Rank::SSS);
+        gauge_ = kAfterSpindle;
+        cooldownTicks_ = static_cast<std::uint32_t>(std::llround(kSpindleCooldownSeconds * geom::kTickRate));
+        pending_.spindleEnded = true;
+    }
+    carried_ = false;
+}
+
 void StyleMeter::restoreSpindle(std::uint32_t ticksLeft) {
     if (ticksLeft == 0) return;
     rank_ = Rank::Spindle;

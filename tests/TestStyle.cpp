@@ -264,3 +264,35 @@ TEST_CASE(spindle_bounce_locks_the_launcher) {
     CHECK(!f.canFireAt(10 + gap + 40));       // just after the bounce: locked
     CHECK(f.canFireAt(10 + gap + 40 + lock)); // the lock has passed
 }
+
+TEST_CASE(safe_fire_and_spindle_carry_over_only_once) {
+    // Fire carried into a round does not carry again from it.
+    LevelDef level = constantLevel(1, 1.0);
+    FieldConfig cfg = makeFieldConfig(1.0);
+    cfg.fireEnabled = true;
+    cfg.fireTicks = 360;
+    Rotor rotor(level.rotation);
+    Playfield f;
+    f.begin(level, cfg);
+    PowerCarry in;
+    in.fireTicks = 300;
+    f.restoreCarry(in, 1);
+    CHECK(f.onFire(2));
+    run(f, rotor, {10}, 240);
+    REQUIRE(f.status() == FieldStatus::Cleared);
+    CHECK(f.onFire(f.clearTick())); // still burning when the round ended...
+    CHECK_EQ(f.takeCarry().fireTicks, 0u); // ...but it does not carry a second time
+    // The SPINDLE buff likewise: a buff that started this round carries once, then ends with the next.
+    StyleMeter m;
+    m.roundStarted();
+    for (int i = 0; i < 400 && !m.spindle(); ++i) m.gain(Gain::Ring);
+    REQUIRE(m.spindle());
+    m.roundEnded();
+    CHECK(m.spindle()); // started this round: carried into the next
+    m.roundStarted();
+    m.tick();
+    m.roundEnded();
+    CHECK(!m.spindle()); // carried once already: over
+    CHECK(m.rank() == Rank::SSS);
+    CHECK(m.take().spindleEnded);
+}

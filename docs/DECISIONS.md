@@ -241,7 +241,14 @@ costing a try. The self-test found two ways to abuse it: a player who only spamm
 SPINDLE forever (the bounced needles refilled the meter), and because the round-end safe freezes the buff
 between rounds, spamming cleared each round in a fraction of a second and stretched 6 seconds of buff over
 about twenty rounds. So after the buff SPINDLE waits 15 seconds of play, and every bounce locks the
-launcher for 0.5 s. Sudden death
+launcher for 0.5 s.
+
+**Fire and SPINDLE carry over once.** The round-end safe counts a power down only while its station is
+playing. Fire and the SPINDLE buff stop you failing, and a burning or untouchable player who mashes clears
+a round in a fraction of a second, so a 1.5 s fire or a 6 s buff would last many rounds (the self-test's
+elimination match ran past round 25). They now carry into the next round only once; gold, an armed shield
+or ghost and the combo chain carry fully, which is what the safe is for: a power is not wasted because the
+round ended. Sudden death
 resets and freezes the meter: a tie-break never turns on a buff.
 
 **The SPINDLE lane is drawn through a layer.** The renderer draws the lane into a small render-target

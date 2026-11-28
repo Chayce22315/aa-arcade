@@ -48,7 +48,10 @@ public:
     std::uint32_t spindleTicksLeft() const { return spindleTicks_; }
     std::uint32_t cooldownTicksLeft() const { return cooldownTicks_; }
     double multiplier() const { return rankMultiplier(rank_); }
-    // The round-end safe and sudden death.
+    // The round-end safe: the buff freezes between rounds, but carries over only once. Call when the
+    // station's round starts and when it ends.
+    void roundStarted() { carried_ = spindle(); }
+    void roundEnded();
     void restoreSpindle(std::uint32_t ticksLeft);
     void reset() { *this = StyleMeter{}; }
     Changes take();
@@ -60,6 +63,7 @@ private:
     double gauge_ = 0.0;
     std::uint32_t spindleTicks_ = 0;
     std::uint32_t cooldownTicks_ = 0;
+    bool carried_ = false; // the buff was already on when this round started
     Changes pending_;
 };
 

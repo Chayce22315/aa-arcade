@@ -62,7 +62,8 @@ struct BurnMark {
 };
 
 // Timed powers frozen at the end of a station's round and resumed when its next round starts (the
-// round-end safe, docs/RULES.md). Whole-round powers (slim, swift) do not carry.
+// round-end safe, docs/RULES.md). Whole-round powers (slim, swift) do not carry, and fire carries over
+// only once: fire still burning from the round before ends with this round.
 struct PowerCarry {
     std::uint32_t goldTicks = 0;  // gold left
     std::uint32_t fireTicks = 0;  // on fire left
@@ -192,6 +193,7 @@ private:
     bool ghost_ = false;
     bool untouchable_ = false;
     int newBounces_ = 0;
+    std::uint64_t playStart_ = 0; // the tick this round's play started (restoreCarry)
     std::uint64_t goldUntil_ = 0;
     int claimed_ = 0;
     std::optional<PowerupKind> lastClaim_;

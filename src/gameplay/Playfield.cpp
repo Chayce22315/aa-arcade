@@ -274,7 +274,7 @@ PowerCarry Playfield::takeCarry() const {
     if (end == 0) return c;
     const auto left = [end](std::uint64_t until) { return until > end ? static_cast<std::uint32_t>(until - end) : 0u; };
     c.goldTicks = left(goldUntil_);
-    c.fireTicks = left(fireUntil_);
+    if (fireStart_ >= playStart_) c.fireTicks = left(fireUntil_); // lit this round; carried fire does not carry again
     if (lastPlaceTick_ && combo_ > 0) c.chainTicks = left(*lastPlaceTick_ + static_cast<std::uint64_t>(config_.chainWindowTicks));
     c.shield = shield_;
     c.ghost = ghost_;
@@ -282,11 +282,13 @@ PowerCarry Playfield::takeCarry() const {
 }
 
 void Playfield::restoreCarry(const PowerCarry& c, std::uint64_t tick) {
+    playStart_ = tick;
     if (c.goldTicks > 0) goldUntil_ = tick + c.goldTicks;
     if (c.fireTicks > 0 && config_.fireEnabled) {
         fireUntil_ = tick + c.fireTicks;
         const auto total = static_cast<std::uint64_t>(std::max(1, config_.fireTicks));
         fireStart_ = tick + c.fireTicks > total ? tick + c.fireTicks - total : 0; // the flame resumes where it was
+        if (fireStart_ >= tick) fireStart_ = tick > 0 ? tick - 1 : 0;            // and counts as lit before this round
     }
     if (c.chainTicks > 0 && combo_ > 0) {
         const auto window = static_cast<std::uint64_t>(config_.chainWindowTicks);
