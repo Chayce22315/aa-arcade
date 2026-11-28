@@ -16,6 +16,7 @@
 #include "engine/SdlHandles.hpp"
 #include "gameplay/LevelScript.hpp"
 #include "input/InputSystem.hpp"
+#include "menus/LevelEditorScreen.hpp"
 #include "menus/ServiceMenu.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
@@ -68,10 +69,16 @@ public:
     void saveReplay(gameplay::ModeId mode);
     void loadGauntletPack();
     void requestShutdown() override { requestQuit(0); }
+    void openLevelEditor() override;
+    std::vector<std::string> packFiles() const override;
+    std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
+    bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
+    void useGauntletPack(std::string_view file) override;
     double frameMilliseconds() const override { return frameMs_; }
 
     // Used by the self-test driver.
     menus::ServiceMenu& serviceMenu() { return *service_; }
+    menus::LevelEditorScreen& levelEditor() { return *editor_; }
     const Paths& paths() const { return paths_; }
     std::uint64_t tickCount() const { return ticks_; }
     void requestQuit(int code);
@@ -122,6 +129,7 @@ private:
     Haptics haptics_; // after input_: closed before the devices it rumbles go away
     std::unique_ptr<arcade::ArcadeMachine> arcade_;
     std::unique_ptr<menus::ServiceMenu> service_;
+    std::unique_ptr<menus::LevelEditorScreen> editor_;
     std::unique_ptr<SelfTest> selftest_;
 
     bool running_ = false;

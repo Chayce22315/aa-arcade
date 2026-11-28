@@ -491,3 +491,40 @@ TEST_CASE(arcade_match_counts_in_ticks_up_and_flavours_its_music) {
     CHECK(arcade::musicFlavor(gameplay::ModeId::Daily) == audio::MusicFlavor::Daily);
     CHECK(arcade::musicFlavor(gameplay::ModeId::Marathon) == audio::MusicFlavor::Normal);
 }
+
+TEST_CASE(arcade_test_play_runs_one_level_alone_and_leaves_no_trace) {
+    gameplay::LevelScript levels;
+    config::Settings s = testSettings();
+    ArcadeMachine m(s, levels, factory(), {}, 13);
+    gameplay::LevelDef level;
+    level.launchCount = 4;
+    level.rotation.initialSpeed = 1.4;
+    level.rotation.segments = {{1.4, 0.0, 30.0}};
+    m.tick({});
+    REQUIRE(m.state() == ArcadeState::Attract);
+    REQUIRE(m.startTestPlay(level));
+    CHECK(m.testPlaying());
+    CHECK(m.state() == ArcadeState::Playing);
+    CHECK(m.lineup().humans == 1 && m.lineup().bots == 0);
+    CHECK(!m.startTestPlay(level)); // only from attract
+    for (int i = 0; i < 60 * kSecond && m.testPlaying(); ++i) playTick(m, 0, aimed);
+    CHECK(!m.testPlaying());
+    CHECK(m.state() == ArcadeState::Attract);
+    const auto r = m.takeTestPlayResult();
+    REQUIRE(r.has_value());
+    CHECK(r->cleared);
+    CHECK_EQ(r->placed, 4);
+    CHECK(!m.takeTestPlayResult().has_value()); // taken once
+    // Nothing was counted: no games, no lifetime stats, no tables.
+    CHECK_EQ(m.bookkeeping().gamesSingleplayer, std::uint64_t{0});
+    CHECK_EQ(m.progress().stats().matches, std::uint64_t{0});
+    CHECK(m.highScores().tables("gauntlet").allTime.empty());
+    // Stopping a test play halfway reports it as stopped.
+    REQUIRE(m.startTestPlay(level));
+    ticks(m, kSecond);
+    m.abortTestPlay();
+    const auto stopped = m.takeTestPlayResult();
+    REQUIRE(stopped.has_value());
+    CHECK(stopped->aborted && !stopped->cleared);
+    CHECK(m.state() == ArcadeState::Attract);
+}

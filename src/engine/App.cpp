@@ -180,10 +180,19 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
                 if (service_ && service_->isOpen()) {
                     service_->back();
+                } else if (editor_ && editor_->isOpen()) {
+                    if (editor_->testPlaying()) arcade_->abortTestPlay();
+                    else editor_->pressBack();
                 } else if (arcade_ && arcade_->state() != arcade::ArcadeState::Playing) {
                     log::info("app: back button, leaving");
                     requestQuit(0);
                 }
+                break;
+            }
+            // Desktop: E on the attract screen opens the level editor while free play is on.
+            if (e.key.scancode == SDL_SCANCODE_E && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() && service_ && !service_->isOpen() &&
+                arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
+                openLevelEditor();
                 break;
             }
             input_.handleEvent(e);
@@ -246,12 +255,20 @@ void App::tick(std::uint64_t tickEndNs) {
         if (in.systemPressed[static_cast<std::size_t>(input::Action::Service)]) {
             service_->open(in.serviceByTouch);
             audio_.play(audio::SoundId::MenuSelect);
+        } else if (editor_->isOpen() && !editor_->testPlaying()) {
+            editor_->update(in, dt);
         } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Options)]) {
             service_->openPlayerOptions();
             audio_.play(audio::SoundId::MenuSelect);
         } else {
             if (in.systemPressed[static_cast<std::size_t>(input::Action::Pause)]) arcade_->suspend();
+            // Test play from the editor: back or exit stops it; its result returns to the editor.
+            if (editor_->testPlaying() && (in.systemPressed[static_cast<std::size_t>(input::Action::MenuBack)] ||
+                                           in.systemPressed[static_cast<std::size_t>(input::Action::Exit)]))
+                arcade_->abortTestPlay();
             arcade_->tick(in.arcade);
+            if (editor_->testPlaying())
+                if (auto r = arcade_->takeTestPlayResult()) editor_->testPlayDone(*r);
         }
     }
     handleArcadeEvents();
@@ -304,6 +321,8 @@ void App::render() {
     renderer_->begin(render::colors::kBlack);
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
+    } else if (editor_->isOpen() && !editor_->testPlaying()) {
+        editor_->draw(*renderer_, layout_, clockSeconds_);
     } else {
         const double sub = selftest_ ? 0.0 : static_cast<double>(now > simTimeNs_ ? now - simTimeNs_ : 0) / 1e9;
         menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, sub, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
@@ -321,6 +340,8 @@ bool App::saveScreenshot(const std::filesystem::path& file) {
     renderer_->begin(render::colors::kBlack);
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
+    } else if (editor_->isOpen() && !editor_->testPlaying()) {
+        editor_->draw(*renderer_, layout_, clockSeconds_);
     } else {
         menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, 0.0, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
                                 textures_.flame(), touchUi()};
@@ -378,6 +399,61 @@ void App::previewFeedback(const config::Settings::Feedback& f) {
         if (input_.devices().stationHasController(s)) haptics_.play(arcade::HapticKind::Clear, s, false, now);
     if (touchUi()) haptics_.play(arcade::HapticKind::Clear, -1, true, now);
     haptics_.configure(settings_.feedback); // only a preview: the saved settings stay in force
+}
+
+void App::openLevelEditor() {
+    if (service_->isOpen()) service_->back(); // the editor is a screen of its own
+    editor_->open();
+}
+
+std::vector<std::string> App::packFiles() const {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(paths_.packs(), ec)) {
+        if (!entry.is_regular_file(ec) || entry.path().extension() != ".pack") continue;
+        const std::string stem = pathToUtf8(entry.path().stem());
+        if (gameplay::packFileName(stem) == stem && stem != "starter") out.push_back(stem);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::optional<gameplay::LevelPack> App::loadPack(std::string_view file) {
+    if (file == "starter") return gameplay::starterPack();
+    const auto path = paths_.pack(gameplay::packFileName(file));
+    const auto text = config::readFile(path);
+    if (!text) {
+        log::warn("packs: cannot read {}", pathToUtf8(path));
+        return std::nullopt;
+    }
+    std::string err;
+    auto pack = gameplay::parseLevelPack(*text, gameplay::defaultLimits(), &err);
+    if (!pack) log::warn("packs: {} is not a valid pack ({})", pathToUtf8(path), err);
+    return pack;
+}
+
+bool App::savePack(const gameplay::LevelPack& pack, std::string* error) {
+    const std::string name = gameplay::packFileName(pack.name);
+    if (name == "starter") {
+        if (error) *error = "the name starter belongs to the built-in pack";
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(paths_.packs(), ec);
+    std::string err;
+    if (!config::writeFileAtomic(paths_.pack(name), gameplay::serializeLevelPack(pack), &err)) {
+        log::error("packs: save failed: {}", err);
+        if (error) *error = err;
+        return false;
+    }
+    log::info("packs: saved {} ({} levels)", pathToUtf8(paths_.pack(name)), pack.levels.size());
+    return true;
+}
+
+void App::useGauntletPack(std::string_view file) {
+    config::Settings s = settings_;
+    s.modes.gauntletPack = std::string(file);
+    commitSettings(s); // saves settings.ini and loads the pack for the gauntlet
 }
 
 // The gauntlet plays the operator's pack (settings [Modes] gauntlet_pack) or, failing that, the built-in one.

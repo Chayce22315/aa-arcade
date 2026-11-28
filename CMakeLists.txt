@@ -183,6 +183,7 @@ add_library(spindle_core STATIC
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
   src/gameplay/LevelPack.cpp
+  src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
   src/players/PlayerManager.cpp
@@ -231,6 +232,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
   src/menus/ServiceMenu.cpp
+  src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
 if(IOS)
@@ -301,6 +303,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestStyle.cpp
     tests/TestEffects.cpp
     tests/TestLevelPack.cpp
+    tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestMusic.cpp

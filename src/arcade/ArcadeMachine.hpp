@@ -156,6 +156,19 @@ public:
     void setProgress(Progress p) { progress_ = std::move(p); }
     // The gauntlet's level pack (the built-in starter pack until the operator picks another).
     void setGauntletPack(gameplay::LevelPack pack);
+    // Level editor test play (docs/RULES.md "Level editor"): station 1 plays one level alone, from the
+    // attract screen only; no credits, scores, achievements or replays. The result waits to be taken.
+    struct TestPlayResult {
+        bool cleared = false;
+        bool aborted = false;
+        gameplay::FailReason reason = gameplay::FailReason::None;
+        std::int64_t score = 0;
+        int placed = 0;
+    };
+    bool startTestPlay(gameplay::LevelDef level);
+    bool testPlaying() const { return testPlay_; }
+    void abortTestPlay();
+    std::optional<TestPlayResult> takeTestPlayResult();
     const gameplay::LevelPack& gauntletPack() const { return packLevels_.pack(); }
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
@@ -278,6 +291,10 @@ private:
     bool tallyCrown_ = false;
     int countSaid_ = 0; // the ready pause's 3-2-1 already counted out loud (0 = none)
     bool serviceOpen_ = false;
+    bool testPlay_ = false;
+    gameplay::PackLevelProvider testLevels_;
+    std::optional<TestPlayResult> testResult_;
+    void finishTestPlay(bool aborted);
     bool suspended_ = false;
     std::vector<ArcadeEvent> events_;
 };

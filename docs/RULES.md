@@ -299,6 +299,30 @@ Every level is checked like a scripted round (counts, spacing, speeds, needles f
 circle); a problem names the line or the level. A pack holds at most 99 levels. Rings a pack places
 still follow the operator's ring types. Record replays are not kept for the gauntlet: a pack can change.
 
+## Level editor
+
+Make packs on the cabinet itself. Open it from the service menu ("level editor"), from the gear on a
+phone ("make levels"), or on a desktop by pressing E on the attract screen while free play is on.
+
+- **The circle** shows the level: its pre-placed needles (red when two are closer than the rules
+  allow), its rings, and a gold cursor needle. Station 1's left / right aim the cursor (faster when
+  held) and fire uses the tool there. On a phone, tap the circle where you want it.
+- **Tools** (the panel's tool row): *pins* adds a needle at the cursor or takes away the one under it;
+  *rings* does the same with the ring kind chosen on the ring row; *needles* adds one to the count;
+  *spin* adds a rotation segment (its speed, ramp and hold are rows of their own).
+- **The panel** (menu up / down to pick a row, menu left / right to change it, select to use it; or
+  tap a row and its < >): the pack's name, which level, the tool, the needle count, a turning
+  preview, new / copy / delete / move level, undo and redo (50 steps), test play, save, play it in
+  the gauntlet, open another pack, exit.
+- **Validation is live**: a line under the circle says "playable" or names the first problem (the
+  same checks as a scripted round). Test play and saving need every level to be playable.
+- **Test play** plays the level shown right away, alone on station 1: one try, real rules, no credit
+  used, nothing counted (no scores, tables, achievements or replays). Back stops it. The editor comes
+  back with the result.
+- **Saving** writes `packs/<name>.pack` in the user folder (the name made file-safe; "starter" belongs
+  to the built-in pack). "Play it in the gauntlet" saves and sets `[Modes] gauntlet_pack` to it.
+- Exiting with unsaved changes asks for a second exit.
+
 ## High scores
 
 - Each game mode keeps an **all-time** top 10 and a **today** top 10 (today's tables empty themselves

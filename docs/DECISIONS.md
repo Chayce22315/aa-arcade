@@ -297,3 +297,12 @@ when time runs short instead of sitting out the round.
 **Level packs are plain text in degrees.** Pins, rings and speeds use degrees (and degrees per second),
 the same units as `levels.lua`, so a pack is readable and editable by hand; the number parsing ignores
 the system locale. Every level goes through the same validation as a scripted round.
+
+**The editor's test play is a real arcade match.** Rather than a second, editor-only game loop, test
+play asks the arcade to start a one-human, one-level gauntlet match from the attract screen with every
+side effect switched off (credits, bookkeeping, tables, achievements, replays). It is drawn and played
+exactly like a game, so what you test is what the gauntlet will play.
+
+**The editor never spins under the cursor by default.** Pins and rings are placed relative to the
+circle, which is easiest on a still circle; a "preview turning" row runs the level's rotation when you
+want to see it move. The cursor stays relative to the circle either way.
