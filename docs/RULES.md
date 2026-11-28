@@ -78,7 +78,8 @@ only output is a fire press on its own station, with the same fire interval, tri
 
 ## Rounds and tries
 
-- Every surviving player starts each round together after `ready_delay`.
+- Every surviving player starts each round together after `ready_delay`, counted in with a 3-2-1 on
+  every circle (and out loud: three beeps and a "go" chord).
 - Clearing a round costs nothing; the player waits (shown as `clear`) until the round ends.
 - Failing a round (a touch, or still playing when `round_time_limit` runs out) costs one try; the
   player waits for the next round.

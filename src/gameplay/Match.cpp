@@ -582,6 +582,7 @@ void Match::styleEvents(int station) {
     if (!p) return;
     const style::StyleMeter::Changes c = p->style.take();
     const int rank = static_cast<int>(p->style.rank());
+    if (c.up > 0 || c.down > 0) p->rankTick = tick_;
     if (c.up > 0) emit(MatchEventType::RankUp, station, rank);
     if (c.down > 0) emit(MatchEventType::RankDown, station, rank);
     if (c.spindleStarted) {
@@ -596,6 +597,13 @@ void Match::forceSpindleForTest(int station) {
     if (!p || suddenDeath_ || p->eliminated) return;
     for (int i = 0; i < 1000 && !p->style.spindle(); ++i) p->style.gain(style::Gain::Ring);
     styleEvents(station);
+}
+
+int Match::readyCount() const {
+    if (phase_ != MatchPhase::Ready) return 0;
+    const double delay = std::max(0.1, config_.readyDelay);
+    const double left = std::max(0.0, config_.readyDelay - phaseTime_);
+    return std::clamp(static_cast<int>(std::ceil(left / delay * 3.0)), 1, 3);
 }
 
 std::int64_t Match::liveScore(int station) const {

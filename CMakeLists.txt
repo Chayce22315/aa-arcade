@@ -118,6 +118,36 @@ set(SPINDLE_EMBEDDED_FILES
   audio/wheel_tick.wav
   audio/wheel_stop.wav
   audio/mode_intro.wav
+  audio/needle_1.wav
+  audio/needle_2.wav
+  audio/needle_3.wav
+  audio/needle_4.wav
+  audio/needle_5.wav
+  audio/needle_6.wav
+  audio/close_call.wav
+  audio/shatter.wav
+  audio/fire_whoosh.wav
+  audio/ghost_woo.wav
+  audio/ring_shield.wav
+  audio/ring_skip.wav
+  audio/ring_slim.wav
+  audio/ring_mend.wav
+  audio/ring_heat.wav
+  audio/ring_purge.wav
+  audio/ring_swift.wav
+  audio/ring_gold.wav
+  audio/ring_ghost.wav
+  audio/count_3.wav
+  audio/count_2.wav
+  audio/count_1.wav
+  audio/count_go.wav
+  audio/achievement.wav
+  audio/drumroll.wav
+  audio/winner_sting.wav
+  audio/rank_up.wav
+  audio/rank_down.wav
+  audio/spindle.wav
+  audio/spindle_end.wav
   art/flame.png
   whats_new.txt)
 spindle_embed_files(
@@ -263,6 +293,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestMatch.cpp
     tests/TestScoring.cpp
     tests/TestStyle.cpp
+    tests/TestEffects.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestMusic.cpp

@@ -14,12 +14,35 @@ enum class MusicScene {
     Match    // layers come in with intensity: bass, then the kick, hats and snare, then the lead
 };
 
+// A mode's colour on the same loop: tempo, chords, swing, a detuned wobble and the bass weight.
+enum class MusicFlavor {
+    Normal,
+    Blitz, // faster
+    Chaos, // a seasick wobble on the pad and the lead
+    Daily, // calm: slower, major chords, a lazy swing, a lighter bass
+    Tense, // minor with a dark turn, a touch faster
+    Heavy  // slower, with a sub-octave under the bass
+};
+inline constexpr int kMusicFlavorCount = 6;
+
+struct FlavorParams {
+    double bpmScale = 1.0;
+    int chords = 0;      // 0 = A minor, 1 = tense minor, 2 = calm major
+    float swing = 0.0f;  // 0..0.3: the off-beat 16ths come late by this share of a step
+    float wobble = 0.0f; // pitch wobble depth (share of the frequency)
+    float bass = 1.0f;   // bass level; above 1 also adds a sub-octave
+};
+FlavorParams flavorParams(MusicFlavor flavor);
+
 class MusicSynth {
 public:
     explicit MusicSynth(int sampleRate = 44100);
 
     // Where the music should head; layers fade towards it over about half a second.
     void setCue(MusicScene scene, float intensity);
+    // The mode's flavour; tempo and chords change on the next step, so the beat never stumbles.
+    void setFlavor(MusicFlavor flavor);
+    MusicFlavor flavor() const { return flavor_; }
     // Adds `frames` mono samples (times gain) into out.
     void render(float* out, int frames, float gain);
 
@@ -33,7 +56,12 @@ private:
 
     double rate_ = 44100.0;
     double samplesPerStep_ = 0.0;
+    double stepLength_ = 0.0; // this step's length (swing makes even steps longer, odd ones shorter)
     double stepClock_ = 0.0;
+    MusicFlavor flavor_ = MusicFlavor::Normal;
+    FlavorParams params_{};
+    double wobblePhase_ = 0.0;
+    double subPhase_ = 0.0;
     int step_ = -1;
     MusicScene scene_ = MusicScene::Off;
     float intensity_ = 0.0f;

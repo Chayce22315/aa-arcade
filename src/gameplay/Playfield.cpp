@@ -139,9 +139,10 @@ int Playfield::chainTicksLeft(std::uint64_t tick) const {
 
 void Playfield::setCombo(int combo) { combo_ = config_.fireEnabled ? std::clamp(combo, 0, std::max(0, config_.fireCombo - 1)) : 0; }
 
-void Playfield::scorePlacement(double nearestGap, std::uint64_t tick, bool ghost) {
+void Playfield::scorePlacement(double angle, double nearestGap, double nearestAngle, std::uint64_t tick, bool ghost) {
     // A ghost may land right on top of another needle: that is not a close call.
     const bool closeCall = !ghost && nearestGap < kCloseCallFactor * minSeparation_;
+    if (closeCall) lastCloseCall_ = {tick, angle, nearestAngle};
     newPlacements_.push_back({closeCall, onFire(tick), gold(tick), 1.0});
     if (config_.fireEnabled && !onFire(tick)) {
         const int points = closeCall ? 2 : 1;
@@ -223,14 +224,20 @@ void Playfield::step(std::uint64_t tick, double dt, double angleBefore, double a
                         failCollision(tick, *hit, i);
                         return;
                     }
-                    double nearest = geom::kPi;
-                    for (double a : angles_) nearest = std::min(nearest, collision::angularDistance(rel, a));
+                    double nearest = geom::kPi, nearestAngle = rel;
+                    for (double a : angles_) {
+                        const double d = collision::angularDistance(rel, a);
+                        if (d < nearest) {
+                            nearest = d;
+                            nearestAngle = a;
+                        }
+                    }
                     attached_.push_back({rel, false, false, tick});
                     angles_.push_back(rel);
                     ++placed_;
                     ++revision_;
                     flying_.erase(flying_.begin() + static_cast<std::ptrdiff_t>(i));
-                    scorePlacement(nearest, tick, ghost);
+                    scorePlacement(rel, nearest, nearestAngle, tick, ghost);
                     claimAt(rel, tick);
                     continue;
                 }

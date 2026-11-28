@@ -248,10 +248,27 @@ playing. Fire and the SPINDLE buff stop you failing, and a burning or untouchabl
 a round in a fraction of a second, so a 1.5 s fire or a 6 s buff would last many rounds (the self-test's
 elimination match ran past round 25). They now carry into the next round only once; gold, an armed shield
 or ghost and the combo chain carry fully, which is what the safe is for: a power is not wasted because the
-round ended. Sudden death
-resets and freezes the meter: a tie-break never turns on a buff.
+round ended.
+
+**Sudden death resets and freezes the style meter.** A tie-break never turns on a buff.
 
 **The SPINDLE lane is drawn through a layer.** The renderer draws the lane into a small render-target
 texture and draws it back up with nearest-neighbour sampling under a purple-to-white vertex gradient:
 real pixelation without shaders. Where render targets are missing the lane is drawn as usual under the
 purple wash, and the log says so.
+
+**Effects are drawn from match state, not spawned as particles (1.2).** Sparks, the close-call arc,
+shards, confetti, embers and the crown's sparkles are computed every frame from what the match already
+keeps (when a needle stuck, the last close call, when the station failed or cleared) with noise seeded by
+the tick. There is no particle list to keep in sync, a replay or the self-test shows exactly the same
+effects every time, and nothing in the core changes for the look.
+
+**A sound for most moments, but rank sounds only for humans.** Needles tick up a pentatonic scale with the
+combo, each ring has its own pickup, the ready pause counts in, and a touch shatters. The style meter's
+rank-up and rank-down chirps play only for human stations (and in the demo): four CPUs climbing ranks
+would never stop chirping. The SPINDLE sting plays for everyone; it is rare and it should be heard.
+
+**One music loop, coloured per mode.** Instead of more tracks, the live synth takes a flavour: blitz is
+faster, chaos wobbles, the daily challenge is slower with major chords and a swing. A flavour changes on a
+step boundary so the beat never stumbles, and swing evens out over each pair of steps, so a loop is still
+exactly four bars.

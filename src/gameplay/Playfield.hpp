@@ -61,6 +61,14 @@ struct BurnMark {
     std::uint64_t tick = 0;
 };
 
+// The latest close call: the needle that just stuck and the neighbour it nearly touched (for the arc
+// drawn between them).
+struct CloseCallMark {
+    std::uint64_t tick = 0; // 0 = none this round
+    double angle = 0.0;     // the new needle, relative to the rotor
+    double neighbour = 0.0; // the needle it landed next to
+};
+
 // Timed powers frozen at the end of a station's round and resumed when its next round starts (the
 // round-end safe, docs/RULES.md). Whole-round powers (slim, swift) do not carry, and fire carries over
 // only once: fire still burning from the round before ends with this round.
@@ -146,6 +154,7 @@ public:
     // A combo banked by clearing the previous round.
     void setCombo(int combo);
     const std::vector<BurnMark>& burns() const { return burns_; }
+    const CloseCallMark& lastCloseCall() const { return lastCloseCall_; }
     // Changes whenever the set of attached needles changes (a placement or a burn).
     std::uint32_t revision() const { return revision_; }
 
@@ -165,7 +174,7 @@ private:
     void claimAt(double relAngle, std::uint64_t tick);
     void burn(std::size_t attachedIndex, std::uint64_t tick);
     void ignite(std::uint64_t tick);
-    void scorePlacement(double nearestGap, std::uint64_t tick, bool ghost);
+    void scorePlacement(double angle, double nearestGap, double nearestAngle, std::uint64_t tick, bool ghost);
 
     FieldConfig config_{};
     FieldStatus status_ = FieldStatus::Idle;
@@ -207,6 +216,7 @@ private:
     std::uint64_t fireStart_ = 0;
     std::uint64_t fireUntil_ = 0;
     std::vector<BurnMark> burns_;
+    CloseCallMark lastCloseCall_;
     int newIgnitions_ = 0;
     std::vector<scoring::Placement> newPlacements_;
     int newBurns_ = 0;

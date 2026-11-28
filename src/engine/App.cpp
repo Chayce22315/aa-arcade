@@ -257,7 +257,7 @@ void App::tick(std::uint64_t tickEndNs) {
     if (progressDirty_) saveProgress();
     {
         const auto cue = arcade_->musicCue();
-        audio_.setMusic(cue.scene, cue.intensity);
+        audio_.setMusic(cue.scene, cue.intensity, cue.flavor);
     }
     haptics_.update(SDL_GetTicksNS());
     updateScreenSaver();

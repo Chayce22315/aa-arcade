@@ -237,6 +237,191 @@ def mode_intro() -> list[float]:
     return concat(swell, chord)
 
 
+# --- 1.2 -----------------------------------------------------------------------------------------
+
+
+def noise_burst(seed: int, dur: float, amp: float = 1.0, **env_args) -> list[float]:
+    rnd = Noise(seed)
+    return [rnd.next() * env(i / RATE, dur, **env_args) * amp for i in range(int(dur * RATE))]
+
+
+def at(offset: float, part: list[float]) -> list[float]:
+    return [0.0] * int(offset * RATE) + part
+
+
+def filtered_noise(seed: int, dur: float, cutoff_at, amp: float = 1.0, **env_args) -> list[float]:
+    """Noise through a one-pole lowpass whose cutoff follows cutoff_at(t)."""
+    rnd = Noise(seed)
+    out, low = [], 0.0
+    for i in range(int(dur * RATE)):
+        t = i / RATE
+        k = 1 - math.exp(-2 * math.pi * cutoff_at(t) / RATE)
+        low += k * (rnd.next() - low)
+        out.append(low * env(t, dur, **env_args) * amp)
+    return out
+
+
+def needle_step(step: int) -> list[float]:
+    # the needle tick, climbing a major pentatonic with the combo (step 5 is the burning top)
+    semis = (0, 2, 4, 7, 9, 12)[step]
+    f0 = 1100.0 * (2 ** (semis / 12))
+    body = tone(lambda t: f0 - 2 * f0 * t, 0.09, ((1, 1.0), (2, 0.25)), attack=0.001, release=0.01, decay=0.024)
+    click = noise_burst(7 + step, 0.012, 0.6, attack=0.0005, release=0.004, decay=0.003)
+    return mix(body, click)
+
+
+def close_call() -> list[float]:
+    # a zing: a fast sweep up with a little vibrato and a shimmering tail
+    zing = tone(lambda t: 1700 + 2200 * min(1.0, t / 0.1) + 60 * math.sin(t * 90), 0.26, ((1, 1.0), (2, 0.2)), attack=0.002, release=0.12, decay=0.12)
+    air = filtered_noise(91, 0.14, lambda t: 6000.0, 0.25, attack=0.004, release=0.08)
+    return mix(zing, air)
+
+
+def shatter() -> list[float]:
+    # glass: a bright noise crack, then a scatter of little inharmonic pings
+    crack = noise_burst(101, 0.06, 1.0, attack=0.0003, release=0.03, decay=0.012)
+    pings = []
+    for i, (start, f, amp) in enumerate(((0.01, 3150.0, 0.5), (0.04, 4420.0, 0.4), (0.07, 2630.0, 0.45), (0.11, 5280.0, 0.3),
+                                         (0.15, 3870.0, 0.3), (0.2, 4890.0, 0.2))):
+        pings.append(at(start, tone(lambda t, f=f: f * (1 - 0.04 * t), 0.18, ((1, amp), (2.41, amp * 0.4)), attack=0.0005, release=0.06, decay=0.05)))
+    return mix(crack, *pings)
+
+
+def fire_whoosh() -> list[float]:
+    # a short whoosh: noise whose lowpass opens and closes
+    return filtered_noise(113, 0.22, lambda t: 500 + 4500 * math.sin(math.pi * min(1.0, t / 0.22)), 1.4, attack=0.02, release=0.09)
+
+
+def ghost_woo(dur: float = 0.45) -> list[float]:
+    # "woo": two soft detuned sines bending up and back down, with a wobble
+    bend = lambda t: 480 + 220 * math.sin(math.pi * min(1.0, t / dur)) + 12 * math.sin(t * 38)
+    a = tone(bend, dur, ((1, 0.8), (2, 0.08)), attack=0.06, release=dur * 0.4)
+    b = tone(lambda t: bend(t) * 1.007, dur, ((1, 0.6),), attack=0.06, release=dur * 0.4)
+    return mix(a, b)
+
+
+def ring_shield() -> list[float]:
+    ping = tone(lambda t: 1760 + 500 * min(1.0, t / 0.05), 0.32, ((1, 1.0), (2.76, 0.3), (5.4, 0.12)), attack=0.001, release=0.08, decay=0.1)
+    return mix(noise_burst(131, 0.03, 0.4, attack=0.0005, release=0.015, decay=0.008), ping)
+
+
+def ring_skip() -> list[float]:
+    a = tone(lambda t: 880.0, 0.06, ((1, 1.0), (3, 0.15)), attack=0.002, release=0.02)
+    b = tone(lambda t: 1320.0, 0.12, ((1, 1.0), (3, 0.15)), attack=0.002, release=0.05, decay=0.08)
+    return concat(a, b, gap=0.02)
+
+
+def ring_slim() -> list[float]:
+    return tone(lambda t: 2200 - 900 * min(1.0, t / 0.2), 0.26, ((1, 1.0),), attack=0.004, release=0.08, decay=0.15)
+
+
+def ring_mend() -> list[float]:
+    notes = (523.25, 659.25, 783.99)
+    parts = [at(0.06 * i, tone(lambda t, f=f: f, 0.4 - 0.06 * i, ((1, 0.7), (2, 0.12)), attack=0.01, release=0.15, decay=0.25))
+             for i, f in enumerate(notes)]
+    return mix(*parts)
+
+
+def ring_heat() -> list[float]:
+    rise = tone(lambda t: 300 + 900 * min(1.0, t / 0.25), 0.3, ((1, 0.6), (2, 0.3), (3, 0.15)), attack=0.02, release=0.1)
+    return mix(rise, [s * 0.8 for s in burn()])
+
+
+def ring_purge() -> list[float]:
+    sweep = filtered_noise(149, 0.3, lambda t: 5000 - 4500 * min(1.0, t / 0.3), 1.2, attack=0.005, release=0.1)
+    thump = tone(lambda t: 120 - 50 * min(1.0, t / 0.12), 0.16, ((1, 1.0), (2, 0.2)), attack=0.001, release=0.06, decay=0.06)
+    return mix(sweep, thump)
+
+
+def ring_swift() -> list[float]:
+    up = lambda: tone(lambda t: 600 + 1800 * min(1.0, t / 0.07), 0.08, ((1, 0.9), (2, 0.15)), attack=0.002, release=0.02)
+    return concat(up(), up(), gap=0.02)
+
+
+def ring_gold() -> list[float]:
+    bell = lambda f, d: tone(lambda t: f, d, ((1, 1.0), (2.0, 0.3), (3.01, 0.15), (4.2, 0.08)), attack=0.001, release=0.1, decay=d * 0.5)
+    sparkle = tone(lambda t: 3520 + 200 * math.sin(t * 70), 0.35, ((1, 0.18),), attack=0.03, release=0.2, decay=0.2)
+    return mix(bell(1975.5, 0.4), at(0.07, bell(2637.0, 0.45)), at(0.05, sparkle))
+
+
+def ring_ghost() -> list[float]:
+    return ghost_woo(0.3)
+
+
+def count_tone(f: float) -> list[float]:
+    return tone(lambda t: f, 0.14, ((1, 1.0), (2, 0.2), (3, 0.06)), attack=0.003, release=0.05, decay=0.1)
+
+
+def count_go() -> list[float]:
+    chord = [tone(lambda t, f=f: f, 0.42, ((1, 0.6), (2, 0.18), (3, 0.06)), attack=0.003, release=0.18, decay=0.3) for f in (1046.5, 1318.5, 1568.0)]
+    return mix(*chord)
+
+
+def achievement() -> list[float]:
+    notes = (783.99, 1046.5, 1318.5, 1568.0)
+    parts = [at(0.065 * i, tone(lambda t, f=f: f, 0.5 - 0.06 * i, ((1, 0.8), (2, 0.2), (3, 0.05)), attack=0.002, release=0.2, decay=0.25))
+             for i, f in enumerate(notes)]
+    sparkle = at(0.2, tone(lambda t: 4186.0 + 150 * math.sin(t * 80), 0.4, ((1, 0.15),), attack=0.02, release=0.25, decay=0.2))
+    return mix(*parts, sparkle)
+
+
+def drumroll() -> list[float]:
+    # sudden death: a snare roll that speeds up and swells, then a crash
+    out: list[float] = []
+    t, i = 0.0, 0
+    while t < 1.0:
+        hit = noise_burst(161 + i, 0.05, 0.25 + 0.6 * t, attack=0.0005, release=0.02, decay=0.014)
+        body = tone(lambda u: 200.0, 0.04, ((1, 0.25 + 0.4 * t),), attack=0.0005, release=0.02, decay=0.012)
+        out = mix(out, at(t, mix(hit, body)))
+        t += 0.07 - 0.045 * t
+        i += 1
+    crash = at(1.0, filtered_noise(199, 0.6, lambda u: 7000.0, 1.0, attack=0.001, release=0.3, decay=0.25))
+    boom = at(1.0, tone(lambda u: 70 - 25 * min(1.0, u / 0.2), 0.35, ((1, 1.0), (2, 0.25)), attack=0.001, release=0.15, decay=0.15))
+    return mix(out, crash, boom)
+
+
+def winner_sting() -> list[float]:
+    # game over, someone won: two stabs and a held major chord over a low root
+    stab = lambda fs, d: mix(*[tone(lambda t, f=f: f, d, ((1, 0.5), (2, 0.2), (3, 0.1)), attack=0.003, release=0.04) for f in fs])
+    s1 = stab((392.0, 493.88, 587.33), 0.12)
+    s2 = stab((440.0, 554.37, 659.25), 0.12)
+    hold = mix(*[tone(lambda t, f=f: f * (1 + 0.003 * math.sin(t * 30)), 0.9, ((1, 0.5), (2, 0.2), (3, 0.08)), attack=0.004, release=0.4, decay=0.7)
+                 for f in (523.25, 659.25, 783.99, 1046.5)])
+    root = tone(lambda t: 130.81, 0.9, ((1, 0.8), (2, 0.3)), attack=0.004, release=0.4, decay=0.6)
+    return concat(s1, s2, mix(hold, root), gap=0.04)
+
+
+def rank_up() -> list[float]:
+    a = tone(lambda t: 988.0, 0.06, ((1, 1.0), (3, 0.3), (5, 0.12)), attack=0.001, release=0.02)
+    b = tone(lambda t: 1480.0, 0.14, ((1, 1.0), (3, 0.3), (5, 0.12)), attack=0.001, release=0.06, decay=0.08)
+    return concat(a, b, gap=0.01)
+
+
+def rank_down() -> list[float]:
+    a = tone(lambda t: 740.0, 0.07, ((1, 1.0), (2, 0.3)), attack=0.002, release=0.02)
+    b = tone(lambda t: 494.0 - 60 * t, 0.16, ((1, 1.0), (2, 0.3)), attack=0.002, release=0.07, decay=0.1)
+    return concat(a, b, gap=0.01)
+
+
+def spindle_sting() -> list[float]:
+    # SPINDLE: a riser into a wide detuned chord with a sub drop and sparkle
+    riser = mix(tone(lambda t: 220 + 1100 * (t / 0.32) ** 2, 0.32, ((1, 0.5), (2, 0.25), (3, 0.12)), attack=0.05, release=0.02),
+                filtered_noise(211, 0.32, lambda t: 800 + 7000 * (t / 0.32), 0.5, attack=0.1, release=0.02))
+    chord = []
+    for f in (440.0, 554.37, 659.25, 880.0):
+        for det in (0.996, 1.004):
+            chord.append(tone(lambda t, f=f * det: f, 0.85, ((1, 0.32), (2, 0.16), (3, 0.1), (4, 0.06)), attack=0.004, release=0.4, decay=0.55))
+    sub = tone(lambda t: 90 - 45 * min(1.0, t / 0.3), 0.5, ((1, 1.0),), attack=0.002, release=0.2, decay=0.25)
+    sparkle = tone(lambda t: 3520 + 400 * math.sin(t * 50), 0.7, ((1, 0.12), (1.5, 0.08)), attack=0.03, release=0.35, decay=0.35)
+    return concat(riser, mix(*chord, sub, sparkle))
+
+
+def spindle_end() -> list[float]:
+    fall = tone(lambda t: 1320 - 900 * min(1.0, t / 0.4), 0.45, ((1, 0.6), (2, 0.25), (3, 0.1)), attack=0.004, release=0.2, decay=0.25)
+    air = filtered_noise(223, 0.4, lambda t: 6000 - 5000 * min(1.0, t / 0.4), 0.35, attack=0.01, release=0.2)
+    return mix(fall, air)
+
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -264,6 +449,32 @@ RECIPES = {
     "wheel_tick": wheel_tick,
     "wheel_stop": wheel_stop,
     "mode_intro": mode_intro,
+    # 1.2
+    **{f"needle_{k + 1}": (lambda k=k: needle_step(k)) for k in range(6)},
+    "close_call": close_call,
+    "shatter": shatter,
+    "fire_whoosh": fire_whoosh,
+    "ghost_woo": ghost_woo,
+    "ring_shield": ring_shield,
+    "ring_skip": ring_skip,
+    "ring_slim": ring_slim,
+    "ring_mend": ring_mend,
+    "ring_heat": ring_heat,
+    "ring_purge": ring_purge,
+    "ring_swift": ring_swift,
+    "ring_gold": ring_gold,
+    "ring_ghost": ring_ghost,
+    "count_3": lambda: count_tone(523.25),
+    "count_2": lambda: count_tone(587.33),
+    "count_1": lambda: count_tone(659.25),
+    "count_go": count_go,
+    "achievement": achievement,
+    "drumroll": drumroll,
+    "winner_sting": winner_sting,
+    "rank_up": rank_up,
+    "rank_down": rank_down,
+    "spindle": spindle_sting,
+    "spindle_end": spindle_end,
 }
 
 

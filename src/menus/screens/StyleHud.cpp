@@ -123,7 +123,10 @@ void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s) {
     drawArc(c, col, arcY, rank, st.spindle() ? 1.0 : st.gauge(), false);
     const float ax = col.x + px(c, kArcX);
     const std::string_view letter = gameplay::style::rankLetter(rank);
-    const float letterCap = fitCap(letter, r * 1.5f, std::min(capPx(c, rank == Rank::Spindle ? 16.0f : 26.0f), r * 0.7f));
+    // The letter pops when the rank changes.
+    const float since = p->rankTick > 0 ? static_cast<float>(static_cast<double>(m.tickCount() - std::min(m.tickCount(), p->rankTick)) * gameplay::geom::kTickSeconds) : 9.0f;
+    const float pop = 1.0f + 0.35f * (1.0f - std::clamp(since / 0.25f, 0.0f, 1.0f));
+    const float letterCap = pop * fitCap(letter, r * 1.5f, std::min(capPx(c, rank == Rank::Spindle ? 16.0f : 26.0f), r * 0.7f));
     c.r.text(letter, {ax, arcY - letterCap - px(c, 4.0f)}, letterCap, rankColor(rank), Align::Center);
     y = arcY + px(c, 8.0f);
     const float small = capPx(c, 11);

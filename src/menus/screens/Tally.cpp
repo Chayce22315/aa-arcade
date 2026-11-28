@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <numbers>
 #include <string>
@@ -148,8 +149,21 @@ void drawCrownLayer(const ScreenContext& c, const gameplay::Match& m) {
     }
     const Vec2 to = crownSpot(c, holder);
     const Vec2 from = before >= 0 ? crownSpot(c, before) : Vec2{to.x, to.y - px(c, 200)};
+    const auto path = [&](float uu) {
+        return Vec2{lerp(from.x, to.x, uu), lerp(from.y, to.y, uu) - std::sin(uu * std::numbers::pi_v<float>) * px(c, 110)};
+    };
     const float u = easeInOut(k);
-    const Vec2 pos{lerp(from.x, to.x, u), lerp(from.y, to.y, u) - std::sin(u * std::numbers::pi_v<float>) * px(c, 110)};
+    const Vec2 pos = path(u);
+    // Sparkles trail behind the flying crown and twinkle out.
+    for (int i = 1; i <= 9; ++i) {
+        const float back = u - 0.045f * static_cast<float>(i);
+        if (back <= 0.0f || k >= 1.0f) break;
+        const Vec2 p = path(back);
+        const float jx = (effectNoise(static_cast<std::uint64_t>(holder * 31 + before + 7), i) - 0.5f) * px(c, 26);
+        const float jy = (effectNoise(static_cast<std::uint64_t>(holder * 31 + before + 7), i + 10) - 0.5f) * px(c, 26);
+        const float a = 1.0f - static_cast<float>(i) / 10.0f;
+        sparkle(c, {p.x + jx, p.y + jy}, px(c, 9.0f * a + 2.0f), kGold.withAlpha(a));
+    }
     drawCrown(c, pos, size * (1.0f + 0.6f * std::sin(u * std::numbers::pi_v<float>)), kGold);
     if (k > 0.8f) {
         const float g = (k - 0.8f) / 0.2f;

@@ -76,6 +76,7 @@ struct Participant {
     PowerCarry carry;                    // timed powers waiting for this station's next round
     std::array<LogEntry, kLogSize> log{}; // ring buffer; `logged` counts every entry ever added
     std::uint64_t logged = 0;
+    std::uint64_t rankTick = 0; // when the rank last changed (the HUD's letter pops)
     void addLog(const LogEntry& e) { log[static_cast<std::size_t>(logged++ % kLogSize)] = e; }
     // The n-th most recent entry (0 = newest), if there is one.
     const LogEntry* recentLog(std::size_t n) const {
@@ -164,6 +165,8 @@ public:
     bool suddenDeath() const { return suddenDeath_; }
     std::uint64_t tickCount() const { return tick_; }
     double phaseTime() const { return phaseTime_; }
+    // The 3-2-1 shown (and counted out loud) over the ready pause; 0 outside it.
+    int readyCount() const;
     double roundTime() const;
     double roundTimeLeft() const;
     const MatchConfig& config() const { return config_; }

@@ -56,6 +56,11 @@ void arc(render::Renderer2D& r, Vec2 centre, float radius, float from, float to,
 void rainbowRim(const ScreenContext& c, Vec2 centre, float radius, float thickness);
 // The largest cap height at which `s` fits in `width` (never above maxCap).
 float fitCap(std::string_view s, float width, float maxCap);
+// Deterministic 0..1 noise for effect particles (seeded by a tick and an index), so the same moment
+// always looks the same: in replays, screenshots and the self-test.
+float effectNoise(std::uint64_t seed, int i);
+// A little four-point glint.
+void sparkle(const ScreenContext& c, Vec2 p, float radius, Color col);
 
 // ------------------------------------------------------------------ station pieces
 struct StationLook {
