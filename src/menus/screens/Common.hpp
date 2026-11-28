@@ -88,6 +88,10 @@ void frame(const ScreenContext& c, const Rect& r, float thickness, Color col);
 
 // ------------------------------------------------------------------ screens (one file each)
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo);       // Field.cpp
+void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s);       // StyleHud.cpp: score, rank arc, score log
+inline Color lerpColor(Color a, Color b, float t) {
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+}
 void drawTallyStation(const ScreenContext& c, const gameplay::Match& m, int s);    // Tally.cpp
 void drawCrownLayer(const ScreenContext& c, const gameplay::Match& m);             // Tally.cpp
 void drawInitialsColumn(const ScreenContext& c, int s);                            // Initials.cpp

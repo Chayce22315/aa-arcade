@@ -61,6 +61,17 @@ struct BurnMark {
     std::uint64_t tick = 0;
 };
 
+// Timed powers frozen at the end of a station's round and resumed when its next round starts (the
+// round-end safe, docs/RULES.md). Whole-round powers (slim, swift) do not carry.
+struct PowerCarry {
+    std::uint32_t goldTicks = 0;  // gold left
+    std::uint32_t fireTicks = 0;  // on fire left
+    std::uint32_t chainTicks = 0; // combo chain window left
+    bool shield = false;          // armed, not yet used
+    bool ghost = false;           // armed, not yet fired
+    bool operator==(const PowerCarry&) const = default;
+};
+
 // One station's circle: its own needle placements, needles in flight, collision checks, powerups and
 // fire meter. It never owns rotation; each tick it is handed the shared rotor's motion.
 class Playfield {
@@ -107,6 +118,13 @@ public:
     bool slim() const { return slim_; }
     bool swift() const { return swift_; }
     bool ghostArmed() const { return ghost_; }             // the next needle fired will be a ghost
+    // SPINDLE buff: touches bounce back like an unbreakable shield (the needle returns to the queue).
+    void setUntouchable(bool on) { untouchable_ = on; }
+    bool untouchable() const { return untouchable_; }
+    // Round-end safe: what is left of the timed powers when this round stopped for the station, and
+    // putting it back on the next round's first tick of play.
+    PowerCarry takeCarry() const;
+    void restoreCarry(const PowerCarry& carry, std::uint64_t tick);
     bool gold(std::uint64_t tick) const { return goldUntil_ > tick; }
     std::uint64_t goldUntilTick() const { return goldUntil_; }
     std::optional<PowerupKind> lastClaim() const { return lastClaim_; }
@@ -135,6 +153,7 @@ public:
     // How each needle that stuck since the last call landed (the match turns them into points).
     std::vector<scoring::Placement> takePlacements();
     int takeShieldBreaks();
+    int takeBounces(); // touches the SPINDLE buff bounced back
     int takeIgnitions();
     int takeBurns();
 
@@ -171,6 +190,8 @@ private:
     bool slim_ = false;
     bool swift_ = false;
     bool ghost_ = false;
+    bool untouchable_ = false;
+    int newBounces_ = 0;
     std::uint64_t goldUntil_ = 0;
     int claimed_ = 0;
     std::optional<PowerupKind> lastClaim_;

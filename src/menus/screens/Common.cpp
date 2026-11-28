@@ -285,7 +285,7 @@ void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Col
 
 void drawStationStatus(const ScreenContext& c, int s, std::string_view text, Color col, float cap) {
     const Rect& r = c.layout.columns[static_cast<std::size_t>(s)];
-    textAt(c, text, r.x + r.w * 0.5f, r.y + px(c, 168), cap, col);
+    textAt(c, text, c.layout.circleCenter[static_cast<std::size_t>(s)].x, r.y + px(c, 168), cap, col);
 }
 
 void drawCrown(const ScreenContext& c, Vec2 base, float size, Color col) {

@@ -385,7 +385,7 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !match_->stationInRound(s)) continue;
         const gameplay::Playfield& f = match_->field(s);
-        if (f.onFire(now)) return {MusicScene::Match, 1.0f};
+        if (f.onFire(now) || (match_->participant(s) && match_->participant(s)->style.spindle())) return {MusicScene::Match, 1.0f};
         heat = std::max(heat, static_cast<float>(f.comboFill()));
     }
     return {MusicScene::Match, 0.4f + 0.38f * heat};
@@ -685,6 +685,11 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
             haptic(HapticKind::Tick, e.station, demo);
             break;
         case gameplay::MatchEventType::CloseCall: haptic(HapticKind::CloseCall, e.station, demo); break;
+        case gameplay::MatchEventType::SpindleStarted:
+            sound(audio::SoundId::Ignite, demo);
+            haptic(HapticKind::Crown, e.station, demo);
+            break;
+        case gameplay::MatchEventType::Bounced: sound(audio::SoundId::Shield, demo); break;
         case gameplay::MatchEventType::StationFailed:
             sound(audio::SoundId::Fail, demo);
             haptic(HapticKind::Fail, e.station, demo);

@@ -227,3 +227,24 @@ loop a replay is cut at 75 s so a long record game does not hold the loop.
 **The daily code is a typo check.** Twelve base32 characters hold 60 bits: 16 for the day since
 2024-01-01, 24 for the score (the score cap fits) and 20 from SHA-256 of the date and score. Without a
 secret it cannot prove anything, and spindle is open source, so the docs say so plainly.
+
+**Scores show during play (1.2).** 1.1 kept scores hidden until the round end screen as a reveal; the
+style meter needs a live number next to it, so the total now counts up as you play. The round end screen
+still types the total in and shows the breakdown, so the reveal moment stays.
+
+**The style rank replaces the combo multiplier.** Two stacking "play fast" multipliers would double count
+the same thing, so the 1.1 combo multiplier (x1 to x2 by fire-meter fill) became the rank multiplier
+(x1.0 to x1.9, x3.0 at SPINDLE). The fire meter still fills by quick needles and sets you on fire.
+
+**SPINDLE is untouchable, with a cooldown and a bounce lock.** The buff bounces touches back instead of
+costing a try. The self-test found two ways to abuse it: a player who only spammed fire could chain
+SPINDLE forever (the bounced needles refilled the meter), and because the round-end safe freezes the buff
+between rounds, spamming cleared each round in a fraction of a second and stretched 6 seconds of buff over
+about twenty rounds. So after the buff SPINDLE waits 15 seconds of play, and every bounce locks the
+launcher for 0.5 s. Sudden death
+resets and freezes the meter: a tie-break never turns on a buff.
+
+**The SPINDLE lane is drawn through a layer.** The renderer draws the lane into a small render-target
+texture and draws it back up with nearest-neighbour sampling under a purple-to-white vertex gradient:
+real pixelation without shaders. Where render targets are missing the lane is drawn as usual under the
+purple wash, and the log says so.

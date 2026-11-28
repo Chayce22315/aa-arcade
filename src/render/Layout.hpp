@@ -21,6 +21,9 @@ struct ScreenLayout {
     static constexpr float kRefColumnWidth = 480.0f;
     static constexpr float kRefColumnHeight = 1080.0f;
     static constexpr float kCircleY = 400.0f; // circle centre from the column top, reference px
+    // 1.2: the circle sits right of the column's middle, leaving the left strip to the style meter.
+    static constexpr float kCircleShiftX = 56.0f;
+    static constexpr float kFieldScale = 0.88f; // the playing circle is drawn this much smaller
 
     Vec2 fieldToScreen(int station, Vec2 field) const {
         const Vec2 c = circleCenter[static_cast<std::size_t>(station)];

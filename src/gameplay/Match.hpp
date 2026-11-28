@@ -11,6 +11,7 @@
 #include "gameplay/Modes.hpp"
 #include "gameplay/Playfield.hpp"
 #include "gameplay/Rotor.hpp"
+#include "gameplay/StyleMeter.hpp"
 #include "gameplay/Scoring.hpp"
 
 namespace spindle::gameplay {
@@ -24,6 +25,18 @@ struct ParticipantSpec {
     ParticipantKind kind = ParticipantKind::Human;
     bool operator==(const ParticipantSpec&) const = default;
 };
+
+// One line of a station's score log (the style HUD): what scored, how much, and with what multiplier.
+enum class LogKind { Needle, CloseCall, Ring, Burn, Clear, TimeBonus, FirstClear, Penalty, Spindle };
+struct LogEntry {
+    std::uint64_t tick = 0;
+    std::int64_t points = 0;
+    LogKind kind = LogKind::Needle;
+    double mult = 1.0; // the rank multiplier on a needle (fire and gold are flags)
+    bool onFire = false;
+    bool gold = false;
+};
+inline constexpr std::size_t kLogSize = 8;
 
 struct Participant {
     int station = 0;
@@ -57,6 +70,18 @@ struct Participant {
     // For the screen: when the last try was lost and the last close call landed (0 = never).
     std::uint64_t tryLostTick = 0;
     std::uint64_t closeCallTick = 0;
+
+    // 1.2: the style meter, the round-end safe and the score log (docs/RULES.md "Style meter").
+    style::StyleMeter style;
+    PowerCarry carry;                    // timed powers waiting for this station's next round
+    std::array<LogEntry, kLogSize> log{}; // ring buffer; `logged` counts every entry ever added
+    std::uint64_t logged = 0;
+    void addLog(const LogEntry& e) { log[static_cast<std::size_t>(logged++ % kLogSize)] = e; }
+    // The n-th most recent entry (0 = newest), if there is one.
+    const LogEntry* recentLog(std::size_t n) const {
+        if (n >= kLogSize || n >= logged) return nullptr;
+        return &log[static_cast<std::size_t>((logged - 1 - n) % kLogSize)];
+    }
 };
 
 struct MatchConfig {
@@ -107,7 +132,12 @@ enum class MatchEventType {
     RoundScored,    // station, value = round points (one per player in the round, at its end)
     CrownTaken,     // station, value = previous holder (-1 = nobody)
     CrownLost,      // station: the holder was knocked out
-    CloseCall       // station: a needle stuck close to another
+    CloseCall,      // station: a needle stuck close to another
+    RankUp,         // station, value = the new style rank
+    RankDown,       // station, value = the new style rank
+    SpindleStarted, // station: reached the SPINDLE rank, the buff is on
+    SpindleEnded,   // station: the buff ran out (or a miss ended it)
+    Bounced         // station: the SPINDLE buff bounced a touch back
 };
 
 struct MatchEvent {
@@ -165,6 +195,10 @@ public:
 
     // Crown: the station that won a round outright most recently and still holds it (-1 = nobody).
     int crownHolder() const { return crown_; }
+    // The score shown during play: the total plus this round's points so far (the total alone between rounds).
+    std::int64_t liveScore(int station) const;
+    // Self-test and tests only: fills a station's style meter up to the SPINDLE rank at once.
+    void forceSpindleForTest(int station);
     int crownBefore() const { return crownBefore_; } // holder before the last round end (for the crown's flight)
     // The round end screen of the last round: its timeline and who is in it.
     const scoring::TallyTiming& tallyTiming() const { return tally_; }
@@ -178,6 +212,7 @@ private:
     void resolveRound();
     void scoreRound(const std::vector<RoundOutcome>& outcomes);
     void updateCrown();
+    void styleEvents(int station); // turns the style meter's changes into events
     RoundDecision decideRound(const std::vector<PlayerRecord>& players, const std::vector<RoundOutcome>& outcomes);
     void applyDecision(const RoundDecision& d);
     void sendJunk(int from, int count);

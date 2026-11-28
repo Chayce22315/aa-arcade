@@ -49,14 +49,15 @@ void drawModeCounts(const ScreenContext& c, const gameplay::Match& m, int s) {
     const auto& mode = m.mode();
     const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
     const auto& p = *m.participant(s);
+    // Under the tries on the right: the left strip belongs to the style meter.
     if (mode.end == gameplay::MatchEnd::FirstTo) {
         for (int k = 0; k < mode.target; ++k) {
-            const Vec2 pt{col.x + px(c, 48 + 22.0f * static_cast<float>(k)), col.y + px(c, 144)};
+            const Vec2 pt{col.x + col.w - px(c, 46 + 22.0f * static_cast<float>(k)), col.y + px(c, 140)};
             if (k < p.raceWins) c.r.fillCircle(pt, px(c, 7), kGold);
             else c.r.ring(pt, px(c, 7), px(c, 1.6f), colors::kOut);
         }
     } else if (mode.end == gameplay::MatchEnd::Rounds) {
-        textAt(c, std::format("crown points {}", p.crownPoints), col.x + px(c, 40), col.y + px(c, 136), 14, kGold, Align::Left);
+        textAt(c, std::format("crown points {}", p.crownPoints), col.x + col.w - px(c, 24), col.y + px(c, 130), 14, kGold, Align::Right);
     }
 }
 
@@ -261,114 +262,176 @@ void drawTries(const ScreenContext& c, int s, const gameplay::Participant& p, in
 
 } // namespace
 
-void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
+// One station's lane: header, tries, the circle and everything around it.
+static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo) {
     const auto& lineup = c.arcade.lineup();
     const std::uint64_t now = m.tickCount();
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
+
+    const auto& p = m.participant(s);
+    const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+    if (!p) {
+        drawStationHeader(c, s, "", colors::kFaint);
+        textAt(c, "-", c.layout.circleCenter[static_cast<std::size_t>(s)].x, col.y + px(c, 380), 30, colors::kFaint);
+        return;
+    }
+    const gameplay::Playfield& f = m.field(s);
+    const bool out = p->eliminated && !m.stationInRound(s);
+    const bool bot = lineup.seats[static_cast<std::size_t>(s)] == players::SeatKind::Bot;
+    // A knocked-out player with a high score shoots their initials here while the others play on.
+    if (!demo && out && c.arcade.entry(s) && !(tally && m.tallied(s))) {
+        drawStationHeader(c, s, "player", colors::kWhite);
+        drawInitialsColumn(c, s);
+        return;
+    }
+    // Fail: the column glows dark red and fades, and only this column gives a short shake (the
+    // shared circle never stutters).
+    Vec2 shake{0.0f, 0.0f};
+    if (!tally && f.status() == gameplay::FieldStatus::Failed && f.failReason() != gameplay::FailReason::Clock && now >= f.failTick()) {
+        const double since = static_cast<double>(now - f.failTick()) * geom::kTickSeconds;
+        if (since < 0.6) {
+            const float a = static_cast<float>(1.0 - since / 0.6);
+            c.r.fillRect(col, colors::kFail.withAlpha(reduceFlashes(c) ? a * 0.3f : a));
+        }
+        if (since < 0.3 && !reduceFlashes(c)) {
+            const float k = static_cast<float>(1.0 - since / 0.3);
+            shake.x = std::sin(static_cast<float>(since) * 90.0f) * px(c, 9) * k;
+        }
+    }
+    StationLook look;
+    look.fg = stationColor(c, s);
+    if (out) look.fg = colors::kOut;
+    look.rainbow = !out && m.crownHolder() == s && !tally;
+    const bots::BotController* brain = bot ? c.arcade.bot(s) : nullptr;
+    std::string kind = bot ? (brain ? brain->brain().name() : std::string("cpu")) : "player";
+    if (p->team >= 0) kind += std::format("  team {}", p->team + 1);
+    drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite);
+    if (m.mode().knockouts || m.mode().teams) drawTries(c, s, *p, m.maxTries(), now);
+    drawModeCounts(c, m, s);
+    if (tally && m.tallied(s)) {
+        drawTallyStation(c, m, s);
+        return;
+    }
+    if (out) {
+        drawStationStatus(c, s, "out", colors::kOut);
+        const Vec2 centre = c.layout.circleCenter[static_cast<std::size_t>(s)];
+        c.r.fillCircle(centre, px(c, static_cast<float>(geom::kCoreRadius)), colors::kOut);
+        textAt(c, std::to_string(p->score), centre.x, centre.y + px(c, 90), 26, colors::kOut);
+        return;
+    }
+    if (!m.stationInRound(s)) {
+        drawStationStatus(c, s, "waiting", colors::kDim, 22);
+        c.r.ring(c.layout.circleCenter[static_cast<std::size_t>(s)], px(c, static_cast<float>(geom::kCoreRadius)), px(c, 2), colors::kDim);
+        return;
+    }
+    {
+        // The circle is drawn a little smaller (the style meter needs the left strip).
+        const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
+        const float k = render::ScreenLayout::kFieldScale;
+        c.r.pushTransform(k, {o.x * (1.0f - k), o.y * (1.0f - k)});
+        drawField(c, s, m, look, shake);
+        c.r.popTransform();
+    }
+    // Clear: a ring bursts out of the circle with a spray of sparks.
+    if (f.status() == gameplay::FieldStatus::Cleared && now >= f.clearTick()) {
+        const double since = static_cast<double>(now - f.clearTick()) * geom::kTickSeconds;
+        const Vec2 centre = c.layout.circleCenter[static_cast<std::size_t>(s)];
+        if (since < 0.7) {
+            const float k = static_cast<float>(since / 0.7);
+            c.r.ring(centre, px(c, 60.0f + 140.0f * k), px(c, reduceFlashes(c) ? 2.0f : 3.0f), colors::kWhite.withAlpha(1.0f - k));
+            if (!reduceFlashes(c))
+                for (int i = 0; i < 12; ++i) {
+                    const float a = kTau * static_cast<float>(i) / 12.0f + 0.3f;
+                    const float d = px(c, 70.0f + 210.0f * easeOut(k));
+                    c.r.fillCircle({centre.x + std::cos(a) * d, centre.y + std::sin(a) * d}, px(c, 5.0f * (1.0f - k) + 1.0f), kGold.withAlpha(1.0f - k));
+                }
+        }
+        drawStationStatus(c, s, "clear", colors::kWhite);
+    } else if (f.status() == gameplay::FieldStatus::Failed) {
+        drawStationStatus(c, s, f.failReason() == gameplay::FailReason::Timeout ? "time" : "miss", kMissRed);
+    } else if (m.phase() == gameplay::MatchPhase::Ready) {
+        if (m.junkFor(s) > 0) {
+            drawStationStatus(c, s, std::format("+{} junk", m.junkFor(s)), kJunk, 24);
+        } else {
+            // A 3-2-1 over the ready pause.
+            const double left = std::max(0.0, m.config().readyDelay - m.phaseTime());
+            const int n = std::clamp(static_cast<int>(std::ceil(left / std::max(0.1, m.config().readyDelay) * 3.0)), 1, 3);
+            drawStationStatus(c, s, std::to_string(n), colors::kWhite, 34);
+        }
+    } else if (f.onFire(now)) {
+        drawStationStatus(c, s, "on fire!", fireColor(c), 28);
+    } else if (f.lastClaim() && now >= f.lastClaimTick() &&
+               static_cast<double>(now - f.lastClaimTick()) * geom::kTickSeconds < 0.9) {
+        drawStationStatus(c, s, powerupLabel(*f.lastClaim()), colors::kWhite, 26);
+    }
+    // A close call pops up next to the circle (no numbers: scores stay hidden till the round ends).
+    if (p->closeCallTick > 0 && now >= p->closeCallTick && f.status() == gameplay::FieldStatus::Playing) {
+        const double since = ticksToSeconds(p->closeCallTick, now);
+        if (since < 0.7) {
+            const float k = static_cast<float>(since / 0.7);
+            textAt(c, "close call!", c.layout.circleCenter[static_cast<std::size_t>(s)].x, col.y + px(c, 228.0f - 26.0f * k), 18, kGold.withAlpha(1.0f - k));
+        }
+    }
+    drawFireMeter(c, s, f, now);
+    if (m.phase() == gameplay::MatchPhase::Playing && f.status() == gameplay::FieldStatus::Playing) {
+        const double left = m.roundTimeLeft();
+        if (left <= 10.0) textAt(c, std::format("{}", static_cast<int>(std::ceil(left))), c.layout.circleCenter[static_cast<std::size_t>(s)].x, col.y + px(c, 1000), 20,
+                                 Color{1.0f, 0.5f, 0.5f, 1.0f});
+    }
+}
+
+// The SPINDLE rank: the lane is drawn into a small layer and blown back up with chunky pixels, washed in
+// a purple gradient that fades to white. It slams in with big pixels and melts back over the last second.
+static void drawSpindleLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo) {
+    const auto& p = *m.participant(s);
+    const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+    const auto total = static_cast<std::uint32_t>(std::llround(gameplay::style::kSpindleSeconds * geom::kTickRate));
+    const double elapsed = static_cast<double>(total - std::min(total, p.style.spindleTicksLeft())) * geom::kTickSeconds;
+    const double left = static_cast<double>(p.style.spindleTicksLeft()) * geom::kTickSeconds;
+    float block = 6.0f;
+    if (elapsed < 0.3) block = 24.0f - 18.0f * static_cast<float>(elapsed / 0.3);
+    if (left < 1.0) block = 1.0f + 5.0f * static_cast<float>(left);
+    const float fade = static_cast<float>(std::clamp(left / 1.0, 0.0, 1.0)); // the colour melts away with the pixels
+    const Color purple{0.62f, 0.32f, 1.0f, 1.0f};
+    const Color bottom = lerpColor(colors::kWhite, purple, fade);
+    c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.32f * fade));
+    const float scale = c.layout.scale * block;
+    const int w = std::max(8, static_cast<int>(std::ceil(col.w / scale)));
+    const int h = std::max(8, static_cast<int>(std::ceil(col.h / scale)));
+    if (block > 1.3f && c.r.beginLayer(s, w, h)) {
+        c.r.pushTransform(1.0f / scale, {-col.x / scale, -col.y / scale});
+        drawLane(c, m, s, demo);
+        drawStyleHud(c, m, s);
+        c.r.popTransform();
+        if (SDL_Texture* t = c.r.endLayer()) c.r.gradientQuad(t, col, colors::kWhite, bottom);
+        return;
+    }
+    // No render targets (or the last moment): the lane as usual under the purple wash.
+    drawLane(c, m, s, demo);
+    drawStyleHud(c, m, s);
+    c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.28f * fade));
+}
+
+void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
+    const bool tally = m.phase() == gameplay::MatchPhase::Tally;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const auto& p = m.participant(s);
-        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
-        if (!p) {
-            drawStationHeader(c, s, "", colors::kFaint);
-            textAt(c, "-", col.x + col.w * 0.5f, col.y + px(c, 380), 30, colors::kFaint);
+        if (p && !tally && !p->eliminated && p->style.spindle()) {
+            drawSpindleLane(c, m, s, demo);
             continue;
         }
-        const gameplay::Playfield& f = m.field(s);
-        const bool out = p->eliminated && !m.stationInRound(s);
-        const bool bot = lineup.seats[static_cast<std::size_t>(s)] == players::SeatKind::Bot;
-        // A knocked-out player with a high score shoots their initials here while the others play on.
-        if (!demo && out && c.arcade.entry(s) && !(tally && m.tallied(s))) {
-            drawStationHeader(c, s, "player", colors::kWhite);
-            drawInitialsColumn(c, s);
-            continue;
-        }
-        // Fail: the column glows dark red and fades, and only this column gives a short shake (the
-        // shared circle never stutters).
-        Vec2 shake{0.0f, 0.0f};
-        if (!tally && f.status() == gameplay::FieldStatus::Failed && f.failReason() != gameplay::FailReason::Clock && now >= f.failTick()) {
-            const double since = static_cast<double>(now - f.failTick()) * geom::kTickSeconds;
-            if (since < 0.6) {
-                const float a = static_cast<float>(1.0 - since / 0.6);
-                c.r.fillRect(col, colors::kFail.withAlpha(reduceFlashes(c) ? a * 0.3f : a));
-            }
-            if (since < 0.3 && !reduceFlashes(c)) {
-                const float k = static_cast<float>(1.0 - since / 0.3);
-                shake.x = std::sin(static_cast<float>(since) * 90.0f) * px(c, 9) * k;
-            }
-        }
-        StationLook look;
-        look.fg = stationColor(c, s);
-        if (out) look.fg = colors::kOut;
-        look.rainbow = !out && m.crownHolder() == s && !tally;
-        const bots::BotController* brain = bot ? c.arcade.bot(s) : nullptr;
-        std::string kind = bot ? (brain ? brain->brain().name() : std::string("cpu")) : "player";
-        if (p->team >= 0) kind += std::format("  team {}", p->team + 1);
-        drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite);
-        if (m.mode().knockouts || m.mode().teams) drawTries(c, s, *p, m.maxTries(), now);
-        drawModeCounts(c, m, s);
-        if (tally && m.tallied(s)) {
-            drawTallyStation(c, m, s);
-            continue;
-        }
-        if (out) {
-            drawStationStatus(c, s, "out", colors::kOut);
-            const Vec2 centre = c.layout.circleCenter[static_cast<std::size_t>(s)];
-            c.r.fillCircle(centre, px(c, static_cast<float>(geom::kCoreRadius)), colors::kOut);
-            textAt(c, std::to_string(p->score), centre.x, centre.y + px(c, 90), 26, colors::kOut);
-            continue;
-        }
-        if (!m.stationInRound(s)) {
-            drawStationStatus(c, s, "waiting", colors::kDim, 22);
-            c.r.ring(c.layout.circleCenter[static_cast<std::size_t>(s)], px(c, static_cast<float>(geom::kCoreRadius)), px(c, 2), colors::kDim);
-            continue;
-        }
-        drawField(c, s, m, look, shake);
-        // Clear: a ring bursts out of the circle with a spray of sparks.
-        if (f.status() == gameplay::FieldStatus::Cleared && now >= f.clearTick()) {
-            const double since = static_cast<double>(now - f.clearTick()) * geom::kTickSeconds;
-            const Vec2 centre = c.layout.circleCenter[static_cast<std::size_t>(s)];
-            if (since < 0.7) {
-                const float k = static_cast<float>(since / 0.7);
-                c.r.ring(centre, px(c, 60.0f + 140.0f * k), px(c, reduceFlashes(c) ? 2.0f : 3.0f), colors::kWhite.withAlpha(1.0f - k));
-                if (!reduceFlashes(c))
-                    for (int i = 0; i < 12; ++i) {
-                        const float a = kTau * static_cast<float>(i) / 12.0f + 0.3f;
-                        const float d = px(c, 70.0f + 210.0f * easeOut(k));
-                        c.r.fillCircle({centre.x + std::cos(a) * d, centre.y + std::sin(a) * d}, px(c, 5.0f * (1.0f - k) + 1.0f), kGold.withAlpha(1.0f - k));
-                    }
-            }
-            drawStationStatus(c, s, "clear", colors::kWhite);
-        } else if (f.status() == gameplay::FieldStatus::Failed) {
-            drawStationStatus(c, s, f.failReason() == gameplay::FailReason::Timeout ? "time" : "miss", kMissRed);
-        } else if (m.phase() == gameplay::MatchPhase::Ready) {
-            if (m.junkFor(s) > 0) {
-                drawStationStatus(c, s, std::format("+{} junk", m.junkFor(s)), kJunk, 24);
-            } else {
-                // A 3-2-1 over the ready pause.
-                const double left = std::max(0.0, m.config().readyDelay - m.phaseTime());
-                const int n = std::clamp(static_cast<int>(std::ceil(left / std::max(0.1, m.config().readyDelay) * 3.0)), 1, 3);
-                drawStationStatus(c, s, std::to_string(n), colors::kWhite, 34);
-            }
-        } else if (f.onFire(now)) {
-            drawStationStatus(c, s, "on fire!", fireColor(c), 28);
-        } else if (f.lastClaim() && now >= f.lastClaimTick() &&
-                   static_cast<double>(now - f.lastClaimTick()) * geom::kTickSeconds < 0.9) {
-            drawStationStatus(c, s, powerupLabel(*f.lastClaim()), colors::kWhite, 26);
-        }
-        // A close call pops up next to the circle (no numbers: scores stay hidden till the round ends).
-        if (p->closeCallTick > 0 && now >= p->closeCallTick && f.status() == gameplay::FieldStatus::Playing) {
-            const double since = ticksToSeconds(p->closeCallTick, now);
-            if (since < 0.7) {
-                const float k = static_cast<float>(since / 0.7);
-                textAt(c, "close call!", col.x + col.w * 0.5f, col.y + px(c, 228.0f - 26.0f * k), 18, kGold.withAlpha(1.0f - k));
-            }
-        }
-        drawFireMeter(c, s, f, now);
-        if (m.phase() == gameplay::MatchPhase::Playing && f.status() == gameplay::FieldStatus::Playing) {
-            const double left = m.roundTimeLeft();
-            if (left <= 10.0) textAt(c, std::format("{}", static_cast<int>(std::ceil(left))), col.x + col.w * 0.5f, col.y + px(c, 1000), 20,
-                                     Color{1.0f, 0.5f, 0.5f, 1.0f});
-        }
+        drawLane(c, m, s, demo);
+        drawStyleHud(c, m, s);
+    }
+    // Someone just reached SPINDLE: a short purple flash over the whole screen.
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        const auto& p = m.participant(s);
+        if (!p || !p->style.spindle()) continue;
+        const auto total = static_cast<std::uint32_t>(std::llround(gameplay::style::kSpindleSeconds * geom::kTickRate));
+        const double since = static_cast<double>(total - std::min(total, p->style.spindleTicksLeft())) * geom::kTickSeconds;
+        if (since < 0.25)
+            c.r.fillRect({0.0f, 0.0f, c.layout.width, c.layout.height},
+                         Color{0.62f, 0.32f, 1.0f, (reduceFlashes(c) ? 0.12f : 0.35f) * static_cast<float>(1.0 - since / 0.25)});
     }
     drawCrownLayer(c, m);
     if (m.phase() != gameplay::MatchPhase::Over && m.phase() != gameplay::MatchPhase::Tally) drawModeBanner(c, m, demo);

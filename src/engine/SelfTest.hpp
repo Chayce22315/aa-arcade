@@ -88,6 +88,7 @@ private:
     std::string failures_;
     SDL_FingerID nextFinger_ = 1;
     int touchNeedles_ = 0;
+    std::size_t layersBefore_ = 0;
     std::array<Controller, 4> ctl_{};
     std::vector<std::pair<int, std::function<void()>>> releases_;
     std::vector<std::string> shots_;

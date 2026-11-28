@@ -111,6 +111,7 @@ public:
     const config::Settings& settings() const { return settings_; }
 
     const gameplay::Match* match() const { return match_.get(); }
+    gameplay::Match* matchForTest() { return match_.get(); } // the self-test's hooks
     const players::Lineup& lineup() const { return lineup_; }
     const std::array<bool, gameplay::kMaxStations>& joined() const { return joined_; }
     // The vote screen.

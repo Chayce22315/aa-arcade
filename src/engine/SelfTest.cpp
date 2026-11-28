@@ -428,12 +428,36 @@ void SelfTest::build() {
         (void)this;
         return true;
     });
-    waitFor("round 2: play for a second", [this, M] {
+    // Fire caught in round 1 carries on into round 2 (the round-end safe), so this round can be quick.
+    waitFor("round 2: play a moment", [this, M] {
         if (!M()) return false;
         drive({P::Spam, P::Oracle, P::Oracle, P::Oracle});
-        return M()->round() == 2 && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.0;
+        return M()->round() >= 2 && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 0.25;
     }, 30);
     shot("06_match");
+    add("style: every playing lane has a score, a rank and a score log", [this, M] {
+        for (int s = 1; s < 4; ++s) {
+            const auto& p = M()->participant(s);
+            check(p && p->recentLog(0) != nullptr, std::format("P{} has an empty score log", s + 1));
+            check(p && M()->liveScore(s) > 0, std::format("P{} live score is 0", s + 1));
+        }
+        return true;
+    });
+    shot("28_style_hud");
+    add("spindle: P3 reaches the SPINDLE rank (test hook)", once([this] {
+        layersBefore_ = app_.renderer_->layersDrawn();
+        app_.arcade_->matchForTest()->forceSpindleForTest(2);
+    }));
+    add("spindle: let the pixels settle", settle(0.6));
+    add("spindle: P3's lane is drawn through a layer (or flat where targets are missing)", [this, M] {
+        check(M()->participant(2)->style.spindle(), "P3 is not in SPINDLE");
+        check(M()->field(2).untouchable() || M()->field(2).status() != gameplay::FieldStatus::Playing, "P3 is not untouchable");
+        check(app_.renderer_->layersDrawn() > layersBefore_ || !app_.renderer_->layersSupported(), "no layer was drawn");
+        log::info("selftest: layers {} (render targets {})", app_.renderer_->layersDrawn() - layersBefore_,
+                  app_.renderer_->layersSupported() ? "yes" : "no");
+        return true;
+    });
+    shot("29_spindle_lane");
     add("disconnect: unplug the xbox pad mid-round", once([this] { detach(1); }));
     waitFor("disconnect: match pauses for station 2", [A] { return A().pausedForDisconnect() && A().stationWaitingForReconnect(1); });
     shot("07_disconnected");

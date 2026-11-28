@@ -179,8 +179,15 @@ void Match::startRound() {
     phase_ = MatchPhase::Playing;
     phaseTime_ = 0.0;
     roundStartTick_ = tick_;
-    for (int s = 0; s < kMaxStations; ++s)
-        if (stationInRound(s)) fields_[static_cast<std::size_t>(s)].startChain(tick_);
+    for (int s = 0; s < kMaxStations; ++s) {
+        if (!stationInRound(s)) continue;
+        Playfield& f = fields_[static_cast<std::size_t>(s)];
+        f.startChain(tick_);
+        // Round-end safe: the timed powers frozen at the end of the last round resume now.
+        auto& p = participants_[static_cast<std::size_t>(s)];
+        if (!suddenDeath_) f.restoreCarry(p->carry, tick_);
+        p->carry = {};
+    }
     emit(MatchEventType::RoundStarted, -1, round_);
 }
 
@@ -229,14 +236,22 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         if (!p || !p->inRound) continue;
         Playfield& f = fields_[static_cast<std::size_t>(s)];
         if (f.status() != FieldStatus::Playing) continue;
+        f.setUntouchable(!suddenDeath_ && p->style.spindle());
         for (int k = 0; k < fireRequests[static_cast<std::size_t>(s)]; ++k) {
             if (f.fire(tick_)) emit(MatchEventType::NeedleLaunched, s);
         }
         const int placedBefore = f.placed();
         f.step(tick_, geom::kTickSeconds, before, delta);
         for (int k = placedBefore; k < f.placed(); ++k) emit(MatchEventType::NeedlePlaced, s);
-        for (const scoring::Placement& pl : f.takePlacements()) {
-            p->roundPoints += scoring::placementPoints(pl, round_);
+        for (scoring::Placement pl : f.takePlacements()) {
+            pl.styleMult = suddenDeath_ ? 1.0 : p->style.multiplier();
+            const std::int64_t pts = scoring::placementPoints(pl, round_);
+            p->roundPoints += pts;
+            p->addLog({tick_, pts, pl.closeCall ? LogKind::CloseCall : LogKind::Needle, pl.styleMult, pl.onFire, pl.gold});
+            if (!suddenDeath_) {
+                p->style.gain(style::Gain::Needle);
+                if (pl.closeCall) p->style.gain(style::Gain::CloseCall);
+            }
             if (!pl.closeCall) continue;
             ++p->closeCalls;
             p->closeCallTick = tick_;
@@ -249,13 +264,19 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         for (PowerupKind kind : f.takeClaims()) {
             ++p->powerupsClaimed;
             p->roundPoints += scoring::powerupPoints(round_);
+            p->addLog({tick_, scoring::powerupPoints(round_), LogKind::Ring});
+            if (!suddenDeath_) p->style.gain(style::Gain::Ring);
             emit(MatchEventType::PowerupClaimed, s, static_cast<int>(kind));
             if (kind == PowerupKind::Mend && !suddenDeath_ && config_.mode.knockouts && !config_.mode.teams && p->tries < config_.tries) {
                 ++p->tries;
                 emit(MatchEventType::TryGained, s, p->tries);
             }
         }
-        for (int k = f.takeShieldBreaks(); k > 0; --k) emit(MatchEventType::ShieldBroke, s);
+        for (int k = f.takeShieldBreaks(); k > 0; --k) {
+            emit(MatchEventType::ShieldBroke, s);
+            if (!suddenDeath_) p->style.miss(true);
+        }
+        for (int k = f.takeBounces(); k > 0; --k) emit(MatchEventType::Bounced, s);
         for (int k = f.takeIgnitions(); k > 0; --k) {
             ++p->ignitions;
             emit(MatchEventType::Ignited, s);
@@ -263,11 +284,23 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         if (const int burnt = f.takeBurns(); burnt > 0) {
             p->burnt += burnt;
             p->roundPoints += scoring::burnPoints(burnt, round_);
+            p->addLog({tick_, scoring::burnPoints(burnt, round_), LogKind::Burn});
+            if (!suddenDeath_) p->style.gain(style::Gain::Burn, burnt);
             emit(MatchEventType::Burned, s, burnt);
         }
-        if (f.status() == FieldStatus::Cleared) emit(MatchEventType::StationCleared, s);
-        if (f.status() == FieldStatus::Failed) emit(MatchEventType::StationFailed, s, 0);
-        if (f.status() == FieldStatus::Playing) anyPlaying = true;
+        if (f.status() == FieldStatus::Cleared) {
+            emit(MatchEventType::StationCleared, s);
+            if (!suddenDeath_) p->style.gain(style::Gain::Clear);
+        }
+        if (f.status() == FieldStatus::Failed) {
+            emit(MatchEventType::StationFailed, s, 0);
+            if (!suddenDeath_) p->style.miss(false);
+        }
+        if (f.status() == FieldStatus::Playing) {
+            anyPlaying = true;
+            if (!suddenDeath_) p->style.tick(); // drains only while the station is still playing its round
+        }
+        styleEvents(s);
     }
 
     // Blitz: when the match clock runs out the round stops where it is (no failure, no bonus).
@@ -287,6 +320,10 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
             if (p && p->inRound && f.status() == FieldStatus::Playing) {
                 f.failTimeout(tick_);
                 emit(MatchEventType::StationFailed, s, 1);
+                if (!suddenDeath_) {
+                    p->style.miss(false);
+                    styleEvents(s);
+                }
             }
         }
         anyPlaying = false;
@@ -353,6 +390,8 @@ void Match::applyDecision(const RoundDecision& d) {
         auto& p = participants_[static_cast<std::size_t>(id)];
         p->eliminated = true;
         p->tries = 0;
+        p->carry = {};
+        p->style.reset();
         p->eliminatedRound = round_;
         p->eliminatedTick = fields_[static_cast<std::size_t>(id)].failTick();
         emit(MatchEventType::Eliminated, id);
@@ -378,6 +417,8 @@ void Match::resolveRound() {
         if (o.cleared) ++p->roundsCleared;
         // Clearing banks the combo for the next round; failing loses it.
         p->carriedCombo = o.cleared && !suddenDeath_ ? f.combo() : 0;
+        // Round-end safe: timed powers freeze where they were when the station's round stopped.
+        p->carry = suddenDeath_ ? PowerCarry{} : f.takeCarry();
     }
 
     scoreRound(outcomes);
@@ -467,6 +508,12 @@ void Match::resolveRound() {
     case DecisionKind::SuddenDeath:
         suddenDeath_ = true;
         suddenDeathSet_ = d.suddenDeath;
+        // Tie-breaks by skill alone: no carried powers, style back to D (and frozen there).
+        for (auto& p : participants_)
+            if (p) {
+                p->carry = {};
+                p->style.reset();
+            }
         emit(MatchEventType::SuddenDeath, -1, static_cast<int>(d.suddenDeath.size()));
         break;
     }
@@ -506,13 +553,52 @@ void Match::scoreRound(const std::vector<RoundOutcome>& outcomes) {
             info.firstClear = outcomes.size() >= 2 && firstClear && f.clearTick() == *firstClear;
         }
         p->roundBonus = scoring::clearBonus(info, round_);
+        if (o.cleared) {
+            p->addLog({tick_, scoring::clearPart(round_), LogKind::Clear});
+            if (const auto t = scoring::timePart(info.secondsLeft, round_); t > 0) p->addLog({tick_, t, LogKind::TimeBonus});
+            if (info.firstClear) {
+                p->addLog({tick_, scoring::firstClearPart(round_), LogKind::FirstClear});
+                if (!suddenDeath_) p->style.gain(style::Gain::FirstClear);
+                styleEvents(o.id);
+            }
+        }
         // Blitz: a real failure costs points (the clock running out does not).
-        if (config_.mode.failPenalty && !o.cleared && f.failReason() != FailReason::Clock) p->roundBonus = -scoring::failPenalty(round_);
+        if (config_.mode.failPenalty && !o.cleared && f.failReason() != FailReason::Clock) {
+            p->roundBonus = -scoring::failPenalty(round_);
+            p->addLog({tick_, p->roundBonus, LogKind::Penalty});
+        }
         p->scoreBefore = p->score;
         p->score = scoring::addCapped(p->score, p->roundPoints + p->roundBonus);
         tallied_[static_cast<std::size_t>(o.id)] = true;
         emit(MatchEventType::RoundScored, o.id, static_cast<int>(std::min<std::int64_t>(p->roundPoints, scoring::kMaxScore)));
     }
+}
+
+void Match::styleEvents(int station) {
+    auto& p = participants_[static_cast<std::size_t>(station)];
+    if (!p) return;
+    const style::StyleMeter::Changes c = p->style.take();
+    const int rank = static_cast<int>(p->style.rank());
+    if (c.up > 0) emit(MatchEventType::RankUp, station, rank);
+    if (c.down > 0) emit(MatchEventType::RankDown, station, rank);
+    if (c.spindleStarted) {
+        p->addLog({tick_, 0, LogKind::Spindle});
+        emit(MatchEventType::SpindleStarted, station);
+    }
+    if (c.spindleEnded) emit(MatchEventType::SpindleEnded, station);
+}
+
+void Match::forceSpindleForTest(int station) {
+    auto& p = participants_[static_cast<std::size_t>(station)];
+    if (!p || suddenDeath_ || p->eliminated) return;
+    for (int i = 0; i < 1000 && !p->style.spindle(); ++i) p->style.gain(style::Gain::Ring);
+    styleEvents(station);
+}
+
+std::int64_t Match::liveScore(int station) const {
+    const auto& p = participants_[static_cast<std::size_t>(station)];
+    if (!p) return 0;
+    return phase_ == MatchPhase::Playing ? scoring::addCapped(p->score, p->roundPoints) : p->score;
 }
 
 void Match::updateCrown() {

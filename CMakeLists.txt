@@ -146,6 +146,7 @@ add_library(spindle_core STATIC
   src/gameplay/Playfield.cpp
   src/gameplay/MatchRules.cpp
   src/gameplay/Scoring.cpp
+  src/gameplay/StyleMeter.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
   src/players/PlayerManager.cpp
@@ -192,6 +193,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Attract.cpp
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
+  src/menus/screens/StyleHud.cpp
   src/menus/ServiceMenu.cpp
   src/engine/Haptics.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
@@ -260,6 +262,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestMatchRules.cpp
     tests/TestMatch.cpp
     tests/TestScoring.cpp
+    tests/TestStyle.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestMusic.cpp
