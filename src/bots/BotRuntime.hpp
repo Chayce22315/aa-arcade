@@ -27,6 +27,7 @@ struct BotView {
     double minSeparation = 0.0; // radians (effective: slim makes it smaller)
     double attachAngle = 0.0;   // radians
     bool fireReady = false;     // the fire interval has elapsed (current, the bot's own button)
+    bool twinArmed = false;     // a twin ring is armed: the next needle also sticks one opposite (current)
     std::span<const double> pickups; // relative angles of powerup rings not yet taken
     double claimAngle = 0.0;    // a needle within this angle of a ring's centre takes it
     std::uint32_t revision = 0; // changes whenever the attached set changes (placements and burns)

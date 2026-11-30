@@ -1,4 +1,4 @@
-// The nine game modes: the rule table, the pure resolvers, junk, mutators, daily seeds, and each mode
+// The twelve game modes: the rule table, the pure resolvers, junk, mutators, daily seeds, and each mode
 // played out through real rounds.
 
 #include <algorithm>
@@ -9,6 +9,7 @@
 #include "collision/Collision.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/Match.hpp"
+#include "gameplay/LevelPack.hpp"
 #include "gameplay/Modes.hpp"
 
 using namespace spindle::gameplay;
@@ -284,4 +285,141 @@ TEST_CASE(modes_chaos_rolls_mutators_that_keep_rounds_playable) {
     Levels levels2;
     Match b(config(ModeId::Battle), stations({0, 1}), levels2);
     CHECK(b.mutator() == Mutator::None);
+}
+
+// ------------------------------------------------------------------ 1.2: boss rounds, one shot, bounty, gauntlet
+
+TEST_CASE(modes_new_rules_in_the_table) {
+    CHECK(modeRules(ModeId::Battle).bossRounds && modeRules(ModeId::Marathon).bossRounds && modeRules(ModeId::OneShot).bossRounds);
+    CHECK(!modeRules(ModeId::Blitz).bossRounds && !modeRules(ModeId::Bounty).bossRounds && !modeRules(ModeId::Gauntlet).bossRounds);
+    CHECK_EQ(modeRules(ModeId::OneShot).forcedTries, 1);
+    CHECK(modeRules(ModeId::Bounty).end == MatchEnd::ScoreTarget && !modeRules(ModeId::Bounty).knockouts);
+    CHECK_EQ(modeRules(ModeId::Bounty).target, kBountyTarget);
+    CHECK(modeRules(ModeId::Gauntlet).end == MatchEnd::Stages && modeRules(ModeId::Gauntlet).levelPack);
+    CHECK(modeName(ModeId::OneShot) == "one shot");
+    CHECK(modeFromKey("oneshot") == ModeId::OneShot);
+}
+
+TEST_CASE(modes_boss_round_every_tenth_round_pays_double) {
+    // The same play in a mode with boss rounds (battle) and one without (sabotage, alone: no junk).
+    std::array<std::int64_t, 2> scores{};
+    for (int k = 0; k < 2; ++k) {
+        Levels levels;
+        MatchConfig c = config(k == 0 ? ModeId::Battle : ModeId::Sabotage, 3);
+        c.startRound = 10;
+        Match m(c, stations({0}), levels);
+        bool bossEvent = false;
+        for (int i = 0; i < 60 * kSec && m.phase() != MatchPhase::Tally; ++i) {
+            run(m, {oracle, nullptr, nullptr, nullptr}, 1);
+            for (const MatchEvent& e : m.takeEvents()) bossEvent |= e.type == MatchEventType::BossRound;
+        }
+        REQUIRE(m.phase() == MatchPhase::Tally);
+        CHECK_EQ(m.bossRound(), k == 0);
+        CHECK_EQ(bossEvent, k == 0);
+        scores[static_cast<std::size_t>(k)] = m.participant(0)->score;
+    }
+    CHECK(scores[1] > 0);
+    CHECK_EQ(scores[0], 2 * scores[1]);
+    // Round 11 is an ordinary round again.
+    Levels levels;
+    MatchConfig c = config(ModeId::Battle, 3);
+    c.startRound = 11;
+    Match m(c, stations({0}), levels);
+    m.tick({});
+    CHECK(!m.bossRound());
+}
+
+TEST_CASE(modes_one_shot_one_try_and_a_faster_circle_every_round) {
+    Levels levels;
+    Match m(config(ModeId::OneShot, 3), stations({0, 1}), levels);
+    CHECK_EQ(m.participant(0)->tries, 1); // whatever the settings say
+    CHECK_NEAR(m.rotor().state().speed, 2.0, 1e-9);
+    runUntilRound(m, {oracle, oracle, nullptr, nullptr}, 3);
+    REQUIRE(m.round() == 3);
+    CHECK_NEAR(m.rotor().state().speed, 2.0 * (1.0 + 2.0 * kOneShotRamp), 1e-9);
+    // One miss and you are out.
+    run(m, {oracle, spam, nullptr, nullptr}, 60 * kSec);
+    CHECK(m.participant(1)->eliminated);
+}
+
+TEST_CASE(modes_bounty_first_to_the_target_wins_ties_to_the_lowest_station) {
+    // A probe match finds the total after round 1; the real target sits a couple of needles above it, so
+    // it is crossed mid-round 2 by needle points.
+    MatchConfig c = config(ModeId::Bounty);
+    c.mode.target = 1'000'000;
+    std::int64_t afterOne = 0;
+    {
+        Levels probeLevels;
+        Match probe(c, stations({0, 1}), probeLevels);
+        runUntilRound(probe, {oracle, oracle, nullptr, nullptr}, 2);
+        afterOne = probe.participant(0)->score;
+        CHECK_EQ(probe.participant(1)->score, afterOne);
+    }
+    c.mode.target = static_cast<int>(afterOne) + 40;
+    Levels levels;
+    // Both play the same perfect needles: they reach the target on the same tick, so P1 takes it.
+    Match m(c, stations({0, 1}), levels);
+    run(m, {oracle, oracle, nullptr, nullptr}, 300 * kSec);
+    REQUIRE(m.over());
+    CHECK_EQ(m.targetReachedBy(), 0);
+    CHECK_EQ(m.winnerStation(), 0);
+    CHECK(m.lastDecision().rule == RuleCase::Target);
+    // A spammer never gets there and never loses a try (it pays the blitz penalty instead).
+    Levels l2;
+    Match n(c, stations({0, 3}), l2);
+    run(n, {oracle, nullptr, nullptr, spam}, 300 * kSec);
+    REQUIRE(n.over());
+    CHECK_EQ(n.winnerStation(), 0);
+    CHECK(!n.participant(3)->eliminated);
+}
+
+TEST_CASE(modes_bounty_crown_holder_needles_pay_double) {
+    Levels levels;
+    MatchConfig c = config(ModeId::Bounty);
+    c.mode.target = 1'000'000;
+    Match m(c, stations({0, 1}), levels);
+    // P1 plays and P2 sits out round 1: P1 takes the crown, and its needles in round 2 log double.
+    runUntilRound(m, {oracle, nullptr, nullptr, nullptr}, 2);
+    REQUIRE(m.crownHolder() == 0);
+    for (int i = 0; i < 30 * kSec && m.phase() != MatchPhase::Tally; ++i) run(m, {oracle, oracle, nullptr, nullptr}, 1);
+    const LogEntry* p1 = nullptr;
+    const LogEntry* p2 = nullptr;
+    for (std::size_t k = 0; const LogEntry* e = m.participant(0)->recentLog(k); ++k)
+        if (e->kind == LogKind::Needle && !p1) p1 = e;
+    for (std::size_t k = 0; const LogEntry* e = m.participant(1)->recentLog(k); ++k)
+        if (e->kind == LogKind::Needle && !p2) p2 = e;
+    REQUIRE(p1 && p2);
+    // Same round: the holder's needle is worth twice what the same needle pays the other player.
+    CHECK_EQ(p1->points, 2 * scoring::placementPoints({false, p1->onFire, p1->gold, p1->mult}, 2));
+    CHECK_EQ(p2->points, scoring::placementPoints({false, p2->onFire, p2->gold, p2->mult}, 2));
+}
+
+TEST_CASE(modes_gauntlet_plays_the_pack_and_the_furthest_wins) {
+    LevelPack pack;
+    pack.name = "test";
+    for (int i = 1; i <= 3; ++i) {
+        LevelDef d;
+        d.launchCount = 3 + i;
+        d.rotation.initialSpeed = 1.5 + 0.2 * i;
+        d.rotation.segments = {{1.5 + 0.2 * i, 0.0, 30.0}};
+        pack.levels.push_back(d);
+    }
+    PackLevelProvider levels(pack);
+    MatchConfig c = config(ModeId::Gauntlet, 2);
+    c.mode.target = levels.size();
+    Match m(c, stations({0, 1}), levels);
+    m.tick({});
+    CHECK_EQ(m.field(0).needlesLeft(), 4); // stage 1
+    run(m, {oracle, spam, nullptr, nullptr}, 300 * kSec);
+    REQUIRE(m.over());
+    CHECK_EQ(m.roundsPlayed(), 3);
+    CHECK_EQ(m.winnerStation(), 0);
+    CHECK(m.lastDecision().rule == RuleCase::Stages);
+    // Alone: the pack ends the match without a winner.
+    PackLevelProvider solo(pack);
+    Match s(c, stations({2}), solo);
+    run(s, {nullptr, nullptr, oracle, nullptr}, 300 * kSec);
+    REQUIRE(s.over());
+    CHECK_EQ(s.roundsPlayed(), 3);
+    CHECK_EQ(s.participant(2)->roundsCleared, 3);
 }

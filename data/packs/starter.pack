@@ -1,0 +1,85 @@
+; spindle level pack: the built-in gauntlet (original level design for spindle)
+; Angles in degrees (0 = right of the circle, clockwise), speeds in degrees per second, times in seconds.
+name = starter
+
+[level]                     ; 1: warm up
+needles = 5
+spin = 80/0/30
+
+[level]                     ; 2: the other way
+needles = 6
+pins = 90, 270
+spin = -90/0/30
+
+[level]                     ; 3: a ring to take
+needles = 6
+pins = 0, 120, 240
+spin = 100/0/30
+rings = 60 shield
+
+[level]                     ; 4: surges
+needles = 7
+pins = 45, 135, 225, 315
+spin = 110/0.5/2.5; 150/0.6/1.2
+
+[level]                     ; 5: gold and a magnet
+needles = 7
+pins = 0, 72, 144, 216, 288
+spin = -120/0/30
+rings = 36 gold, 252 magnet
+
+[level]                     ; 6: the swing
+needles = 8
+pins = 30, 150, 270
+spin = 120/0.35/2; -120/0.35/2
+
+[level]                     ; 7: a twin
+needles = 8
+pins = 0, 60, 120, 180, 240, 300
+spin = 130/0/30
+rings = 90 twin
+
+[level]                     ; 8: breathing
+needles = 9
+pins = 10, 100, 190, 280
+spin = 180/1.1/0.5; 60/1/0.4
+start = 60
+
+[level]                     ; 9: stop and go
+needles = 9
+pins = 0, 40, 80, 180, 220, 260
+spin = -140/0.3/1.5; 0/0.25/0.4; 140/0.3/1.5
+rings = 130 ghost, 310 slim
+
+[level]                     ; 10: whiplash
+needles = 10
+pins = 0, 30, 60, 90, 180, 210, 240, 270
+spin = 160/0.25/1; -160/0.25/1
+
+[level]                     ; 11: swift and shielded
+needles = 10
+pins = 15, 75, 135, 195, 255, 315
+spin = 150/0.6/2; 210/0.8/1
+rings = 45 swift, 225 shield
+
+[level]                     ; 12: the crowd
+needles = 11
+pins = 0, 25, 50, 75, 100, 200, 225, 250
+spin = -170/0/30
+
+[level]                     ; 13: medley
+needles = 11
+pins = 0, 45, 90, 135, 180, 225, 270, 315
+spin = 120/0.3/1; 0/0.25/0.3; -200/0.4/0.8; 90/0.3/1.2
+rings = 22.5 magnet
+
+[level]                     ; 14: two halves
+needles = 12
+pins = 0, 20, 40, 60, 80, 180, 200, 220, 240, 260
+spin = 190/0.3/1.2; -190/0.3/1.2
+rings = 130 twin, 310 gold
+
+[level]                     ; 15: the last spindle
+needles = 14
+pins = 0, 24, 48, 72, 96, 120, 180, 204, 228, 252, 276, 300
+spin = 220/0.25/0.9; -220/0.25/0.9; 0/0.2/0.3

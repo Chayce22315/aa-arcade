@@ -13,6 +13,7 @@
 #include "engine/Platform.hpp"
 #include "engine/SelfTest.hpp"
 #include "gameplay/Geometry.hpp"
+#include "gameplay/LevelPack.hpp"
 #include "menus/Screens.hpp"
 
 namespace spindle {
@@ -355,6 +356,7 @@ void App::commitSettings(const config::Settings& s) {
     audio_.setVolumes(settings_.audio);
     haptics_.configure(settings_.feedback);
     arcade_->applySettings(settings_);
+    loadGauntletPack();
     log::setLevel(static_cast<log::Level>(static_cast<int>(settings_.system.logLevel)));
     if (displayChanged) previewDisplay(settings_.display);
 }
@@ -376,6 +378,24 @@ void App::previewFeedback(const config::Settings::Feedback& f) {
         if (input_.devices().stationHasController(s)) haptics_.play(arcade::HapticKind::Clear, s, false, now);
     if (touchUi()) haptics_.play(arcade::HapticKind::Clear, -1, true, now);
     haptics_.configure(settings_.feedback); // only a preview: the saved settings stay in force
+}
+
+// The gauntlet plays the operator's pack (settings [Modes] gauntlet_pack) or, failing that, the built-in one.
+void App::loadGauntletPack() {
+    const std::string name = gameplay::packFileName(settings_.modes.gauntletPack);
+    std::optional<gameplay::LevelPack> pack;
+    if (name != "starter") {
+        const auto path = paths_.pack(name);
+        if (auto text = config::readFile(path)) {
+            std::string err;
+            pack = gameplay::parseLevelPack(*text, gameplay::defaultLimits(), &err);
+            if (!pack) log::warn("packs: {} is not a valid pack ({}); the gauntlet plays the starter pack", pathToUtf8(path), err);
+        } else {
+            log::warn("packs: {} not found; the gauntlet plays the starter pack", pathToUtf8(path));
+        }
+    }
+    if (!pack) pack = gameplay::starterPack();
+    if (pack) arcade_->setGauntletPack(std::move(*pack));
 }
 
 void App::saveProgress() {

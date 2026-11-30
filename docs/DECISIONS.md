@@ -272,3 +272,28 @@ would never stop chirping. The SPINDLE sting plays for everyone; it is rare and 
 faster, chaos wobbles, the daily challenge is slower with major chords and a swing. A flavour changes on a
 step boundary so the beat never stumbles, and swing evens out over each pair of steps, so a loop is still
 exactly four bars.
+
+**Boss rounds pay double instead of being a separate mode (1.2).** Every 10th round of battle, marathon
+and one shot is harder (fast reversals, more needles in, no rings) and every score in it doubles, so a
+long run has peaks to aim for. They come from an optional `boss_level` in the level script; without one
+the round is ordinary but still doubled. No boss rounds in sudden death: tie-breaks stay plain skill.
+
+**Bounty ends mid-round, the way blitz does.** "First to 20,000" is checked every tick against the live
+score, and when someone crosses it every circle stops where it is, exactly as when the blitz clock runs
+out (no try lost, no penalty, no clear bonus). Stations are processed in order within a tick, so two
+players crossing on the same tick go to the lower station, matching T11.
+
+**The gauntlet moves on every round.** All stations share one rotation, so they cannot be on different
+stages: every round is the next stage for everyone, a failed stage costs a try, and the furthest stage
+wins. A cabinet keeps the best run per pack. Gauntlet games are not kept as record replays, because the
+pack they need may have changed by the time attract shows them.
+
+**Twin is double the risk, magnet only helps.** A twin's opposite spot must be free or the needle misses
+(a shield or the SPINDLE buff still bounces it), which makes it a gamble rather than a free needle. A
+magnet slides a needle only to a free spot within 12 degrees, so it can save a shot but never cause a
+miss. Bots aim twin shots with a twin-aware clearance map (both spots), and take the best pair there is
+when time runs short instead of sitting out the round.
+
+**Level packs are plain text in degrees.** Pins, rings and speeds use degrees (and degrees per second),
+the same units as `levels.lua`, so a pack is readable and editable by hand; the number parsing ignores
+the system locale. Every level goes through the same validation as a scripted round.

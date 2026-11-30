@@ -12,8 +12,11 @@ ModeRules modeRules(ModeId id) {
     ModeRules r;
     r.id = id;
     switch (id) {
-    case ModeId::Battle: break;
-    case ModeId::Marathon: r.end = MatchEnd::AllOut; break;
+    case ModeId::Battle: r.bossRounds = true; break;
+    case ModeId::Marathon:
+        r.end = MatchEnd::AllOut;
+        r.bossRounds = true;
+        break;
     case ModeId::Blitz:
         r.end = MatchEnd::Clock;
         r.knockouts = false;
@@ -38,6 +41,22 @@ ModeRules modeRules(ModeId id) {
         r.dailySeed = true;
         r.todayOnly = true;
         break;
+    case ModeId::OneShot:
+        r.forcedTries = 1;
+        r.speedRamp = kOneShotRamp;
+        r.bossRounds = true;
+        break;
+    case ModeId::Bounty:
+        r.end = MatchEnd::ScoreTarget;
+        r.knockouts = false;
+        r.failPenalty = true;
+        r.crownBounty = true;
+        r.target = kBountyTarget;
+        break;
+    case ModeId::Gauntlet:
+        r.end = MatchEnd::Stages;
+        r.levelPack = true;
+        break;
     }
     return r;
 }
@@ -53,11 +72,14 @@ std::string_view modeKey(ModeId id) {
     case ModeId::Teams: return "teams";
     case ModeId::Chaos: return "chaos";
     case ModeId::Daily: return "daily";
+    case ModeId::OneShot: return "oneshot";
+    case ModeId::Bounty: return "bounty";
+    case ModeId::Gauntlet: return "gauntlet";
     }
     return "battle";
 }
 
-std::string_view modeName(ModeId id) { return modeKey(id); }
+std::string_view modeName(ModeId id) { return id == ModeId::OneShot ? "one shot" : modeKey(id); }
 
 std::string_view modeBlurb(ModeId id) {
     switch (id) {
@@ -70,6 +92,9 @@ std::string_view modeBlurb(ModeId id) {
     case ModeId::Teams: return "P1 + P2 against P3 + P4, shared tries";
     case ModeId::Chaos: return "every round rolls a mutator";
     case ModeId::Daily: return "today's levels, same for everyone";
+    case ModeId::OneShot: return "one try each, and the circle speeds up every round";
+    case ModeId::Bounty: return "no knock-outs - first to 20,000 wins, the crown pays double";
+    case ModeId::Gauntlet: return "a level pack, stage by stage - get to the end";
     }
     return "";
 }

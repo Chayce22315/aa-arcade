@@ -1,5 +1,7 @@
 #include "config/Settings.hpp"
 
+#include "config/Numbers.hpp"
+
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -38,55 +40,6 @@ constexpr Choice<LogLevelSetting> kLogLevelChoices[] = {{"error", LogLevelSettin
                                                         {"warn", LogLevelSetting::Warn},
                                                         {"info", LogLevelSetting::Info},
                                                         {"debug", LogLevelSetting::Debug}};
-
-std::optional<long long> parseInteger(std::string_view s) {
-    s = trim(s);
-    if (s.empty()) return std::nullopt;
-    if (s.front() == '+') s.remove_prefix(1);
-    long long v = 0;
-    auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (ec != std::errc{} || p != s.data() + s.size()) return std::nullopt;
-    return v;
-}
-
-// Plain decimal numbers only ("1.5", "-2", ".25", "3e-2"): no inf, nan or hex. Parsed in the classic
-// locale, so a comma-decimal system locale never changes what settings.ini means. (std::from_chars for
-// floating point is missing from the C++ libraries of Android's NDK and older Apple SDKs.)
-std::optional<double> parseReal(std::string_view s) {
-    s = trim(s);
-    if (s.empty()) return std::nullopt;
-    if (s.front() == '+') s.remove_prefix(1);
-    std::size_t i = 0;
-    if (i < s.size() && s[i] == '-') ++i;
-    std::size_t digits = 0;
-    while (i < s.size() && s[i] >= '0' && s[i] <= '9') ++i, ++digits;
-    if (i < s.size() && s[i] == '.') {
-        ++i;
-        while (i < s.size() && s[i] >= '0' && s[i] <= '9') ++i, ++digits;
-    }
-    if (digits == 0) return std::nullopt;
-    if (i < s.size() && (s[i] == 'e' || s[i] == 'E')) {
-        ++i;
-        if (i < s.size() && (s[i] == '+' || s[i] == '-')) ++i;
-        std::size_t expDigits = 0;
-        while (i < s.size() && s[i] >= '0' && s[i] <= '9') ++i, ++expDigits;
-        if (expDigits == 0) return std::nullopt;
-    }
-    if (i != s.size()) return std::nullopt;
-    std::istringstream in{std::string(s)};
-    in.imbue(std::locale::classic());
-    double v = 0.0;
-    in >> v;
-    if (in.fail() || !std::isfinite(v)) return std::nullopt;
-    return v;
-}
-
-std::string formatReal(double v) {
-    std::string s = std::format("{:.3f}", v);
-    while (s.size() > 1 && s.back() == '0') s.pop_back();
-    if (!s.empty() && s.back() == '.') s.push_back('0');
-    return s;
-}
 
 std::string validPowerups() {
     std::string out;
@@ -148,7 +101,7 @@ void visitAll(Settings& s, V& v) {
     v.seed("seed", s.gameplay.seed, "0 = new random levels each match; any other number repeats the same levels");
     v.boolean("powerups", s.gameplay.powerups, "1 = powerup rings appear on the circles from round 3 (never in sudden death)");
     v.powerupList("powerup_types", s.gameplay.powerupTypes,
-                  "which rings may appear: shield, skip, slim, mend, heat, purge, swift, gold, ghost (comma list, or none); heat needs the fire meter");
+                  "which rings may appear: shield, skip, slim, mend, heat, purge, swift, gold, ghost, magnet, twin (comma list, or none); heat needs the fire meter");
     v.boolean("fire_meter", s.gameplay.fireMeter, "1 = quick needles fill a combo meter; full = on fire, needles burn through (never in sudden death)");
     v.integer("fire_combo", s.gameplay.fireCombo, 4, 30, "combo points to catch fire; a needle is 1, a close call 2");
     v.real("fire_seconds", s.gameplay.fireSeconds, 0.5, 5.0, "seconds a player stays on fire");
@@ -184,6 +137,7 @@ void visitAll(Settings& s, V& v) {
     v.section("Modes", "Game modes players can vote for (1 = on). With every mode off, battle stays on.");
     for (std::size_t m = 0; m < gameplay::kModeCount; ++m)
         v.boolean(std::string(gameplay::modeKey(gameplay::kAllModes[m])), s.modes.enabled[m], std::string(gameplay::modeBlurb(gameplay::kAllModes[m])));
+    v.text("gauntlet_pack", s.modes.gauntletPack, false, "the level pack the gauntlet plays: starter (built in) or the name of a pack in packs/");
 
     for (int i = 0; i < kStationCount; ++i) {
         v.section(std::format("Keys.Player{}", i + 1), i == 0 ? "Keyboard bindings: SDL scancode names, several keys separated by commas." : "");

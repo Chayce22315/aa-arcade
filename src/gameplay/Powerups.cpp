@@ -17,6 +17,8 @@ std::string_view powerupName(PowerupKind kind) {
     case PowerupKind::Swift: return "swift";
     case PowerupKind::Gold: return "gold";
     case PowerupKind::Ghost: return "ghost";
+    case PowerupKind::Magnet: return "magnet";
+    case PowerupKind::Twin: return "twin";
     }
     return "shield";
 }

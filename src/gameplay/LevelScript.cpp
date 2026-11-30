@@ -65,13 +65,18 @@ std::unique_ptr<scripting::LuaSandbox> LevelScript::load(const ScriptSource& sou
 }
 
 std::optional<LevelDef> LevelScript::generate(scripting::LuaSandbox& sandbox, int round, std::uint32_t seed,
-                                              const LevelLimits& limits, std::string* error) {
+                                              const LevelLimits& limits, std::string* error, const char* function) {
     lua_State* L = sandbox.state();
     const int top = lua_gettop(L);
     sandbox.seedRandom(levelSeed(seed, round));
     sandbox.setInstructionBudget(5'000'000);
 
-    lua_getglobal(L, "level");
+    lua_getglobal(L, function);
+    if (!lua_isfunction(L, -1)) {
+        if (error) *error = std::format("script does not define function {}(round, limits)", function);
+        lua_settop(L, top);
+        return std::nullopt;
+    }
     lua_pushinteger(L, round);
     lua_createtable(L, 0, 6);
     const int maxTotal = static_cast<int>(std::floor(geom::kTwoPi / (limits.minSeparation * limits.packingMargin)));
@@ -106,7 +111,7 @@ std::optional<LevelDef> LevelScript::generate(scripting::LuaSandbox& sandbox, in
         lua_settop(L, top);
         return std::nullopt;
     };
-    if (!lua_istable(L, -1)) return fail("level() must return a table");
+    if (!lua_istable(L, -1)) return fail(std::format("{}() must return a table", function));
     const int t = lua_gettop(L);
 
     LevelDef def;
@@ -212,6 +217,18 @@ LevelDef LevelScript::level(int round, std::uint32_t seed, const std::vector<Pow
         log::error("levels: embedded script round {} rejected: {}", round, err);
     }
     return emergencyLevel(round);
+}
+
+std::optional<LevelDef> LevelScript::bossLevel(int round, std::uint32_t seed) {
+    LevelLimits limits = limits_;
+    limits.powerups.clear(); // a boss round has no rings
+    std::string err;
+    for (scripting::LuaSandbox* s : {override_.get(), embedded_.get()}) {
+        if (!s) continue;
+        if (auto def = generate(*s, round, seed, limits, &err, "boss_level")) return def;
+        log::info("levels: no boss round {} from {} ({})", round, s == override_.get() ? overrideOrigin_ : "the embedded script", err);
+    }
+    return std::nullopt;
 }
 
 LevelDef emergencyLevel(int round) {

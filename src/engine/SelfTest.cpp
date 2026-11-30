@@ -904,6 +904,57 @@ void SelfTest::build() {
         return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Attract;
     }, 240);
     waitFor("wheel: back to attract", [A] { return A().state() == ArcadeState::Attract; }, 30);
+
+    // --- 1.2: twelve cards, a boss round and the new rings (a solo battle that starts at round 10)
+    add("boss: matches start at round 10", once([A] {
+        config::Settings s = A().settings();
+        s.gameplay.startRound = 10;
+        A().applySettings(s);
+    }));
+    add("boss: insert a coin", taps(SDL_SCANCODE_5, 1));
+    waitFor("boss: 1 credit", [A] { return A().credits().credits() == 1; });
+    add("boss: P1 start", [this] { tapKey(SDL_SCANCODE_1); return true; });
+    waitFor("boss: the vote screen", [A] { return A().state() == ArcadeState::Vote && A().joined()[0]; }, 5);
+    add("boss: let the cards draw", settle(0.4));
+    add("boss: twelve cards to vote for", [this, A] {
+        check(A().vote().modes().size() == gameplay::kModeCount, std::format("{} cards", A().vote().modes().size()));
+        return true;
+    });
+    shot("32_vote_12");
+    add("boss: P1 votes battle (start again)", taps(SDL_SCANCODE_1, 1));
+    waitFor("boss: round 10 gets ready - a boss round", [M] { return M() && M()->round() == 10 && M()->phase() == gameplay::MatchPhase::Ready && M()->phaseTime() > 0.3; }, 30);
+    add("boss: it is a boss round", [this, M] {
+        check(M()->bossRound(), "round 10 of battle is not a boss round");
+        check(M()->field(0).pickups().empty(), "a boss round has rings");
+        return true;
+    });
+    shot("30_boss_round");
+    waitFor("boss: play starts", [M] { return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 0.2; }, 10);
+    add("rings: a magnet and a twin on P1's circle, both armed (test hook)", once([A] {
+        if (auto* m = A().matchForTest()) m->newRingsForTest(0);
+    }));
+    add("rings: let them draw", settle(0.3));
+    add("rings: P1 has both rings on the circle and armed", [this, M] {
+        const auto& f = M()->field(0);
+        int magnets = 0, twins = 0;
+        for (const auto& r : f.pickups()) {
+            magnets += r.pickup.kind == gameplay::PowerupKind::Magnet ? 1 : 0;
+            twins += r.pickup.kind == gameplay::PowerupKind::Twin ? 1 : 0;
+        }
+        check(magnets == 1 && twins == 1, std::format("{} magnet(s), {} twin(s)", magnets, twins));
+        check(f.magnetArmed() && f.twinArmed(), "the rings are not armed");
+        return true;
+    });
+    shot("31_new_rings");
+    add("boss: back to the usual first round", once([A] {
+        config::Settings s = A().settings();
+        s.gameplay.startRound = 1;
+        A().applySettings(s);
+    }));
+    waitFor("boss: P1 crashes out", [this, A] {
+        if (A().state() == ArcadeState::Playing) drive({P::Spam, P::Idle, P::Idle, P::Idle});
+        return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Attract || A().state() == ArcadeState::Initials;
+    }, 120);
 }
 
 // ------------------------------------------------------------------ runner

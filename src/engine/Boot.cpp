@@ -258,6 +258,7 @@ bool App::bootArcade() {
         }
         log::info("replays: {} record game(s) to show", loaded);
     }
+    loadGauntletPack();
     if (auto text = config::readFile(paths_.progress())) {
         arcade_->setProgress(arcade::Progress::parse(config::IniDocument::parse(*text)));
         log::info("progress: {} matches, {} of {} achievements", arcade_->progress().stats().matches, arcade_->progress().earnedCount(),

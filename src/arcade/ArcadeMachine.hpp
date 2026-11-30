@@ -20,6 +20,7 @@
 #include "audio/SoundId.hpp"
 #include "bots/BotController.hpp"
 #include "config/Settings.hpp"
+#include "gameplay/LevelPack.hpp"
 #include "gameplay/Match.hpp"
 #include "players/PlayerManager.hpp"
 #include "scripting/LuaSandbox.hpp"
@@ -153,6 +154,9 @@ public:
     static constexpr double kReplayMaxTime = 75.0;
 
     void setProgress(Progress p) { progress_ = std::move(p); }
+    // The gauntlet's level pack (the built-in starter pack until the operator picks another).
+    void setGauntletPack(gameplay::LevelPack pack);
+    const gameplay::LevelPack& gauntletPack() const { return packLevels_.pack(); }
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
     // The achievement a station just earned, shown in its column for a few seconds.
@@ -176,7 +180,8 @@ public:
     std::string_view attractTable() const { return gameplay::modeKey(gameplay::kAllModes[static_cast<std::size_t>(attractTable_)]); }
     // Every table highscores.ini may hold (the mode keys, in gameplay::kAllModes order).
     static constexpr std::array<std::string_view, gameplay::kModeCount> kScoreTables{"battle", "marathon", "blitz", "race",  "crown",
-                                                                                     "sabotage", "teams", "chaos", "daily"};
+                                                                                     "sabotage", "teams", "chaos", "daily", "oneshot",
+                                                                                     "bounty", "gauntlet"};
 
     std::vector<ArcadeEvent> takeEvents();
 
@@ -216,6 +221,8 @@ private:
 
     config::Settings settings_;
     gameplay::LevelProvider& levels_;
+    gameplay::PackLevelProvider packLevels_; // the gauntlet's stages
+    gameplay::LevelProvider& levelsFor(gameplay::ModeId mode) { return gameplay::modeRules(mode).levelPack ? packLevels_ : levels_; }
     BotFactory botFactory_;
     Bookkeeping bookkeeping_;
     Credits credits_;

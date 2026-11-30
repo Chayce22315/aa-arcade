@@ -49,6 +49,9 @@ class LevelProvider {
 public:
     virtual ~LevelProvider() = default;
     virtual LevelDef level(int round, std::uint32_t seed, const std::vector<PowerupKind>& powerups) = 0;
+    // A boss round (docs/RULES.md "Boss rounds"), when the provider has one; nullopt = play an ordinary
+    // round instead (it still scores double).
+    virtual std::optional<LevelDef> bossLevel(int /*round*/, std::uint32_t /*seed*/) { return std::nullopt; }
 };
 
 } // namespace spindle::gameplay

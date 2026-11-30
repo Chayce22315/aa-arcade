@@ -25,14 +25,17 @@ public:
     ~LevelScript() override;
 
     LevelDef level(int round, std::uint32_t seed, const std::vector<PowerupKind>& powerups) override;
+    // boss_level(round, limits) from the script, when it defines one and the result is valid.
+    std::optional<LevelDef> bossLevel(int round, std::uint32_t seed) override;
 
     bool embeddedHealthy() const { return embedded_ != nullptr; }
     bool usingOverride() const { return override_ != nullptr; }
     const LevelLimits& limits() const { return limits_; }
 
     // Raw generation without fallback, for tests and tools.
+    // function names the Lua global to call ("level" or "boss_level").
     static std::optional<LevelDef> generate(scripting::LuaSandbox& sandbox, int round, std::uint32_t seed,
-                                            const LevelLimits& limits, std::string* error);
+                                            const LevelLimits& limits, std::string* error, const char* function = "level");
     static std::unique_ptr<scripting::LuaSandbox> load(const ScriptSource& source, std::string* error);
     static ScriptSource embeddedSource();
 

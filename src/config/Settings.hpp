@@ -63,7 +63,7 @@ struct Settings {
         int startRound = 1;
         std::uint32_t seed = 0;
         bool powerups = true;
-        std::string powerupTypes = "shield, skip, slim, mend, heat, purge, swift, gold, ghost";
+        std::string powerupTypes = "shield, skip, slim, mend, heat, purge, swift, gold, ghost, magnet, twin";
         bool fireMeter = true;
         int fireCombo = 8;
         double fireSeconds = 1.5;
@@ -92,9 +92,10 @@ struct Settings {
         bool operator==(const Arcade&) const = default;
     } arcade;
 
-    // Game modes players can vote for, in the order of gameplay::kAllModes (battle ... daily).
+    // Game modes players can vote for, in the order of gameplay::kAllModes (battle ... gauntlet).
     struct Modes {
-        std::array<bool, 9> enabled{true, true, true, true, true, true, true, true, true};
+        std::array<bool, 12> enabled{true, true, true, true, true, true, true, true, true, true, true, true};
+        std::string gauntletPack = "starter"; // the level pack the gauntlet plays (starter = built in)
         bool operator==(const Modes&) const = default;
     } modes;
 

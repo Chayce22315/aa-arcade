@@ -172,3 +172,30 @@ function level(round, limits)
     pickups = place_pickups(round, prepins, limits),
   }
 end
+
+-- Boss rounds (every 10th round in the modes that have them): the circle whips back and forth, more
+-- needles are already in it and there are no rings. The game doubles every score in the round.
+-- Optional: without boss_level the round is an ordinary one (still worth double).
+function boss_level(round, limits)
+  local tier = math.floor(round / 10)
+  local launch = clamp(8 + tier, 8, math.min(16, limits.max_launch))
+  local pre = clamp(3 + 2 * tier, 3, math.min(12, limits.max_prepins))
+  if launch + pre > limits.max_total then
+    pre = math.max(0, limits.max_total - launch)
+  end
+  local base = clamp(120 + 4 * round, 120, 260)
+  local dir = (math.random() < 0.5) and 1 or -1
+  local segments = {}
+  local d = dir
+  for _ = 1, 6 do
+    segments[#segments + 1] = { speed = d * base, ramp = 0.25, hold = 0.9 + math.random() * 0.5 }
+    d = -d
+  end
+  local prepins = spaced_prepins(pre, limits.min_separation_deg * 1.3)
+  return {
+    launch = launch,
+    prepins = prepins,
+    rotation = { initial = dir * base, segments = segments },
+    pickups = {},
+  }
+end

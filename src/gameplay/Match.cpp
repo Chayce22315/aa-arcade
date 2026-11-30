@@ -11,6 +11,7 @@ namespace spindle::gameplay {
 
 Match::Match(const MatchConfig& config, const std::vector<ParticipantSpec>& participants, LevelProvider& levels)
     : config_(config), levels_(levels), fieldConfig_(makeFieldConfig(config.needleScale)) {
+    if (config_.mode.forcedTries > 0) config_.tries = config_.mode.forcedTries; // one shot
     config_.tries = std::clamp(config_.tries, 1, 9);
     config_.fireCombo = std::clamp(config_.fireCombo, 2, 99);
     config_.fireSeconds = std::clamp(config_.fireSeconds, 0.25, 10.0);
@@ -77,6 +78,7 @@ int Match::modePoints(int station) const {
     switch (config_.mode.end) {
     case MatchEnd::FirstTo: return p->raceWins;
     case MatchEnd::Rounds: return p->crownPoints;
+    case MatchEnd::Stages: return p->roundsCleared;
     default: return 0;
     }
 }
@@ -96,7 +98,11 @@ FieldConfig Match::roundFieldConfig(Mutator m) const {
 void Match::prepareRound() {
     // Powerup rings in normal rounds only: sudden death is decided by skill alone.
     static const std::vector<PowerupKind> kNone;
-    level_ = levels_.level(round_, config_.seed, suddenDeath_ ? kNone : config_.powerups);
+    // Boss rounds: the provider's boss level when it has one, else an ordinary round with no rings.
+    boss_ = config_.mode.bossRounds && !suddenDeath_ && round_ % kBossEvery == 0;
+    std::optional<LevelDef> bossLevel = boss_ ? levels_.bossLevel(round_, config_.seed) : std::nullopt;
+    level_ = bossLevel ? std::move(*bossLevel) : levels_.level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : config_.powerups);
+    if (boss_) level_.pickups.clear();
     level_.round = round_;
     level_.junk = 0;
     std::erase_if(level_.pickups, [&](const Pickup& p) { return suddenDeath_ || !contains(config_.powerups, p.kind); });
@@ -138,6 +144,14 @@ void Match::prepareRound() {
     case Mutator::Blind:
     case Mutator::None: break;
     }
+    // One shot: the circle turns a little faster every round (never past the speed limit).
+    if (config_.mode.speedRamp > 0.0 && round_ > 1) {
+        double fastest = std::fabs(level_.rotation.initialSpeed);
+        for (const auto& seg : level_.rotation.segments) fastest = std::max(fastest, std::fabs(seg.targetSpeed));
+        double ramp = 1.0 + config_.mode.speedRamp * static_cast<double>(round_ - 1);
+        if (fastest > 0.0) ramp = std::min(ramp, limits.maxSpeed / (fastest * rotationScale));
+        rotationScale *= std::max(1.0, ramp);
+    }
     rotor_ = Rotor(scaled(level_.rotation, rotationScale));
 
     junkThisRound_.fill(0);
@@ -173,6 +187,7 @@ void Match::prepareRound() {
     phase_ = MatchPhase::Ready;
     phaseTime_ = 0.0;
     emit(MatchEventType::RoundReady, -1, round_);
+    if (boss_) emit(MatchEventType::BossRound, -1, round_);
 }
 
 void Match::startRound() {
@@ -246,7 +261,7 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         for (int k = placedBefore; k < f.placed(); ++k) emit(MatchEventType::NeedlePlaced, s);
         for (scoring::Placement pl : f.takePlacements()) {
             pl.styleMult = suddenDeath_ ? 1.0 : p->style.multiplier();
-            const std::int64_t pts = scoring::placementPoints(pl, round_);
+            const std::int64_t pts = boosted(scoring::placementPoints(pl, round_), s, true);
             p->roundPoints += pts;
             p->addLog({tick_, pts, pl.closeCall ? LogKind::CloseCall : LogKind::Needle, pl.styleMult, pl.onFire, pl.gold});
             if (!suddenDeath_) {
@@ -264,8 +279,8 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         p->bestCombo = std::max(p->bestCombo, f.combo());
         for (PowerupKind kind : f.takeClaims()) {
             ++p->powerupsClaimed;
-            p->roundPoints += scoring::powerupPoints(round_);
-            p->addLog({tick_, scoring::powerupPoints(round_), LogKind::Ring});
+            p->roundPoints += boosted(scoring::powerupPoints(round_), s, false);
+            p->addLog({tick_, boosted(scoring::powerupPoints(round_), s, false), LogKind::Ring});
             if (!suddenDeath_) p->style.gain(style::Gain::Ring);
             emit(MatchEventType::PowerupClaimed, s, static_cast<int>(kind));
             if (kind == PowerupKind::Mend && !suddenDeath_ && config_.mode.knockouts && !config_.mode.teams && p->tries < config_.tries) {
@@ -284,8 +299,8 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
         }
         if (const int burnt = f.takeBurns(); burnt > 0) {
             p->burnt += burnt;
-            p->roundPoints += scoring::burnPoints(burnt, round_);
-            p->addLog({tick_, scoring::burnPoints(burnt, round_), LogKind::Burn});
+            p->roundPoints += boosted(scoring::burnPoints(burnt, round_), s, false);
+            p->addLog({tick_, boosted(scoring::burnPoints(burnt, round_), s, false), LogKind::Burn});
             if (!suddenDeath_) p->style.gain(style::Gain::Burn, burnt);
             emit(MatchEventType::Burned, s, burnt);
         }
@@ -302,6 +317,20 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
             if (!suddenDeath_) p->style.tick(); // drains only while the station is still playing its round
         }
         styleEvents(s);
+        // Bounty: the first live score to reach the target ends the match (stations go in order, so a
+        // tie on the same tick goes to the lowest station).
+        if (config_.mode.end == MatchEnd::ScoreTarget && targetReached_ < 0 && !suddenDeath_ && liveScore(s) >= config_.mode.target)
+            targetReached_ = s;
+    }
+
+    // Bounty: the target is reached - every circle stops where it is, like the blitz clock.
+    if (anyPlaying && targetReached_ >= 0) {
+        for (int s = 0; s < kMaxStations; ++s) {
+            auto& p = participants_[static_cast<std::size_t>(s)];
+            Playfield& f = fields_[static_cast<std::size_t>(s)];
+            if (p && p->inRound && f.status() == FieldStatus::Playing) f.stopForClock(tick_);
+        }
+        anyPlaying = false;
     }
 
     // Blitz: when the match clock runs out the round stops where it is (no failure, no bonus).
@@ -369,10 +398,12 @@ RoundDecision Match::decideRound(const std::vector<PlayerRecord>& players, const
         }
         return d;
     }
-    case MatchEnd::AllOut: return resolveEndless(players, outcomes, totals(), participantCount_);
+    case MatchEnd::AllOut:
+    case MatchEnd::Stages: return resolveEndless(players, outcomes, totals(), participantCount_);
     case MatchEnd::Clock:
     case MatchEnd::FirstTo:
-    case MatchEnd::Rounds: return {}; // no knock-outs; the end is checked after the crown and wins are counted
+    case MatchEnd::Rounds:
+    case MatchEnd::ScoreTarget: return {}; // no knock-outs; the end is checked after the crown and wins are counted
     }
     return {};
 }
@@ -486,6 +517,29 @@ void Match::resolveRound() {
         d.rule = RuleCase::Crown;
         if (roundsPlayed_ >= mode.target) finishOnTotals(RuleCase::Crown, totals());
         break;
+    case MatchEnd::ScoreTarget: {
+        d.rule = RuleCase::Target;
+        if (targetReached_ >= 0) {
+            d.rule = RuleCase::Target;
+            if (participantCount_ <= 1) {
+                d.kind = DecisionKind::NoWinner;
+            } else {
+                d.kind = DecisionKind::Winner;
+                d.winner = targetReached_;
+            }
+            break;
+        }
+        // Reached only with the round end bonus: the best of those over the line.
+        std::vector<ScoreTotals> reached;
+        for (const ScoreTotals& t : totals())
+            if (t.score >= mode.target) reached.push_back(t);
+        if (!reached.empty()) finishOnTotals(RuleCase::Target, reached);
+        break;
+    }
+    case MatchEnd::Stages:
+        // The pack is done: whoever got furthest (then the best score) wins.
+        if (d.kind == DecisionKind::Continue && mode.target > 0 && roundsPlayed_ >= mode.target) finishOnTotals(RuleCase::Stages, totals());
+        break;
     default: break;
     }
 
@@ -555,12 +609,12 @@ void Match::scoreRound(const std::vector<RoundOutcome>& outcomes) {
             info.secondsLeft = config_.roundTimeLimit - used;
             info.firstClear = outcomes.size() >= 2 && firstClear && f.clearTick() == *firstClear;
         }
-        p->roundBonus = scoring::clearBonus(info, round_);
+        p->roundBonus = boosted(scoring::clearBonus(info, round_), o.id, false);
         if (o.cleared) {
-            p->addLog({tick_, scoring::clearPart(round_), LogKind::Clear});
-            if (const auto t = scoring::timePart(info.secondsLeft, round_); t > 0) p->addLog({tick_, t, LogKind::TimeBonus});
+            p->addLog({tick_, boosted(scoring::clearPart(round_), o.id, false), LogKind::Clear});
+            if (const auto t = scoring::timePart(info.secondsLeft, round_); t > 0) p->addLog({tick_, boosted(t, o.id, false), LogKind::TimeBonus});
             if (info.firstClear) {
-                p->addLog({tick_, scoring::firstClearPart(round_), LogKind::FirstClear});
+                p->addLog({tick_, boosted(scoring::firstClearPart(round_), o.id, false), LogKind::FirstClear});
                 if (!suddenDeath_) p->style.gain(style::Gain::FirstClear);
                 styleEvents(o.id);
             }
@@ -597,6 +651,43 @@ void Match::forceSpindleForTest(int station) {
     if (!p || suddenDeath_ || p->eliminated) return;
     for (int i = 0; i < 1000 && !p->style.spindle(); ++i) p->style.gain(style::Gain::Ring);
     styleEvents(station);
+}
+
+std::int64_t Match::boosted(std::int64_t points, int station, bool needle) const {
+    std::int64_t mult = boss_ ? kBossMultiplier : 1;
+    if (needle && config_.mode.crownBounty && !suddenDeath_ && crown_ >= 0 && crown_ == station) mult *= 2; // bounty
+    return points * mult;
+}
+
+void Match::newRingsForTest(int station) {
+    if (station < 0 || station >= kMaxStations || !participants_[static_cast<std::size_t>(station)]) return;
+    Playfield& f = fields_[static_cast<std::size_t>(station)];
+    if (f.status() != FieldStatus::Playing) return;
+    // The two spots furthest from every needle, at least a quarter turn apart.
+    const auto clearance = [&f](double a) {
+        double c = geom::kPi;
+        for (double n : f.attachedAngles()) c = std::min(c, collision::angularDistance(a, n));
+        return c;
+    };
+    double first = 0.0, second = geom::kPi;
+    for (int i = 0; i < 72; ++i) {
+        const double a = geom::kTwoPi * i / 72.0;
+        if (clearance(a) > clearance(first)) first = a;
+    }
+    for (int i = 0; i < 72; ++i) {
+        const double a = geom::kTwoPi * i / 72.0;
+        if (collision::angularDistance(a, first) >= geom::kPi * 0.5 && clearance(a) > clearance(second)) second = a;
+    }
+    f.addPickupForTest({first, PowerupKind::Magnet});
+    f.addPickupForTest({second, PowerupKind::Twin});
+    PowerCarry armed;
+    armed.magnet = true;
+    armed.twin = true;
+    f.restoreCarry(armed, tick_);
+}
+
+void Match::skipToRoundForTest(int round) {
+    if (round > round_) round_ = round - 1; // the next round prepared is `round`
 }
 
 int Match::readyCount() const {

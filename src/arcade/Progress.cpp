@@ -3,10 +3,15 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <string_view>
+
+#include "config/Numbers.hpp"
+#include "gameplay/LevelPack.hpp"
 
 namespace spindle::arcade {
 namespace {
 
+constexpr std::size_t kMaxGauntletPacks = 32;
 constexpr int kRoundTen = 10;
 constexpr int kRoundTwentyFive = 25;
 constexpr int kCloseShaves = 5;
@@ -152,7 +157,29 @@ std::string Progress::serialize() const {
         out += std::format("{} = {}\n", achievementInfo(static_cast<Achievement>(i)).key, earned_[i] ? 1 : 0);
     out += "\n[Looks]\n";
     for (std::size_t i = 0; i < kLookCount; ++i) out += std::format("{} = {}\n", lookKey(static_cast<Look>(i)), looks_[i] ? 1 : 0);
+    out += "\n[Gauntlet]\n; the most stages anyone got through, per level pack\nbest = ";
+    for (std::size_t i = 0; i < gauntlet_.size(); ++i) out += std::format("{}{}:{}", i ? ", " : "", gauntlet_[i].first, gauntlet_[i].second);
+    out += "\n";
     return out;
+}
+
+int Progress::gauntletBest(std::string_view pack) const {
+    for (const auto& [name, stages] : gauntlet_)
+        if (name == pack) return stages;
+    return 0;
+}
+
+bool Progress::noteGauntlet(std::string_view pack, int stages) {
+    if (pack.empty() || stages <= 0) return false;
+    const auto it = std::lower_bound(gauntlet_.begin(), gauntlet_.end(), pack, [](const auto& e, std::string_view n) { return e.first < n; });
+    if (it != gauntlet_.end() && it->first == pack) {
+        if (stages <= it->second) return false;
+        it->second = stages;
+        return true;
+    }
+    if (gauntlet_.size() >= kMaxGauntletPacks) return false;
+    gauntlet_.insert(it, {std::string(pack), stages});
+    return true;
 }
 
 Progress Progress::parse(const config::IniDocument& doc) {
@@ -183,6 +210,19 @@ Progress Progress::parse(const config::IniDocument& doc) {
     for (std::size_t i = 0; i < kLookCount; ++i) {
         const auto l = static_cast<Look>(i);
         p.looks_[i] = readNumber<int>(doc, "Looks", lookKey(l)) == 1 && p.unlocked(l);
+    }
+    if (auto best = doc.get("Gauntlet", "best")) {
+        std::string_view rest = *best;
+        while (!rest.empty()) {
+            const std::size_t comma = rest.find(',');
+            const std::string_view token = config::trim(rest.substr(0, comma));
+            if (const std::size_t colon = token.rfind(':'); colon != std::string_view::npos) {
+                const auto stages = config::parseInteger(token.substr(colon + 1));
+                if (stages && *stages > 0 && *stages <= gameplay::kMaxPackLevels) p.noteGauntlet(config::trim(token.substr(0, colon)), static_cast<int>(*stages));
+            }
+            if (comma == std::string_view::npos) break;
+            rest.remove_prefix(comma + 1);
+        }
     }
     return p;
 }

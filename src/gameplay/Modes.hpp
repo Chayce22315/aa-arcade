@@ -11,21 +11,24 @@
 #include "gameplay/MatchRules.hpp"
 #include "scripting/LuaSandbox.hpp"
 
-// The nine game modes (docs/RULES.md "Game modes"). Every mode keeps the shared rotor: all stations
+// The twelve game modes (docs/RULES.md "Game modes"). Every mode keeps the shared rotor: all stations
 // play the same round in lockstep; a mode changes only how rounds are scored and how a match ends.
 namespace spindle::gameplay {
 
-enum class ModeId { Battle, Marathon, Blitz, Race, Crown, Sabotage, Teams, Chaos, Daily };
-inline constexpr std::size_t kModeCount = 9;
-inline constexpr std::array<ModeId, kModeCount> kAllModes{ModeId::Battle, ModeId::Marathon, ModeId::Blitz, ModeId::Race,  ModeId::Crown,
-                                                          ModeId::Sabotage, ModeId::Teams, ModeId::Chaos, ModeId::Daily};
+enum class ModeId { Battle, Marathon, Blitz, Race, Crown, Sabotage, Teams, Chaos, Daily, OneShot, Bounty, Gauntlet };
+inline constexpr std::size_t kModeCount = 12;
+inline constexpr std::array<ModeId, kModeCount> kAllModes{ModeId::Battle, ModeId::Marathon, ModeId::Blitz,   ModeId::Race,
+                                                          ModeId::Crown,  ModeId::Sabotage, ModeId::Teams,   ModeId::Chaos,
+                                                          ModeId::Daily,  ModeId::OneShot,  ModeId::Bounty,  ModeId::Gauntlet};
 
 enum class MatchEnd {
     LastStanding, // tries; the last player (or team) in wins, T1-T11
     AllOut,       // tries; play on until everyone is out, best score wins
     Clock,        // no knock-outs; a match clock runs out, best score wins
     FirstTo,      // no knock-outs; first to `target` round wins
-    Rounds        // no knock-outs; after `target` rounds, most crown points wins
+    Rounds,       // no knock-outs; after `target` rounds, most crown points wins
+    ScoreTarget,  // no knock-outs; the first to `target` points wins (checked every tick)
+    Stages        // tries; the rounds are a level pack's `target` stages, the furthest stage wins
 };
 
 struct ModeRules {
@@ -40,6 +43,11 @@ struct ModeRules {
     bool dailySeed = false;      // the levels come from the local date
     bool failPenalty = false;    // blitz: a failed round costs points
     bool todayOnly = false;      // its high score table keeps today's scores only
+    bool bossRounds = false;     // every kBossEvery-th round is a boss round, worth double
+    int forcedTries = 0;         // one shot: everyone gets this many tries whatever the settings say (0 = settings)
+    double speedRamp = 0.0;      // one shot: the circle turns this share faster every round
+    bool crownBounty = false;    // bounty: the crown holder's needles score double
+    bool levelPack = false;      // gauntlet: the rounds are a level pack's stages, in order
     bool operator==(const ModeRules&) const = default;
 };
 
@@ -58,6 +66,10 @@ inline constexpr int kJunkCap = 4;          // junk needles one station can rece
 inline constexpr int kCloseCallsPerJunk = 3;
 inline constexpr double kTinyFactor = 0.7, kBigFactor = 1.3, kFastFactor = 1.4;
 inline constexpr int kExtraNeedles = 2;
+inline constexpr int kBossEvery = 10;          // battle, marathon, one shot: rounds 10, 20, ...
+inline constexpr std::int64_t kBossMultiplier = 2;
+inline constexpr double kOneShotRamp = 0.05;   // +5% rotation speed per round
+inline constexpr int kBountyTarget = 20'000;
 
 // ------------------------------------------------------------------ chaos mutators
 

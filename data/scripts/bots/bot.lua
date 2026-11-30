@@ -13,6 +13,8 @@
 --   min_separation               smallest legal angular gap between two needles (radians; smaller while slim)
 --   attach_angle                 world angle where a needle attaches (bottom of the circle)
 --   fire_ready                   the bot's own fire interval has elapsed (not delayed)
+--   twin_armed                   a twin ring is armed: the next needle also sticks one exactly opposite,
+--                                and that spot must be free too (not delayed)
 --   pickups[1..pickup_count]     relative angles of powerup rings still on the circle
 --   claim_angle                  a needle landing within this angle of a ring takes it
 --   revision                     changes whenever the needles in the circle change (placed or burnt)
@@ -112,6 +114,16 @@ local function clearance_map(s)
   return map
 end
 
+-- With a twin armed a shot needs both its spot and the one opposite: the smaller of the two clearances.
+local function twin_map(map)
+  local m, best = {}, 0
+  for b = 0, BINS - 1 do
+    m[b] = math.min(map[b], map[(b + HALF_BINS) % BINS])
+    if m[b] > best then best = m[b] end
+  end
+  return m, best
+end
+
 -- Half of the widest gap: the best clearance anywhere on the circle, reachable or not.
 local function best_clearance(s)
   local n = #s
@@ -168,8 +180,9 @@ local function reachable_best(mem, map, t, window)
   return best, covered
 end
 
-local function shoot(mem, land, t)
+local function shoot(mem, land, t, twin)
   mem.pending[#mem.pending + 1] = { angle = land, t = t }
+  if twin then mem.pending[#mem.pending + 1] = { angle = land + PI, t = t } end
   mem.last_shot = t
   mem.noise = nil
   return true
@@ -221,7 +234,7 @@ function decide(obs, p, mem)
   -- On fire every needle burns through whatever it touches, so there is nothing to wait for.
   if burning and mem.blazing then
     if mem.last_shot and t - mem.last_shot < p.mash then return false end
-    return shoot(mem, land, t)
+    return shoot(mem, land, t, obs.twin_armed)
   end
 
   if mem.last_shot and t - mem.last_shot < p.rhythm then return false end
@@ -235,6 +248,8 @@ function decide(obs, p, mem)
     mem.global_best = best_clearance(mem.needles)
   end
   local c = clearance_at(land, mem.needles)
+  -- A twin sticks opposite the needle: both spots have to be safe.
+  if obs.twin_armed then c = math.min(c, clearance_at(land + PI, mem.needles)) end
 
   -- Margins from the bot's own skill.
   local ms = obs.min_separation
@@ -248,19 +263,29 @@ function decide(obs, p, mem)
   if mem.greedy and obs.pickup_count > 0 and c >= safe then
     for k = 1, obs.pickup_count do
       if math.abs(wrap(land - obs.pickups[k])) <= obs.claim_angle * 0.6 then
-        return shoot(mem, land, t)
+        return shoot(mem, land, t, obs.twin_armed)
       end
     end
   end
 
   -- What is worth waiting for: the best gap that actually comes round (until enough of the circle has
   -- been seen, assume all of it can).
-  local reach, covered = reachable_best(mem, mem.map, t, p.window)
-  local basis = reach or mem.global_best
-  if covered < BINS // 3 then basis = math.max(reach or 0, mem.global_best) end
+  local map, global_best = mem.map, mem.global_best
+  if obs.twin_armed then
+    if mem.twin_sig ~= sig then
+      mem.twin_sig = sig
+      mem.twin_map, mem.twin_best = twin_map(mem.map)
+    end
+    map, global_best = mem.twin_map, mem.twin_best
+  end
+  local reach, covered = reachable_best(mem, map, t, p.window)
+  local basis = reach or global_best
+  if covered < BINS // 3 then basis = math.max(reach or 0, global_best) end
 
   local ideal = math.max(safe, math.min(p.clearance * ms, basis * p.near_best))
   local settle = math.max(floor, math.min(safe, basis - BIN * 0.5 - w * obs.dt * 2))
+  -- A twin with nowhere safe for both spots: take the best pair there is rather than run out of time.
+  if obs.twin_armed and basis < floor then settle = math.max(0, basis - BIN * 0.5) end
   local waited = t - (mem.last_shot or 0)
   local k = math.min(1, waited / p.patience)
   if obs.time_left < 5 then k = 1 end
@@ -268,6 +293,6 @@ function decide(obs, p, mem)
   if obs.fire_enabled and not obs.on_fire and obs.combo > 0 and p.hurry > 0 and obs.chain_left - obs.delay < p.hurry then k = 1 end
   local need = ideal + (settle - ideal) * k
 
-  if c >= need then return shoot(mem, land, t) end
+  if c >= need then return shoot(mem, land, t, obs.twin_armed) end
   return false
 end

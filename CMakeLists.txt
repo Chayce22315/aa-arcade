@@ -148,7 +148,11 @@ set(SPINDLE_EMBEDDED_FILES
   audio/rank_down.wav
   audio/spindle.wav
   audio/spindle_end.wav
+  audio/ring_magnet.wav
+  audio/ring_twin.wav
+  audio/boss_round.wav
   art/flame.png
+  packs/starter.pack
   whats_new.txt)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
@@ -161,6 +165,7 @@ add_library(spindle_core STATIC
   src/config/IniDocument.cpp
   src/config/AtomicFile.cpp
   src/config/Settings.cpp
+  src/config/Numbers.cpp
   src/assets/Sha256.cpp
   src/assets/EmbeddedAssets.cpp
   src/assets/PngInfo.cpp
@@ -177,6 +182,7 @@ add_library(spindle_core STATIC
   src/gameplay/MatchRules.cpp
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
+  src/gameplay/LevelPack.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
   src/players/PlayerManager.cpp
@@ -294,6 +300,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestScoring.cpp
     tests/TestStyle.cpp
     tests/TestEffects.cpp
+    tests/TestLevelPack.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestMusic.cpp
