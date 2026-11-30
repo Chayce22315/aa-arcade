@@ -210,6 +210,7 @@ void ServiceMenu::show(PageId id) {
     pageId_ = id;
     pendingConfirm_.clear();
     backHeld_ = 0.0;
+    rowHits_.clear(); // where the old page's rows were drawn: a tap before the next frame must not hit them
     build(id);
 }
 
@@ -233,6 +234,10 @@ void ServiceMenu::build(PageId id) {
         items.push_back(pageItem("bookkeeping", PageId::Bookkeeping));
         items.push_back(pageItem("high scores", PageId::HighScores));
         items.push_back(pageItem("progress", PageId::Progress));
+        items.push_back(actionItem("level editor", [this] {
+            close(true);
+            host_.openLevelEditor();
+        }));
         items.push_back(pageItem("daily code check", PageId::DailyCode));
         MenuItem reset = actionItem("reset defaults", [this] {
             if (confirm("reset")) {
@@ -358,6 +363,12 @@ void ServiceMenu::build(PageId id) {
         flashes.separatorBefore = true;
         items.push_back(std::move(flashes));
         items.push_back(boolItem("player colours", edit_.accessibility.accentColors));
+        MenuItem make = actionItem("make levels", [this] {
+            close(true);
+            host_.openLevelEditor();
+        });
+        make.separatorBefore = true;
+        items.push_back(std::move(make));
         MenuItem done = actionItem("done", [this] { close(true); });
         done.separatorBefore = true;
         items.push_back(std::move(done));

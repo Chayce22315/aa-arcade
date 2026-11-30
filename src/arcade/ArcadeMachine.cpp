@@ -288,7 +288,63 @@ void ArcadeMachine::startMatch(gameplay::ModeId mode) {
     updatePause();
 }
 
+bool ArcadeMachine::startTestPlay(gameplay::LevelDef level) {
+    if (state_ != ArcadeState::Attract || serviceOpen_) return false;
+    gameplay::LevelPack one;
+    one.name = "test play";
+    level.round = 1;
+    one.levels.push_back(std::move(level));
+    testLevels_.setPack(std::move(one));
+    enter(ArcadeState::Playing);
+    currentMode_ = gameplay::ModeId::Gauntlet;
+    lineup_ = players::Lineup{};
+    lineup_.mode = players::GameMode::Singleplayer;
+    lineup_.seats[0] = players::SeatKind::Human;
+    lineup_.humans = 1;
+    for (auto& b : bots_) b.reset();
+    gameplay::MatchConfig c = matchConfig(false, gameplay::ModeId::Gauntlet);
+    c.mode.target = 1;
+    c.tries = 1;
+    c.startRound = 1;
+    testPlay_ = true;
+    testResult_.reset();
+    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), testLevels_);
+    updatePause();
+    log::info("arcade: test play of a level from the editor");
+    return true;
+}
+
+void ArcadeMachine::abortTestPlay() {
+    if (testPlay_) finishTestPlay(true);
+}
+
+std::optional<ArcadeMachine::TestPlayResult> ArcadeMachine::takeTestPlayResult() {
+    auto r = std::move(testResult_);
+    testResult_.reset();
+    return r;
+}
+
+void ArcadeMachine::finishTestPlay(bool aborted) {
+    TestPlayResult r;
+    r.aborted = aborted;
+    if (match_ && match_->participant(0)) {
+        const gameplay::Participant& p = *match_->participant(0);
+        r.cleared = !aborted && p.roundsCleared > 0;
+        r.reason = match_->field(0).failReason();
+        r.score = p.score;
+        r.placed = p.totalPlaced + (aborted ? match_->field(0).placed() : 0);
+    }
+    testResult_ = r;
+    testPlay_ = false;
+    log::info("arcade: test play {}", aborted ? "stopped" : r.cleared ? "cleared" : "failed");
+    enter(ArcadeState::Attract);
+}
+
 void ArcadeMachine::endMatch() {
+    if (testPlay_) {
+        finishTestPlay(false);
+        return;
+    }
     MatchResult r;
     r.mode = lineup_.mode;
     r.lineup = lineup_;
@@ -700,10 +756,10 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         }
     }
     if (demo && replayPlayer_) fire = replayPlayer_->presses(match_->tickCount()); // the attract loop shows a record game
-    if (!demo && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
+    if (!demo && !testPlay_ && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
     match_->tick(fire);
-    if (!match_->paused() && !demo) matchSeconds_ += gameplay::geom::kTickSeconds;
-    if (!demo) updateProgress();
+    if (!match_->paused() && !demo && !testPlay_) matchSeconds_ += gameplay::geom::kTickSeconds;
+    if (!demo && !testPlay_) updateProgress();
     tallySounds(demo);
     // The ready pause's 3-2-1, counted out loud once per number (the "go" comes with RoundStarted).
     if (const int n = match_->readyCount(); n != countSaid_) {
@@ -770,7 +826,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         case gameplay::MatchEventType::Eliminated:
             // A knocked-out player may have a high score: they shoot their initials once this round's
             // end screen is over, in their own column, while the others play on.
-            if (!demo && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
+            if (!demo && !testPlay_ && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
                 entryPending_[static_cast<std::size_t>(e.station)] = true;
             break;
         default: break;

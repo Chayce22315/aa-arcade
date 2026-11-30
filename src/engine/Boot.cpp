@@ -277,6 +277,7 @@ bool App::bootArcade() {
         arcade_->setWhatsNew(std::move(lines), std::string(kVersion));
     }
     service_ = std::make_unique<menus::ServiceMenu>(*this);
+    editor_ = std::make_unique<menus::LevelEditorScreen>(*this);
 
     input_.setTouchContext([this] { return touchContext(); });
     input_.setClaimPolicy([this]() -> int {

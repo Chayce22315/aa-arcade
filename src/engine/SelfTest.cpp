@@ -796,7 +796,8 @@ void SelfTest::build() {
         return app_.serviceMenu().isOpen() && app_.serviceMenu().touchMode() && app_.serviceMenu().backButton().w > 0.0f;
     }, 900);
     add("touch: lift the finger", once([this] { fingerEvent(SDL_EVENT_FINGER_UP, 900, 0.02f, 0.03f); }));
-    add("touch: let the menu draw", settle(0.2));
+    // Wait for a frame of the new page (a slow emulator can run many ticks before it draws one).
+    waitFor("touch: the menu has drawn its rows", [this] { return app_.serviceMenu().rowPoint(1).has_value(); }, 5);
     add("touch: tap the second row", once([this, norm] {
         if (auto pt = app_.serviceMenu().rowPoint(1)) {
             const auto [x, y] = norm(pt->x, pt->y);
@@ -812,7 +813,7 @@ void SelfTest::build() {
         tapScreen(x, y);
     }));
     waitFor("touch: back moves to save & exit", [this] { return app_.serviceMenu().selectedLabel() == "save & exit"; }, 5);
-    add("touch: let the menu draw again", settle(0.2));
+    waitFor("touch: the menu has drawn again", [this] { return app_.serviceMenu().rowPoint(app_.serviceMenu().selectedIndex()).has_value(); }, 5);
     add("touch: tap save & exit", once([this, norm] {
         if (auto pt = app_.serviceMenu().rowPoint(app_.serviceMenu().selectedIndex())) {
             const auto [x, y] = norm(pt->x, pt->y);
@@ -955,6 +956,87 @@ void SelfTest::build() {
         if (A().state() == ArcadeState::Playing) drive({P::Spam, P::Idle, P::Idle, P::Idle});
         return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Attract || A().state() == ArcadeState::Initials;
     }, 120);
+    waitFor("boss: back to attract", [A] { return A().state() == ArcadeState::Attract; }, 120);
+
+    // --- 1.2: the level editor - make a level, test play it, save the pack, hand it to the gauntlet
+    using Row = menus::LevelEditorScreen::Row;
+    auto E = [this]() -> menus::LevelEditorScreen& { return app_.levelEditor(); };
+    add("editor: open it (as the service menu's row does)", once([this] { app_.openLevelEditor(); }));
+    add("editor: open on a fresh one-level pack", [this, E] {
+        check(E().isOpen(), "the editor did not open");
+        check(E().editor().levelCount() == 1 && E().editor().level().prepins.empty(), "the editor did not start empty");
+        return true;
+    });
+    add("editor: place a pin (fire)", taps(SDL_SCANCODE_LCTRL, 1));
+    add("editor: turn right (D, 20 presses)", taps(SDL_SCANCODE_D, 20));
+    add("editor: place a pin", taps(SDL_SCANCODE_LCTRL, 1));
+    add("editor: turn right again (D, 40 presses)", taps(SDL_SCANCODE_D, 40));
+    add("editor: place a third pin", taps(SDL_SCANCODE_LCTRL, 1));
+    add("editor: three pins, spread out, and the level is playable", [this, E] {
+        const auto& l = E().editor().level();
+        check(l.prepins.size() == 3, std::format("{} pins", l.prepins.size()));
+        check(!E().editor().problem().has_value(), E().editor().problem().value_or(""));
+        return true;
+    });
+    add("editor: the ring tool (tool row, menu right)", once([E] { E().selectRow(Row::Tool); }));
+    add("editor: menu right", taps(SDL_SCANCODE_RIGHT, 1));
+    add("editor: aim between the pins and place a gold ring", once([E] {
+        E().editor().setCursor(250.0 * gameplay::geom::kPi / 180.0);
+        E().editor().stepRingKind(7); // shield -> gold
+    }));
+    add("editor: fire places it", taps(SDL_SCANCODE_LCTRL, 1));
+    add("editor: needles row, two more", once([E] { E().selectRow(Row::Needles); }));
+    add("editor: menu right twice", taps(SDL_SCANCODE_RIGHT, 2));
+    add("editor: a ring and eight needles", [this, E] {
+        const auto& l = E().editor().level();
+        check(l.pickups.size() == 1 && l.pickups[0].kind == gameplay::PowerupKind::Gold, std::format("{} ring(s)", l.pickups.size()));
+        check(l.launchCount == 8, std::format("{} needles", l.launchCount));
+        return true;
+    });
+    add("editor: let it draw", settle(0.3));
+    shot("33_editor");
+    add("editor: test play (row, select)", once([E] { E().selectRow(Row::TestPlay); }));
+    add("editor: select", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("editor: the level plays, P1 alone", [E, A] { return E().testPlaying() && A().state() == ArcadeState::Playing && A().lineup().humans == 1; }, 5);
+    waitFor("editor: a second of play", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.0;
+    }, 20);
+    shot("34_editor_test_play");
+    waitFor("editor: P1 clears it and comes back to the editor", [this, A, E] {
+        if (A().state() == ArcadeState::Playing && A().match() && A().match()->phase() == gameplay::MatchPhase::Playing)
+            drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return !E().testPlaying();
+    }, 90);
+    add("editor: it says the level was cleared, and nothing was counted", [this, A, E] {
+        check(E().isOpen() && E().message().find("cleared") != std::string::npos, "message: " + E().message());
+        check(A().state() == ArcadeState::Attract, "not back on attract behind the editor");
+        return true;
+    });
+    add("editor: save (row, select)", once([E] { E().selectRow(Row::Save); }));
+    add("editor: select", taps(SDL_SCANCODE_RETURN, 1));
+    add("editor: packs/my-pack.pack was written and loads back", [this, E] {
+        const auto text = config::readFile(app_.paths().pack("my-pack"));
+        check(text.has_value(), "no packs/my-pack.pack");
+        std::string err;
+        const auto pack = text ? gameplay::parseLevelPack(*text, gameplay::defaultLimits(), &err) : std::nullopt;
+        check(pack && pack->levels.size() == 1 && pack->levels[0].prepins.size() == 3, "the saved pack does not load back: " + err);
+        check(!E().editor().dirty(), "still marked unsaved");
+        return true;
+    });
+    add("editor: play it in the gauntlet (row, select)", once([E] { E().selectRow(Row::UseInGauntlet); }));
+    add("editor: select", taps(SDL_SCANCODE_RETURN, 1));
+    add("editor: the gauntlet now plays my pack", [this, A] {
+        check(A().gauntletPack().name == "my pack", "gauntlet pack: " + A().gauntletPack().name);
+        check(app_.currentSettings().modes.gauntletPack == "my-pack", "settings: " + app_.currentSettings().modes.gauntletPack);
+        return true;
+    });
+    add("editor: exit (row, select)", once([E] { E().selectRow(Row::Exit); }));
+    add("editor: select", taps(SDL_SCANCODE_RETURN, 1));
+    add("editor: closed", [this, E] {
+        check(!E().isOpen(), "the editor is still open");
+        return true;
+    });
 }
 
 // ------------------------------------------------------------------ runner

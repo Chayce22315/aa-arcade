@@ -3,10 +3,13 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "arcade/ArcadeMachine.hpp"
 #include "audio/SoundId.hpp"
 #include "config/Settings.hpp"
+#include "gameplay/LevelPack.hpp"
 #include "input/InputSystem.hpp"
 #include "menus/MenuModel.hpp"
 #include "render/DisplaySetup.hpp"
@@ -40,6 +43,12 @@ public:
     virtual void saveProgress() = 0;
     virtual void saveReplays() = 0; // writes each mode's record game, removes the files of cleared ones
     virtual void requestShutdown() = 0;
+    // The level editor (docs/RULES.md "Level editor").
+    virtual void openLevelEditor() = 0;
+    virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
+    virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
+    virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
+    virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
     virtual double frameMilliseconds() const = 0;
 };
 

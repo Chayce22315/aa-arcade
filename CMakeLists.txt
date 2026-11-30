@@ -5,7 +5,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "16.4" CACHE STRING "Minimum iOS version")
 endif()
 
-project(spindle VERSION 1.1.0 LANGUAGES C CXX)
+project(spindle VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -183,6 +183,7 @@ add_library(spindle_core STATIC
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
   src/gameplay/LevelPack.cpp
+  src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
   src/players/PlayerManager.cpp
@@ -231,6 +232,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
   src/menus/ServiceMenu.cpp
+  src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
 if(IOS)
@@ -301,6 +303,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestStyle.cpp
     tests/TestEffects.cpp
     tests/TestLevelPack.cpp
+    tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestMusic.cpp
