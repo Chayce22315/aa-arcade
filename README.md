@@ -17,14 +17,21 @@ aa2 or any other title.
   No desktop main menu, no player pause menu, no quit item.
 - **Four stations** in fixed screen columns. One human is singleplayer, two or more is multiplayer, and
   bots (Lua, sandboxed, same rules as humans) can fill free stations in either mode.
-- **Powerups**: rings on the circle (shield, skip, slim, mend, heat, purge, swift, gold, ghost) that you take by
+- **Powerups**: rings on the circle (shield, skip, slim, mend, heat, purge, swift, gold, ghost, magnet, twin) that you take by
   landing a needle on them. Same rings for everyone, effects only for whoever takes them, none in
   sudden death ([docs/RULES.md](docs/RULES.md#powerups)).
 - **Fire meter**: quick needles fill your flame and close calls count double; when it is full you are
   on fire for 1.5 s and your needles burn through anything they touch
   ([docs/RULES.md](docs/RULES.md#fire-meter)).
-- **Nine game modes, chosen by vote**: battle, marathon, blitz, race, crown, sabotage, teams, chaos and
-  daily. Players vote on the join screen; a tie spins a wheel ([docs/RULES.md](docs/RULES.md#game-modes)).
+- **Twelve game modes, chosen by vote**: battle, marathon, blitz, race, crown, sabotage, teams, chaos,
+  daily, one shot, bounty and gauntlet. Players vote on the join screen; a tie spins a wheel. Every 10th
+  round of battle, marathon and one shot is a boss round worth double ([docs/RULES.md](docs/RULES.md#game-modes)).
+- **Style meter (1.2)**: beside every lane, your live score, a rank from D to SSS that climbs with
+  clean, quick play and drains when you stall, and a log of what scored. Fill SSS to reach SPINDLE:
+  six seconds untouchable at x3, the lane pixelated and purple. Timed powers wait between rounds
+  ([docs/RULES.md](docs/RULES.md#style-meter)).
+- **Level editor (1.2)**: make level packs on the cabinet or a phone, test play a level on the spot,
+  and play your pack in the gauntlet ([docs/RULES.md](docs/RULES.md#level-editor)).
 - **Score, round end screen and crown**: every round ends with each total shot into its circle digit
   by digit, then total / round / bonus; the round's top scorer takes the crown (and a rainbow circle)
   until someone beats them ([docs/RULES.md](docs/RULES.md#score)).

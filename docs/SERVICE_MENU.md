@@ -33,8 +33,8 @@ The same gesture works on any touch screen, including a touch monitor on a Windo
 ## Player options (phones)
 
 On a phone or tablet a gear sits in the top-right corner of the attract and insert-coin screens. Tapping
-it opens a single **options** page for players: volume, game sounds, menu sounds, reduce flashes and
-player colours. Leaving it (done, back, or the back button) saves. It never shows the operator pages.
+it opens a single **options** page for players: volume, game sounds, menu sounds, reduce flashes,
+player colours and **make levels** (the level editor, docs/RULES.md "Level editor"). Leaving it (done, back, or the back button) saves. It never shows the operator pages.
 
 ## Pages
 
@@ -50,9 +50,10 @@ player colours. Leaving it (done, back, or the back button) saves. It never show
 | game settings | Tries, round time limit, rotation speed, needle speed, ready delay, start round, level seed, powerups on/off and each ring type (shield, skip, slim, mend, heat, purge, swift, gold, ghost) on/off, the fire meter on/off, the combo to catch fire, seconds on fire, the combo chain window, and the round end screen (full / short / off). |
 | coin settings | Free play, credits per coin, credits per player, max credits, vote time, game over time, initials time, exit hold (0 = locked cabinet). |
 | bot settings | Bots with one player, bots with two or more players, bot difficulty, demo difficulty. |
-| game modes | Vote time and each of the nine game modes on/off (with every mode off, battle stays on). |
+| game modes | Vote time and each of the twelve game modes on/off (with every mode off, battle stays on). The gauntlet's pack is `[Modes] gauntlet_pack` in settings.ini, or set from the level editor. |
 | bookkeeping | Coins, service credits, singleplayer and multiplayer games, wins by players and by bots, play time, the last five winners; "clear bookkeeping" (press twice). |
 | daily code check | Type a daily score code (position and character) and see the date and score it carries, or "not a valid code". A typo check, not proof. |
+| level editor | Opens the level editor (leaves the service menu, saving its changes). See docs/RULES.md "Level editor". |
 | progress | Lifetime stats, every achievement (earned, or how to earn it), the unlockable looks (on / off once unlocked, saved at once) and "reset progress" (press twice). Saved in progress.ini. |
 | high scores | Every mode's tables (all time and today) with name, score, round and date; "clear high scores" (press twice), which also clears the record replays. Saved in highscores.ini. |
 | reset defaults | Loads all defaults into the menu (press twice); Save & Exit keeps them. |
