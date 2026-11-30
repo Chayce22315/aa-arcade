@@ -796,7 +796,8 @@ void SelfTest::build() {
         return app_.serviceMenu().isOpen() && app_.serviceMenu().touchMode() && app_.serviceMenu().backButton().w > 0.0f;
     }, 900);
     add("touch: lift the finger", once([this] { fingerEvent(SDL_EVENT_FINGER_UP, 900, 0.02f, 0.03f); }));
-    add("touch: let the menu draw", settle(0.2));
+    // Wait for a frame of the new page (a slow emulator can run many ticks before it draws one).
+    waitFor("touch: the menu has drawn its rows", [this] { return app_.serviceMenu().rowPoint(1).has_value(); }, 5);
     add("touch: tap the second row", once([this, norm] {
         if (auto pt = app_.serviceMenu().rowPoint(1)) {
             const auto [x, y] = norm(pt->x, pt->y);
@@ -812,7 +813,7 @@ void SelfTest::build() {
         tapScreen(x, y);
     }));
     waitFor("touch: back moves to save & exit", [this] { return app_.serviceMenu().selectedLabel() == "save & exit"; }, 5);
-    add("touch: let the menu draw again", settle(0.2));
+    waitFor("touch: the menu has drawn again", [this] { return app_.serviceMenu().rowPoint(app_.serviceMenu().selectedIndex()).has_value(); }, 5);
     add("touch: tap save & exit", once([this, norm] {
         if (auto pt = app_.serviceMenu().rowPoint(app_.serviceMenu().selectedIndex())) {
             const auto [x, y] = norm(pt->x, pt->y);

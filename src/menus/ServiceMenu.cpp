@@ -210,6 +210,7 @@ void ServiceMenu::show(PageId id) {
     pageId_ = id;
     pendingConfirm_.clear();
     backHeld_ = 0.0;
+    rowHits_.clear(); // where the old page's rows were drawn: a tap before the next frame must not hit them
     build(id);
 }
 
