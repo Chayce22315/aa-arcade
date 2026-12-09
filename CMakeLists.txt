@@ -151,6 +151,8 @@ set(SPINDLE_EMBEDDED_FILES
   audio/ring_magnet.wav
   audio/ring_twin.wav
   audio/boss_round.wav
+  audio/pause_open.wav
+  audio/pause_close.wav
   art/flame.png
   packs/starter.pack
   whats_new.txt)
