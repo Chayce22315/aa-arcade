@@ -186,6 +186,7 @@ add_library(spindle_core STATIC
   src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
+  src/gameplay/CachingLevelProvider.cpp
   src/players/PlayerManager.cpp
   src/bots/BotRuntime.cpp
   src/bots/BotController.cpp
@@ -318,7 +319,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestArcade.cpp
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
-    tests/TestMenuModel.cpp)
+    tests/TestMenuModel.cpp
+    tests/TestMatchNet.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
