@@ -273,6 +273,7 @@ void App::tick(std::uint64_t tickEndNs) {
     }
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
+    updateGameServices();
     {
         const auto cue = arcade_->musicCue();
         audio_.setMusic(cue.scene, cue.intensity, cue.flavor);
@@ -309,9 +310,29 @@ void App::handleArcadeEvents() {
         case arcade::ArcadeEventType::SaveProgress: progressDirty_ = true; break; // once per tick, however many
         case arcade::ArcadeEventType::SaveReplay: saveReplay(e.mode); break;
         case arcade::ArcadeEventType::JoinRefused: audio_.play(audio::SoundId::MenuMove); break;
+        case arcade::ArcadeEventType::MatchEnded:
+            if (const auto& result = arcade_->lastResult())
+                if (auto submission = platform::scoreSubmission(*result)) gameServices_->submitScore(submission->leaderboard, submission->score);
+            break;
         default: break;
         }
     }
+}
+
+void App::updateGameServices() {
+    // Signs in once, on attract with no menu open: the service's sign-in screen never covers a match.
+    // Never in the self-test, whose screenshots must not get a system prompt over them.
+    if (!gameSignInStarted_ && !options_.selftest && arcade_->state() == arcade::ArcadeState::Attract && !service_->isOpen() &&
+        !editor_->isOpen()) {
+        gameSignInStarted_ = true;
+        gameServices_->authenticate(SDL_GetPointerProperty(SDL_GetWindowProperties(display_.window()), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr));
+    }
+    if (!gameServices_->available()) return;
+    if (const std::uint64_t signIns = gameServices_->signIns(); signIns != gameSignIns_) {
+        gameSignIns_ = signIns; // a new sign-in: the service hears about everything earned so far
+        achievementSync_.reset();
+    }
+    for (arcade::Achievement a : achievementSync_.take(arcade_->progress())) gameServices_->reportAchievement(platform::achievementId(a));
 }
 
 void App::render() {

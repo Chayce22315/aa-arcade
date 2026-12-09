@@ -369,6 +369,7 @@ void ServiceMenu::build(PageId id) {
         });
         make.separatorBefore = true;
         items.push_back(std::move(make));
+        if (host_.gameCenterAvailable()) items.push_back(actionItem("game center", [this] { host_.showGameCenter(); }));
         MenuItem done = actionItem("done", [this] { close(true); });
         done.separatorBefore = true;
         items.push_back(std::move(done));

@@ -11,6 +11,8 @@
 #include "audio/AudioSystem.hpp"
 #include "config/IniDocument.hpp"
 #include "config/Settings.hpp"
+#include "engine/GameServices.hpp"
+#include "engine/GameServicesIds.hpp"
 #include "engine/Haptics.hpp"
 #include "engine/Paths.hpp"
 #include "engine/SdlHandles.hpp"
@@ -75,6 +77,8 @@ public:
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
     void useGauntletPack(std::string_view file) override;
     double frameMilliseconds() const override { return frameMs_; }
+    bool gameCenterAvailable() const override { return gameServices_->available(); }
+    void showGameCenter() override { gameServices_->showDashboard(); }
 
     // Used by the self-test driver.
     menus::ServiceMenu& serviceMenu() { return *service_; }
@@ -105,6 +109,7 @@ private:
     void updateLayout();
     void handleLifecycle(const SDL_Event& e);
     void updateScreenSaver();
+    void updateGameServices();
     input::TouchContext touchContext() const;
     void loadSettingsFile();
     std::unique_ptr<bots::BotController> makeBot(config::Difficulty difficulty, std::uint64_t seed);
@@ -131,6 +136,11 @@ private:
     std::unique_ptr<menus::ServiceMenu> service_;
     std::unique_ptr<menus::LevelEditorScreen> editor_;
     std::unique_ptr<SelfTest> selftest_;
+    // Game Center on iOS (docs/GAME_CENTER.md); a service that never signs in elsewhere.
+    std::unique_ptr<platform::GameServices> gameServices_ = platform::makeGameServices();
+    platform::AchievementSync achievementSync_;
+    std::uint64_t gameSignIns_ = 0; // the service's sign-in count last seen
+    bool gameSignInStarted_ = false;
 
     bool running_ = false;
     int exitCode_ = 0;

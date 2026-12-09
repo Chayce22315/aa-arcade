@@ -162,6 +162,7 @@ spindle_embed_files(
 # ---------------------------------------------------------------- core (SDL-free)
 add_library(spindle_core STATIC
   src/engine/Log.cpp
+  src/engine/GameServicesIds.cpp
   src/config/IniDocument.cpp
   src/config/AtomicFile.cpp
   src/config/Settings.cpp
@@ -233,14 +234,15 @@ add_library(spindle_platform STATIC
   src/menus/screens/StyleHud.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
-  src/engine/Haptics.cpp)
+  src/engine/Haptics.cpp
+  src/engine/GameServices.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
 if(IOS)
-  # iPhone haptics come from UIKit (SDL has none there).
+  # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
-  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm)
-  set_source_files_properties(src/engine/ios/HapticsIos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
-  target_link_libraries(spindle_platform PUBLIC "-framework UIKit")
+  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm)
+  set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
+  target_link_libraries(spindle_platform PUBLIC "-framework UIKit" "-framework GameKit")
 endif()
 if(WIN32)
   target_link_libraries(spindle_platform PUBLIC winhttp)
@@ -271,6 +273,10 @@ elseif(IOS)
     XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET}
     XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SPINDLE_IOS_TEAM_ID}"
     XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic)
+  if(NOT SPINDLE_IOS_TEAM_ID STREQUAL "")
+    # Signed builds carry the Game Center capability; unsigned ones (CI) build without entitlements.
+    set_target_properties(spindle PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/spindle.entitlements)
+  endif()
 else()
   add_executable(spindle WIN32 src/main.cpp)
   target_link_libraries(spindle PRIVATE spindle_platform)
@@ -318,7 +324,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestArcade.cpp
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
-    tests/TestMenuModel.cpp)
+    tests/TestMenuModel.cpp
+    tests/TestGameServices.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

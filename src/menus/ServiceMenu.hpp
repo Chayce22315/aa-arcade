@@ -50,6 +50,9 @@ public:
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
     virtual double frameMilliseconds() const = 0;
+    // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
+    virtual bool gameCenterAvailable() const { return false; }
+    virtual void showGameCenter() {}
 };
 
 // Operator service / test menu. Edits a working copy of the settings; Save & Exit commits it.
