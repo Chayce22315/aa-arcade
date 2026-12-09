@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "gameplay/DetMath.hpp"
+
 namespace spindle::collision {
 
 namespace {
@@ -30,7 +32,7 @@ double angularDistance(double a, double b) { return std::fabs(wrapAngle(a - b));
 
 double minSeparation(double needleLength, double ballRadius) {
     if (!(needleLength > 0.0) || !(ballRadius > 0.0) || ballRadius >= needleLength) return kPi;
-    return 2.0 * std::asin(ballRadius / needleLength);
+    return 2.0 * det::asin(ballRadius / needleLength);
 }
 
 std::optional<std::size_t> findAttachConflict(double newAngle, std::span<const double> attached, double minSep) {
@@ -47,8 +49,8 @@ std::optional<std::size_t> findFlightConflict(double flightDistance, double roto
     // Flying ball centre relative to circle centre: (0, flightDistance).
     for (std::size_t i = 0; i < attached.size(); ++i) {
         const double a = attached[i] + rotorAngle;
-        const double dx = needleLength * std::cos(a);
-        const double dy = needleLength * std::sin(a) - flightDistance;
+        const double dx = needleLength * det::cos(a);
+        const double dy = needleLength * det::sin(a) - flightDistance;
         if (dx * dx + dy * dy < contactSq) return i;
     }
     return std::nullopt;

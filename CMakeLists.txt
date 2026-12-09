@@ -39,6 +39,7 @@ option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable"
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(Determinism)
 include(Warnings)
 include(EmbedData)
 
@@ -47,6 +48,11 @@ if(NOT SPINDLE_BUILD_GAME)
   # Core and unit tests only; no SDL needed.
 elseif(SPINDLE_SYSTEM_SDL3)
   find_package(SDL3 3.4 REQUIRED CONFIG)
+  # SDL's package config marks its headers non-system (SYSTEM 0), so -Werror would trip over warnings
+  # inside them (old-style casts in SDL_audio.h). The pinned FetchContent path gets SYSTEM already.
+  if(TARGET SDL3::Headers)
+    set_property(TARGET SDL3::Headers PROPERTY SYSTEM 1)
+  endif()
 else()
   include(FetchContent)
   if(ANDROID)
@@ -291,6 +297,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestSettings.cpp
     tests/TestKeybinds.cpp
     tests/TestCollision.cpp
+    tests/TestDetMath.cpp
     tests/TestRotor.cpp
     tests/TestLevels.cpp
     tests/TestPlayfield.cpp

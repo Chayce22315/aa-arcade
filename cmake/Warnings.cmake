@@ -1,4 +1,6 @@
+# Every spindle target also gets the deterministic floating-point settings (cmake/Determinism.cmake).
 function(spindle_set_warnings target)
+  spindle_set_fp_determinism(${target})
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
