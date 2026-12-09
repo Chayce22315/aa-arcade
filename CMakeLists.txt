@@ -181,6 +181,7 @@ add_library(spindle_core STATIC
   src/gameplay/LevelDef.cpp
   src/gameplay/LevelScript.cpp
   src/gameplay/Playfield.cpp
+  src/gameplay/AimGuide.cpp
   src/gameplay/MatchRules.cpp
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
@@ -320,7 +321,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestArcade.cpp
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
-    tests/TestMenuModel.cpp)
+    tests/TestMenuModel.cpp
+    tests/TestAimGuide.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
