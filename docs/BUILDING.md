@@ -120,6 +120,14 @@ build/core/spindle_tests
 ## Tests
 
 - **Unit tests**: `spindle_tests [filter]` runs every case (or those whose name contains `filter`).
+- **Determinism gate**: part of both (docs/DECISIONS.md "Deterministic math"). The recorded matches in
+  `data/determinism/` must play back to the fingerprints in `data/determinism/golden.txt` on every
+  platform. After a change that is meant to change the game (rules, levels, collision), regenerate the
+  golden file and rebuild so it is embedded again; review the diff:
+  `spindle_tests --write-golden data/determinism/golden.txt`. To record the matches themselves again
+  (a replay format change): `spindle_tests --write-determinism-replays data/determinism`, then
+  regenerate the golden file. A gate failure on only one platform means that platform computes a
+  different game: check its floating-point flags (`cmake/Determinism.cmake`) before touching the files.
 - **Self-test**: `python tools/run_selftest.py path/to/spindle[.exe] --out selftest-run` runs the
   scripted end-to-end test with SDL's offscreen video and dummy audio drivers, prints the report,
   converts the screenshots to PNG and returns the executable's exit code. The same thing by hand:
