@@ -104,7 +104,7 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
             ok = m.has_value();
             if (m) r.mode = *m;
             haveMode = ok;
-        } else if (key == "name") r.name = std::string(value.substr(0, 12));
+        } else if (key == "name") r.name = std::string(config::trim(value.substr(0, 12)));
         else if (key == "station") ok = number(value, r.station) && r.station >= -1 && r.station < gameplay::kMaxStations;
         else if (key == "score") ok = number(value, r.score);
         else if (key == "seed") ok = number(value, c.seed);

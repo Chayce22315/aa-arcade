@@ -7,6 +7,7 @@
 #include "Test.hpp"
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/Replay.hpp"
+#include "assets/EmbeddedAssets.hpp"
 #include "bots/BotController.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/LevelScript.hpp"
@@ -237,4 +238,21 @@ TEST_CASE(replay_keeps_the_mode_target_and_refuses_out_of_range_configs) {
     CHECK(arcade::Replay::parse(replaceValue("rotation_scale = ", "3ff0000000000000")).has_value()); // 1.0 is fine
     CHECK(!arcade::Replay::parse(replaceValue("rotation_scale = ", "0000000000000000")).has_value());
     CHECK(!arcade::Replay::parse(replaceValue("round_time_limit = ", "412e848000000000")).has_value()); // 1e6
+}
+
+// Found by fuzz/fuzz_replay: a name cut to 12 characters just after a space kept the space, so the
+// replay read back from its own file was a different replay.
+TEST_CASE(replay_name_cut_short_survives_a_save) {
+    const auto stored = assets::embeddedText("determinism/battle.replay");
+    REQUIRE(stored.has_value());
+    std::string text(*stored);
+    const std::size_t at = text.find("\nname =");
+    REQUIRE(at != std::string::npos);
+    text.replace(at + 1, text.find('\n', at + 1) - at - 1, "name = ABCDEFGHIJK LMNOP");
+    const auto r = arcade::Replay::parse(text);
+    REQUIRE(r.has_value());
+    CHECK_EQ(r->name, std::string("ABCDEFGHIJK"));
+    const auto back = arcade::Replay::parse(r->serialize());
+    REQUIRE(back.has_value());
+    CHECK(*back == *r);
 }
