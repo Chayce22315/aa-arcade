@@ -191,6 +191,9 @@ public:
     };
     const std::optional<Toast>& toast(int station) const { return toasts_[static_cast<std::size_t>(station)]; }
     int toastsQueued(int station) const { return static_cast<int>(toastQueue_[static_cast<std::size_t>(station)].size()); }
+    // An achievement earned outside the match's own checks (an event, an online race, the self-test):
+    // saved with progress and, if it is new, queued as that station's pop-up like any other.
+    void awardAchievement(int station, Achievement a) { earned(station, progress_.earn(a)); }
     // The pop-up's animation (menus/AchievementAnim.hpp): its length, and when the medal turns over and
     // lands on the trophy counter (each with its sound).
     static constexpr double kToastSeconds = 3.0;

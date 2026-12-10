@@ -12,6 +12,8 @@
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
 #include "gameplay/Geometry.hpp"
+#include "menus/Screens.hpp"
+#include "render/Theme.hpp"
 
 namespace spindle {
 namespace {
@@ -1037,6 +1039,198 @@ void SelfTest::build() {
         check(!E().isOpen(), "the editor is still open");
         return true;
     });
+
+    // --- 1.2.1: colour themes, needle skins and the achievement pop-up
+    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere.
+    struct ThemeLook {
+        render::ThemeId theme;
+        render::NeedleSkin skin;
+    };
+    using render::NeedleSkin;
+    using render::ThemeId;
+    static constexpr std::array<ThemeLook, render::kThemeCount> kLooks{{
+        {ThemeId::Classic, NeedleSkin::Classic},
+        {ThemeId::Midnight, NeedleSkin::Neon},
+        {ThemeId::Paper, NeedleSkin::Classic},
+        {ThemeId::Sunset, NeedleSkin::Gold},
+        {ThemeId::Phosphor, NeedleSkin::Neon},
+        {ThemeId::Festive, NeedleSkin::CandyCane},
+        {ThemeId::Spindle, NeedleSkin::Gold},
+    }};
+    const auto wear = [A](ThemeLook look) {
+        return [A, look] {
+            config::Settings s = A().settings();
+            s.appearance.theme = look.theme;
+            s.appearance.needleSkin = look.skin;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    const auto everyTheme = [this, wear, shot](const std::string& suffix) {
+        for (const ThemeLook& look : kLooks) {
+            const std::string key(render::themeKey(look.theme));
+            add(std::format("themes: {} with {} needles", key, render::needleSkinKey(look.skin)), [this, wear, look] {
+                wear(look)();
+                check(app_.arcadeMachine().theme() == look.theme && app_.arcadeMachine().needleSkin() == look.skin,
+                      std::format("drawing {} / {}", render::themeKey(app_.arcadeMachine().theme()), render::needleSkinKey(app_.arcadeMachine().needleSkin())));
+                return true;
+            });
+            shot(std::format("37_themes_{}_{}", key, suffix));
+        }
+    };
+    const auto resize = [this, once, waitFor](int w, int h) {
+        add(std::format("themes: the window becomes {} x {}", w, h), once([this, w, h] { SDL_SetWindowSize(app_.display().window(), w, h); }));
+        waitFor(std::format("themes: the layout is {} x {}", w, h), [this, w, h] {
+            app_.updateLayout(); // the offscreen driver may not send a resize event
+            return static_cast<int>(app_.layout().width) == w && static_cast<int>(app_.layout().height) == h;
+        }, 5);
+    };
+    add("themes: a locked theme or skin draws as classic", once([this, A, wear] {
+        wear({ThemeId::Spindle, NeedleSkin::Gold})();
+        check(A().theme() == ThemeId::Classic && A().needleSkin() == NeedleSkin::Classic, "spindle / gold drawn before they were earned");
+    }));
+    add("themes: purple patch and six figures earned quietly, christmas on", once([A] {
+        A().progress().earn(arcade::Achievement::PurplePatch);
+        A().progress().earn(arcade::Achievement::SixFigures);
+        A().setChristmasActive(true);
+    }));
+    add("themes: every theme and needle skin is on offer", [this, A] {
+        for (std::size_t i = 0; i < render::kThemeCount; ++i)
+            check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+        for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i)
+            check(A().progress().skinAvailable(static_cast<NeedleSkin>(i), true), std::format("skin {} locked", i));
+        return true;
+    });
+    joinTwoKeyboardPlayers("themes");
+    waitFor("themes: play until both circles carry needles", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 0.8 && M()->field(0).attachedAngles().size() >= 3 &&
+               M()->field(1).attachedAngles().size() >= 3;
+    }, 30);
+    everyTheme("match");
+    resize(1560, 720); // a phone's 19.5:9
+    everyTheme("phone");
+    resize(1280, 720);
+    add("anim: classic again", wear(kLooks[0]));
+    add("anim: P1 earns snowed in and long distance (test hook)", once([A] {
+        A().awardAchievement(0, arcade::Achievement::SnowedIn);
+        A().awardAchievement(0, arcade::Achievement::LongDistance);
+    }));
+    const auto toastAt = [this, A, M](arcade::Achievement a, double t) {
+        return [this, A, M, a, t] {
+            if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+            const auto& toast = A().toast(0);
+            return toast && toast->achievement == a && arcade::ArcadeMachine::kToastSeconds - toast->timeLeft >= t;
+        };
+    };
+    waitFor("anim: the medal is turning over", toastAt(arcade::Achievement::SnowedIn, 0.7), 5);
+    shot("38_achievement_anim_flip");
+    waitFor("anim: the shine crosses the name", toastAt(arcade::Achievement::SnowedIn, 1.75), 5);
+    shot("38_achievement_anim_shine");
+    waitFor("anim: the medal flies to the trophy counter", toastAt(arcade::Achievement::SnowedIn, 2.2), 5);
+    shot("38_achievement_anim_flight");
+    waitFor("anim: the medal has landed on the counter", toastAt(arcade::Achievement::SnowedIn, 2.5), 5);
+    shot("38_achievement_anim_land");
+    waitFor("anim: long distance comes next at the same station", toastAt(arcade::Achievement::LongDistance, 0.0), 5);
+    add("anim: nothing left queued", [this, A] {
+        check(A().toastsQueued(0) == 0, std::format("{} still queued", A().toastsQueued(0)));
+        return true;
+    });
+    const auto reduceFlashes = [A](bool on) {
+        return [A, on] {
+            config::Settings s = A().settings();
+            s.accessibility.reduceFlashes = on;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    add("anim: reduce flashes on, P1 earns unwrapped (test hook)", [A, reduceFlashes] {
+        reduceFlashes(true)();
+        A().awardAchievement(0, arcade::Achievement::Unwrapped);
+        return true;
+    });
+    waitFor("anim: unwrapped fades in gently, no burst", toastAt(arcade::Achievement::Unwrapped, 0.3), 8);
+    shot("38_achievement_anim_gentle");
+    add("anim: reduce flashes off", reduceFlashes(false));
+    add("icons: each achievement's icon at 512 x 512", once([this] { exportAchievementIcons(512); }));
+    add("themes: christmas over - festive and candy cane stay, earned by snowed in", [this, A] {
+        A().setChristmasActive(false);
+        check(A().progress().themeAvailable(ThemeId::Festive, false), "festive locked again");
+        check(A().progress().skinAvailable(NeedleSkin::CandyCane, false), "candy cane locked again");
+        return true;
+    });
+    waitFor("themes: both crash out", [this, A] {
+        if (A().state() == ArcadeState::Playing) drive({P::Spam, P::Spam, P::Idle, P::Idle});
+        return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Initials || A().state() == ArcadeState::Attract;
+    }, 240);
+    waitFor("themes: back to the title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 120);
+    add("themes: let the title draw", settle(1.6));
+    everyTheme("attract");
+
+    // The pickers: the service menu's video page previews a theme before it is saved.
+    add("themes: classic", wear(kLooks[0]));
+    add("picker: open the service menu", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("picker: main page open", [this] { return app_.serviceMenu().isOpen() && app_.serviceMenu().pageTitle() == "service menu"; });
+    add("picker: select video", serviceSelect("video"));
+    waitFor("picker: video page", [this] { return app_.serviceMenu().pageTitle() == "video"; });
+    const auto moveTo = [this](std::string label) {
+        return [this, label] {
+            if (app_.serviceMenu().selectedLabel() == label) return true;
+            if (tick_ % 3 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    waitFor("picker: down to the theme row", moveTo("theme"), 10);
+    add("picker: right twice", taps(SDL_SCANCODE_RIGHT, 2));
+    add("picker: let it draw", settle(0.2));
+    add("picker: paper is previewed, classic is still what the cabinet draws", [this, A] {
+        check(app_.serviceMenu().previewTheme() == ThemeId::Paper, std::format("previewing {}", render::themeKey(app_.serviceMenu().previewTheme())));
+        check(A().theme() == ThemeId::Classic, "the theme changed before it was saved");
+        return true;
+    });
+    shot("37_themes_picker");
+    waitFor("picker: down to the needles row", moveTo("needles"), 10);
+    add("picker: right once", taps(SDL_SCANCODE_RIGHT, 1));
+    add("picker: let it draw", settle(0.2));
+    shot("37_themes_picker_needles");
+    add("picker: back to the main page", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("picker: on the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; });
+    add("picker: exit without saving", serviceSelect("exit without saving"));
+    waitFor("picker: closed, the cabinet still draws classic", [this, A] { return !app_.serviceMenu().isOpen() && A().theme() == ThemeId::Classic; }, 5);
+}
+
+// Every achievement's icon, gold line art on black (as the stats page draws an earned one), written
+// as ach_icons/<key>.bmp: artwork for stores and achievement services.
+void SelfTest::exportAchievementIcons(int size) {
+    constexpr render::Color kEarnedGold{1.0f, 0.82f, 0.3f, 1.0f};
+    constexpr float kIconFill = 0.42f; // the icon's radius as a share of the image (a margin all round)
+    SDL_Renderer* sdl = app_.display().renderer();
+    int w = 0, h = 0;
+    if (!SDL_GetCurrentRenderOutputSize(sdl, &w, &h) || w < size || h < size) {
+        check(false, std::format("the screen ({} x {}) is smaller than a {} px icon", w, h, size));
+        return;
+    }
+    const auto dir = out_ / "ach_icons";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    render::Renderer2D& r = *app_.renderer_;
+    r.setTheme(&render::theme(render::ThemeId::Classic));
+    const float half = static_cast<float>(size) * 0.5f;
+    for (std::size_t i = 0; i < arcade::kAchievementCount; ++i) {
+        const auto a = static_cast<arcade::Achievement>(i);
+        r.begin(render::colors::kBlack);
+        menus::drawAchievementIcon(r, a, {half, half}, half * 2.0f * kIconFill, kEarnedGold);
+        r.end();
+        const SDL_Rect rect{0, 0, size, size};
+        sdl::SurfacePtr surface(SDL_RenderReadPixels(sdl, &rect));
+        SDL_RenderPresent(sdl);
+        const std::string name = std::format("ach_icons/{}.bmp", arcade::achievementInfo(a).key);
+        if (!surface || !SDL_SaveBMP(surface.get(), pathToUtf8(out_ / name).c_str())) {
+            check(false, std::format("icon {} not written: {}", name, SDL_GetError()));
+            return;
+        }
+        shots_.push_back(name);
+    }
 }
 
 // ------------------------------------------------------------------ runner
