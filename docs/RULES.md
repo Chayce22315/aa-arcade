@@ -364,9 +364,9 @@ as 1.
 
 ## Achievements
 
-The cabinet keeps lifetime stats and 14 achievements in `progress.ini`. spindle has no player accounts,
+The cabinet keeps lifetime stats and 20 achievements in `progress.ini`. spindle has no player accounts,
 so they belong to the machine: whoever earns one earns it for everyone. Only humans earn them, never the
-attract demo. An achievement pops up in the column of the player who earned it.
+attract demo. Each has a line-art icon, shown on its medal and in the stats page's list.
 
 | Achievement | How | Unlocks |
 |---|---|---|
@@ -379,16 +379,59 @@ attract demo. An achievement pops up in the column of the player who earned it.
 | royalty | take the crown 5 times in one game | royal crown: a velvet cap and jewels |
 | ring collector | take 5 rings in one game | |
 | ten thousand | score 10000 in one game | |
-| six figures | score 100000 in one game | |
+| six figures | score 100000 in one game | gold needles |
 | on the board | shoot your initials into a high score table | |
 | flawless | win a game with knock-outs against at least one other player without losing a try (not teams) | |
 | tourist | finish a game in every mode | |
 | thousand needles | 1000 needles placed by humans on this machine | |
+| long distance | finish an online match | |
+| purple patch | reach the SPINDLE rank 10 times (over the machine's lifetime) | the spindle theme |
+| snowed in | play a match during the Christmas event | the festive theme and candy cane needles, for good |
+| unwrapped | open 10 presents | |
+| door opener | clear 5 advent calendar doors | |
+| all wrapped up | clear all 25 advent calendar doors | |
 
 A look starts switched on when it unlocks; the service menu's progress page (and, on phones, the options
 behind the gear) switches unlocked looks on and off. Looks are only drawing: they change nothing in play.
 The attract loop shows the machine's stats after the high scores once a game has been played. Values are
 uncalibrated.
+
+**The pop-up.** An achievement plays out low in the column of the player who earned it, in 3 seconds:
+a burst of light and sparks as a medal pops in back side up; the medal flips over to show the icon; the
+name types in letter by letter under it and a shine sweeps across it (with the unlock line, if any,
+once it has typed); then the medal flies up to the trophy counter in the column's top corner ("10 / 20"),
+which ticks up with a bump. The medal turning over and landing each have a sound. Several earned at once
+queue up and play one after another in that column. With reduce flashes on there is no burst and no
+shine: the medal and card fade in gently instead.
+
+## Themes and needle skins
+
+A theme recolours everything drawn as shapes and text (the fire's texture keeps its own colours): the
+greys between black and white move onto the theme's ramp from its background to its foreground, and
+strong colours (players, fire, gold, rings) keep their hue, toned to suit. Some themes add a backdrop.
+Text keeps a contrast of at least 7:1 against the background in every theme.
+
+| Theme | Look | Available |
+|---|---|---|
+| classic | white on black | always |
+| midnight | ice blue on deep navy, a gradient sky | always |
+| paper | ink on cream, the one light theme | always |
+| sunset | warm cream on a plum-to-ember gradient | always |
+| phosphor | green phosphor with scanlines | always |
+| festive | snow falling over a pine-green gradient | during the Christmas event, or for good with snowed in |
+| spindle | lilac on a violet gradient | purple patch |
+
+| Needle skin | Look | Available |
+|---|---|---|
+| classic | a plain line and ball | always |
+| neon | a glowing cyan tube | always |
+| candy cane | red and white stripes, a ringed ball | during the Christmas event, or for good with snowed in |
+| gold | gold with a glint | six figures |
+
+Skins draw the needles stuck in a circle; the needle that was hit and a rival's junk stay classic so
+they read as such. Both are picked in the service menu's video page and the options behind the gear,
+with a live preview. A locked choice is kept in `settings.ini` but drawn as classic until it is earned.
+Themes and skins are only drawing: they change nothing in play.
 
 ## Standings
 
