@@ -159,7 +159,14 @@ set(SPINDLE_EMBEDDED_FILES
   audio/boss_round.wav
   art/flame.png
   packs/starter.pack
-  whats_new.txt)
+  whats_new.txt
+  determinism/battle.replay
+  determinism/teams.replay
+  determinism/chaos.replay
+  determinism/bounty.replay
+  determinism/boss.replay
+  determinism/gauntlet.replay
+  determinism/golden.txt)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -192,6 +199,7 @@ add_library(spindle_core STATIC
   src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
+  src/gameplay/StateHash.cpp
   src/players/PlayerManager.cpp
   src/bots/BotRuntime.cpp
   src/bots/BotController.cpp
@@ -200,6 +208,7 @@ add_library(spindle_core STATIC
   src/arcade/HighScores.cpp
   src/arcade/Progress.cpp
   src/arcade/Replay.cpp
+  src/arcade/DeterminismGate.cpp
   src/arcade/DailyCode.cpp
   src/arcade/InitialsEntry.cpp
   src/arcade/VoteBox.cpp
@@ -315,6 +324,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestProgress.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
+    tests/TestDeterminism.cpp
     tests/TestDailyCode.cpp
     tests/TestInitials.cpp
     tests/TestModes.cpp

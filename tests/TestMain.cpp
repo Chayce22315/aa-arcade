@@ -26,6 +26,9 @@ void fail(const char* file, int line, const std::string& message) {
 int main(int argc, char** argv) {
     spindle::log::setLevel(spindle::log::Level::Error);
     spindle::log::setEchoToStderr(false);
+    // The determinism gate's tools (docs/BUILDING.md "Determinism gate").
+    if (argc == 3 && std::strcmp(argv[1], "--write-determinism-replays") == 0) return test::writeDeterminismReplays(argv[2]);
+    if (argc == 3 && std::strcmp(argv[1], "--write-golden") == 0) return test::writeDeterminismGolden(argv[2]);
     const char* filter = argc > 1 ? argv[1] : nullptr;
     int ran = 0;
     int failedCases = 0;

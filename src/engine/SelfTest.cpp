@@ -6,6 +6,7 @@
 #include <fstream>
 #include <memory>
 
+#include "arcade/DeterminismGate.hpp"
 #include "collision/Collision.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/App.hpp"
@@ -307,6 +308,16 @@ void SelfTest::build() {
                    A().lineup().bots == 0;
         });
     };
+
+    // --- the determinism gate: phones never run spindle_tests, so the game checks its own simulation.
+    add("determinism gate: the recorded matches play to the golden fingerprints", [this] {
+        const arcade::GateResult r = arcade::runDeterminismGate();
+        std::string problems;
+        for (const std::string& p : r.problems) problems += (problems.empty() ? "" : "; ") + p;
+        check(r.ok, "determinism gate: " + problems);
+        log::info("selftest: determinism gate {} ({} cases, {} fingerprints)", r.ok ? "passed" : "FAILED", r.cases, r.checkpoints);
+        return true;
+    });
 
     // --- attract mode
     waitFor("attract: title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 5);
