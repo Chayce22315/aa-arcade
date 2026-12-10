@@ -17,6 +17,7 @@
 #include "gameplay/LevelScript.hpp"
 #include "input/InputSystem.hpp"
 #include "menus/LevelEditorScreen.hpp"
+#include "menus/Screens.hpp"
 #include "menus/ServiceMenu.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
@@ -70,6 +71,7 @@ public:
     void loadGauntletPack();
     void requestShutdown() override { requestQuit(0); }
     void openLevelEditor() override;
+    void openPractice() override;
     std::vector<std::string> packFiles() const override;
     std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
@@ -79,6 +81,8 @@ public:
     // Used by the self-test driver.
     menus::ServiceMenu& serviceMenu() { return *service_; }
     menus::LevelEditorScreen& levelEditor() { return *editor_; }
+    arcade::PauseMenu& pauseMenu() { return pause_; }
+    arcade::PracticeMenu& practiceMenu() { return practiceMenu_; }
     const Paths& paths() const { return paths_; }
     std::uint64_t tickCount() const { return ticks_; }
     void requestQuit(int code);
@@ -100,6 +104,14 @@ private:
     void pumpEvents();
     void tick(std::uint64_t tickEndNs);
     void render();
+    void drawFrame(double subTick);
+    // The pause menu over a paused match, and the practice setup screen (docs/RULES.md "Pause", "Practice").
+    void updatePauseMenu(const input::TickInput& in, double dt);
+    void openPauseMenu();
+    void closePauseMenu();
+    void updatePracticeMenu(const input::TickInput& in, double dt);
+    void startPracticeFromMenu();
+    std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     bool stationUsesPhone(int station) const; // a touch player on this phone (not a gamepad)
     void updateLayout();
@@ -131,6 +143,11 @@ private:
     std::unique_ptr<menus::ServiceMenu> service_;
     std::unique_ptr<menus::LevelEditorScreen> editor_;
     std::unique_ptr<SelfTest> selftest_;
+    arcade::PauseMenu pause_;
+    arcade::PracticeMenu practiceMenu_;
+    menus::MenuHits pauseHits_;    // where the last frame drew the menus' rows, for taps
+    menus::MenuHits practiceHits_;
+    arcade::PracticeSetup lastPractice_; // the setup screen opens on what was practised last
 
     bool running_ = false;
     int exitCode_ = 0;

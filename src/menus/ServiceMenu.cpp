@@ -364,11 +364,21 @@ void ServiceMenu::build(PageId id) {
         flashes.separatorBefore = true;
         items.push_back(std::move(flashes));
         items.push_back(boolItem("player colours", edit_.accessibility.accentColors));
+        // Practice is a free game: offered on free play, from the title (docs/RULES.md "Practice").
+        const bool practice = host_.currentSettings().arcade.freePlay && host_.arcadeMachine().state() == arcade::ArcadeState::Attract;
+        if (practice) {
+            MenuItem train = actionItem("practice", [this] {
+                close(true);
+                host_.openPractice();
+            });
+            train.separatorBefore = true;
+            items.push_back(std::move(train));
+        }
         MenuItem make = actionItem("make levels", [this] {
             close(true);
             host_.openLevelEditor();
         });
-        make.separatorBefore = true;
+        make.separatorBefore = !practice;
         items.push_back(std::move(make));
         MenuItem done = actionItem("done", [this] { close(true); });
         done.separatorBefore = true;

@@ -45,6 +45,8 @@ public:
     virtual void requestShutdown() = 0;
     // The level editor (docs/RULES.md "Level editor").
     virtual void openLevelEditor() = 0;
+    // Practice mode's setup screen (docs/RULES.md "Practice").
+    virtual void openPractice() = 0;
     virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
