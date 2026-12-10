@@ -112,6 +112,7 @@ struct Settings {
         std::string menuRight = "Right";
         std::string menuSelect = "Return";
         std::string menuBack = "Backspace";
+        std::string pause = "P";
         bool operator==(const SystemKeys&) const = default;
     } systemKeys;
 

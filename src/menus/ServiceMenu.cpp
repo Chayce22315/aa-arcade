@@ -319,6 +319,7 @@ void ServiceMenu::build(PageId id) {
         items.push_back(keyItem("service coin", sk.serviceCoin));
         items.push_back(keyItem("service menu", sk.service));
         items.push_back(keyItem("exit (hold)", sk.exit));
+        items.push_back(keyItem("pause", sk.pause));
         MenuItem per = boolItem("keyboard per station", edit_.input.perKeyboard);
         per.separatorBefore = true;
         items.push_back(std::move(per));
