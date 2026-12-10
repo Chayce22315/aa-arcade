@@ -37,8 +37,10 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
+option(SPINDLE_BUILD_FUZZERS "clang only: build the libFuzzer harnesses in fuzz/" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(Determinism)
 include(Warnings)
 include(EmbedData)
 
@@ -47,6 +49,11 @@ if(NOT SPINDLE_BUILD_GAME)
   # Core and unit tests only; no SDL needed.
 elseif(SPINDLE_SYSTEM_SDL3)
   find_package(SDL3 3.4 REQUIRED CONFIG)
+  # SDL's package config marks its headers non-system (SYSTEM 0), so -Werror would trip over warnings
+  # inside them (old-style casts in SDL_audio.h). The pinned FetchContent path gets SYSTEM already.
+  if(TARGET SDL3::Headers)
+    set_property(TARGET SDL3::Headers PROPERTY SYSTEM 1)
+  endif()
 else()
   include(FetchContent)
   if(ANDROID)
@@ -167,7 +174,14 @@ set(SPINDLE_EMBEDDED_FILES
   music/practice.song
   music/festive.song
   music/spindle.song
-  whats_new.txt)
+  whats_new.txt
+  determinism/battle.replay
+  determinism/teams.replay
+  determinism/chaos.replay
+  determinism/bounty.replay
+  determinism/boss.replay
+  determinism/gauntlet.replay
+  determinism/golden.txt)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -204,6 +218,7 @@ add_library(spindle_core STATIC
   src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
+  src/gameplay/StateHash.cpp
   src/players/PlayerManager.cpp
   src/bots/BotRuntime.cpp
   src/bots/BotController.cpp
@@ -212,6 +227,7 @@ add_library(spindle_core STATIC
   src/arcade/HighScores.cpp
   src/arcade/Progress.cpp
   src/arcade/Replay.cpp
+  src/arcade/DeterminismGate.cpp
   src/arcade/DailyCode.cpp
   src/arcade/InitialsEntry.cpp
   src/arcade/VoteBox.cpp
@@ -318,6 +334,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestSettings.cpp
     tests/TestKeybinds.cpp
     tests/TestCollision.cpp
+    tests/TestDetMath.cpp
     tests/TestRotor.cpp
     tests/TestLevels.cpp
     tests/TestPlayfield.cpp
@@ -337,6 +354,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
+    tests/TestDeterminism.cpp
     tests/TestDailyCode.cpp
     tests/TestInitials.cpp
     tests/TestModes.cpp
@@ -363,4 +381,8 @@ if(SPINDLE_BUILD_TESTS)
   if(MINGW)
     target_link_options(spindle_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
+endif()
+
+if(SPINDLE_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
 endif()

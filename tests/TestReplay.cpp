@@ -7,6 +7,7 @@
 #include "Test.hpp"
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/Replay.hpp"
+#include "assets/EmbeddedAssets.hpp"
 #include "bots/BotController.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/LevelScript.hpp"
@@ -191,4 +192,67 @@ TEST_CASE(replay_the_record_game_is_kept_and_shown_before_its_table) {
     m.tick(shoot);
     m.tick({});
     CHECK(m.match()->field(0).needlesLeft() < before);
+}
+
+// 1.2.1: the mode's target travels with the replay (a gauntlet's stage count is set per match, not by the
+// mode), and a replay cannot ask a match for nonsense: online play sends match configurations this way.
+TEST_CASE(replay_keeps_the_mode_target_and_refuses_out_of_range_configs) {
+    gameplay::LevelScript levels;
+    arcade::Replay r = recordBotMatch(levels, 11);
+    r.mode = gameplay::ModeId::Gauntlet;
+    r.config.mode = gameplay::modeRules(gameplay::ModeId::Gauntlet);
+    r.config.mode.target = 15;
+    const std::string text = r.serialize();
+    const auto back = arcade::Replay::parse(text);
+    REQUIRE(back.has_value());
+    CHECK(back->config.mode.target == 15);
+    CHECK(*back == r);
+    // An older replay without the key keeps the mode's own target.
+    std::string old = text;
+    old.erase(old.find("mode_target = 15\n"), 17);
+    const auto oldBack = arcade::Replay::parse(old);
+    REQUIRE(oldBack.has_value());
+    CHECK(oldBack->config.mode.target == gameplay::modeRules(gameplay::ModeId::Gauntlet).target);
+
+    const auto refused = [&](std::string_view from, std::string_view to) {
+        std::string t = text;
+        const std::size_t at = t.find(from);
+        REQUIRE(at != std::string::npos);
+        t.replace(at, from.size(), to);
+        return !arcade::Replay::parse(t).has_value();
+    };
+    CHECK(refused("mode_target = 15", "mode_target = -1"));
+    CHECK(refused("mode_target = 15", "mode_target = 2000000000"));
+    CHECK(refused("start_round = 1\n", "start_round = 2147483647\n"));
+    CHECK(refused("fire_combo = 8", "fire_combo = 0"));
+    CHECK(refused("seats = 0:bot,1:bot", "seats = 0:bot,0:bot"));
+    // Doubles are stored as their bits: a zero rotation scale and a million-second round are refused.
+    const auto replaceValue = [&](std::string_view key, std::string_view bitsHex) {
+        std::string t = text;
+        const std::size_t at = t.find(key);
+        REQUIRE(at != std::string::npos);
+        const std::size_t end = t.find('\n', at);
+        t.replace(at, end - at, std::string(key) + std::string(bitsHex));
+        return t;
+    };
+    CHECK(arcade::Replay::parse(replaceValue("rotation_scale = ", "3ff0000000000000")).has_value()); // 1.0 is fine
+    CHECK(!arcade::Replay::parse(replaceValue("rotation_scale = ", "0000000000000000")).has_value());
+    CHECK(!arcade::Replay::parse(replaceValue("round_time_limit = ", "412e848000000000")).has_value()); // 1e6
+}
+
+// Found by fuzz/fuzz_replay: a name cut to 12 characters just after a space kept the space, so the
+// replay read back from its own file was a different replay.
+TEST_CASE(replay_name_cut_short_survives_a_save) {
+    const auto stored = assets::embeddedText("determinism/battle.replay");
+    REQUIRE(stored.has_value());
+    std::string text(*stored);
+    const std::size_t at = text.find("\nname =");
+    REQUIRE(at != std::string::npos);
+    text.replace(at + 1, text.find('\n', at + 1) - at - 1, "name = ABCDEFGHIJK LMNOP");
+    const auto r = arcade::Replay::parse(text);
+    REQUIRE(r.has_value());
+    CHECK_EQ(r->name, std::string("ABCDEFGHIJK"));
+    const auto back = arcade::Replay::parse(r->serialize());
+    REQUIRE(back.has_value());
+    CHECK(*back == *r);
 }

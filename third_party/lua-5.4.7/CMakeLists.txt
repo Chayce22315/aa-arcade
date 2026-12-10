@@ -2,6 +2,10 @@ file(GLOB SPINDLE_LUA_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/
 add_library(spindle_lua STATIC ${SPINDLE_LUA_SOURCES})
 target_include_directories(spindle_lua SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(spindle_lua PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+# Level scripts run in this VM, so it gets the simulation's floating-point settings too.
+if(COMMAND spindle_set_fp_determinism)
+  spindle_set_fp_determinism(spindle_lua)
+endif()
 if(MSVC)
   target_compile_options(spindle_lua PRIVATE /W0)
 else()

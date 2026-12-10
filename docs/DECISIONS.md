@@ -313,3 +313,31 @@ exactly like a game, so what you test is what the gauntlet will play.
 **The editor never spins under the cursor by default.** Pins and rings are placed relative to the
 circle, which is easiest on a still circle; a "preview turning" row runs the level's rotation when you
 want to see it move. The cursor stays relative to the circle either way.
+
+## Deterministic math (1.2.1)
+
+**The simulation computes the same bits on every platform.** Replays already needed the match to be
+deterministic on one machine; online play needs a phone and a PC to agree exactly, tick after tick, or
+their games drift apart. Three things could make them disagree, and each is closed:
+
+- **libm.** `sin`, `cos` and `asin` from MSVC, glibc, Apple and Bionic differ in their last bits. The
+  collision code (the only place the simulation used them) calls `spindle::det` versions instead
+  (`src/gameplay/DetMath.hpp`): Cody-Waite range reduction and fixed Taylor polynomials built from
+  `+ - * /` and `sqrt` only, all correctly rounded by IEEE 754. They are within about 2 ulp of libm.
+  `fmod`, `sqrt`, `floor` and `ceil` are exact everywhere and stay.
+- **Fused multiply-add.** clang contracts `a * b + c` into one FMA on arm64 by default, which rounds
+  once instead of twice. `cmake/Determinism.cmake` builds every spindle target and the Lua VM with
+  `-ffp-contract=off` (`/fp:precise` on MSVC), and configuring fails if a fast-math flag shows up.
+  `TestDetMath` pins exact bit patterns, one of which changes under FMA, so a lost flag is caught.
+- **Ordering.** The simulation uses no unordered containers, no `std::sort` on ties that matter, and
+  Lua level scripts read only arrays (never `pairs()`), whose order Lua randomises per run.
+
+**A gate proves it on every CI platform.** Six CPU matches recorded once (battle, teams, chaos, bounty,
+a boss round and gauntlet; `data/determinism/`) are played back and fingerprinted every 240 ticks by
+`gameplay::stateHash`, and the fingerprints must equal `data/determinism/golden.txt`. The cases and the
+golden file are embedded, so `spindle_tests` runs the gate on Windows, Linux and macOS, and the game's
+self-test runs it on the Android emulator and the iOS simulator (arm64), which never run the unit tests.
+A gameplay change that is meant to change the game regenerates the golden file (docs/BUILDING.md), and
+the diff shows which ticks moved. Android arm64 hardware is not in CI; the iOS simulator covers arm64
+clang code generation.
+

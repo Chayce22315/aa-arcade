@@ -116,16 +116,60 @@ build/core/spindle_tests
 | `SPINDLE_SYSTEM_SDL3` | `OFF` | use an installed SDL3 (`find_package`) instead of the pinned release |
 | `SPINDLE_WARNINGS_AS_ERRORS` | `ON` | `/W4 /WX` or `-Wall -Wextra ... -Werror` on spindle's own code |
 | `FETCHCONTENT_SOURCE_DIR_SDL3` | - | use an already extracted `SDL3-3.4.20` source folder (offline builds) |
+| `SPINDLE_BUILD_FUZZERS` | `OFF` | clang only: build the libFuzzer harnesses in `fuzz/` (see "Sanitizers and fuzzing") |
 
 ## Tests
 
 - **Unit tests**: `spindle_tests [filter]` runs every case (or those whose name contains `filter`).
+- **Determinism gate**: part of both (docs/DECISIONS.md "Deterministic math"). The recorded matches in
+  `data/determinism/` must play back to the fingerprints in `data/determinism/golden.txt` on every
+  platform. After a change that is meant to change the game (rules, levels, collision), regenerate the
+  golden file and rebuild so it is embedded again; review the diff:
+  `spindle_tests --write-golden data/determinism/golden.txt`. To record the matches themselves again
+  (a replay format change): `spindle_tests --write-determinism-replays data/determinism`, then
+  regenerate the golden file. A gate failure on only one platform means that platform computes a
+  different game: check its floating-point flags (`cmake/Determinism.cmake`) before touching the files.
 - **Self-test**: `python tools/run_selftest.py path/to/spindle[.exe] --out selftest-run` runs the
   scripted end-to-end test with SDL's offscreen video and dummy audio drivers, prints the report,
   converts the screenshots to PNG and returns the executable's exit code. The same thing by hand:
   `SDL_VIDEODRIVER=offscreen SDL_AUDIO_DRIVER=dummy spindle --root DIR --selftest DIR/out`.
 - **Music previews**: `spindle_music_preview DIR [seconds]` renders every song (and a match A ramp from
   calm to SPINDLE) to WAV files in DIR, to listen to without the game (docs/MUSIC.md).
+
+## Sanitizers and fuzzing
+
+Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
+
+- **ASan and UBSan**: a separate build directory with the sanitizers on everything, then the unit tests
+  and the self-test as usual:
+
+  ```sh
+  F="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+  CC=clang CXX=clang++ cmake -S . -B build/asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+      "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" "-DCMAKE_EXE_LINKER_FLAGS=$F"
+  cmake --build build/asan
+  build/asan/spindle_tests
+  python3 tools/run_selftest.py build/asan/spindle --out build/selftest-asan
+  ```
+
+- **Fuzzing**: `-DSPINDLE_BUILD_FUZZERS=ON` builds `fuzz/fuzz_replay` (`Replay::parse`, then the
+  match the replay describes), `fuzz/fuzz_level_pack` (level packs) and `fuzz/fuzz_settings`
+  (`IniDocument` and settings loading). Each one also checks that what it parsed saves and loads back
+  unchanged. It instruments `spindle_core` and links ASan and UBSan into everything, so use its own
+  build directory. The game's own files are good seeds; the first directory collects the corpus:
+
+  ```sh
+  CC=clang CXX=clang++ cmake -S . -B build/fuzz -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+      -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_BUILD_FUZZERS=ON
+  cmake --build build/fuzz
+  mkdir -p build/fuzz/corpus/replay build/fuzz/corpus/pack build/fuzz/corpus/settings
+  build/fuzz/fuzz/fuzz_replay -jobs=1 -max_total_time=180 build/fuzz/corpus/replay data/determinism
+  build/fuzz/fuzz/fuzz_level_pack -jobs=1 -max_total_time=180 build/fuzz/corpus/pack data/packs
+  build/fuzz/fuzz/fuzz_settings -jobs=1 -max_total_time=180 build/fuzz/corpus/settings
+  ```
+
+  A finding is written as `crash-<hash>` in the current directory (the log is `fuzz-0.log`); run the
+  harness with that file as its only argument to reproduce it, and add the input to a unit test.
 
 ## Developer tools (`tools/`, Python standard library only)
 
