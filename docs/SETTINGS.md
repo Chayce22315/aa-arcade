@@ -78,7 +78,7 @@ Volumes are percentages.
 | `master_volume` | `80` | 0..100 | overall volume |
 | `sfx_volume` | `100` | 0..100 | gameplay sounds |
 | `ui_volume` | `80` | 0..100 | coin, join and menu sounds |
-| `music_volume` | `60` | 0..100 | the live music (0 = off): a calm loop on attract; in a match the bass, drums and hats come in as the humans' fire meters fill, the lead while one of them is on fire or in SPINDLE. Some modes colour it: blitz is faster, chaos wobbles, the daily challenge is calmer with major chords |
+| `music_volume` | `60` | 0..100 | the live music (0 = off, docs/MUSIC.md): a song per scene (title, match, boss, round end, results); in a match the drums, hats and arpeggio come in as the humans' fire meters fill, the lead and the hot sections while one of them is on fire, the SPINDLE layer in SPINDLE, and match B from round 10. Some modes colour it: blitz is faster, chaos wobbles, the daily challenge is calmer with brighter chords |
 | `attract_sound` | `1` | 0 \| 1 | 1 = play sounds and music during attract mode |
 
 ### [Gameplay]

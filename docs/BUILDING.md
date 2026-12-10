@@ -112,7 +112,7 @@ build/core/spindle_tests
 | CMake option | Default | Effect |
 |---|---|---|
 | `SPINDLE_BUILD_GAME` | `ON` | build the SDL platform layer and `spindle` |
-| `SPINDLE_BUILD_TESTS` | `ON` | build `spindle_tests` |
+| `SPINDLE_BUILD_TESTS` | `ON` | build `spindle_tests` and `spindle_music_preview` |
 | `SPINDLE_SYSTEM_SDL3` | `OFF` | use an installed SDL3 (`find_package`) instead of the pinned release |
 | `SPINDLE_WARNINGS_AS_ERRORS` | `ON` | `/W4 /WX` or `-Wall -Wextra ... -Werror` on spindle's own code |
 | `FETCHCONTENT_SOURCE_DIR_SDL3` | - | use an already extracted `SDL3-3.4.20` source folder (offline builds) |
@@ -124,6 +124,8 @@ build/core/spindle_tests
   scripted end-to-end test with SDL's offscreen video and dummy audio drivers, prints the report,
   converts the screenshots to PNG and returns the executable's exit code. The same thing by hand:
   `SDL_VIDEODRIVER=offscreen SDL_AUDIO_DRIVER=dummy spindle --root DIR --selftest DIR/out`.
+- **Music previews**: `spindle_music_preview DIR [seconds]` renders every song (and a match A ramp from
+  calm to SPINDLE) to WAV files in DIR, to listen to without the game (docs/MUSIC.md).
 
 ## Developer tools (`tools/`, Python standard library only)
 
@@ -147,6 +149,8 @@ build/core/spindle_tests
   `data/scripts/` copy wins when both exist. A bot script that does not load is rejected at boot with a
   warning in the log and the embedded one is used; a level script that fails falls back per round.
 - **Sounds**: edit the recipes in `tools/gen_sfx.py`, run it, commit the WAVs, rebuild.
+- **Music**: edit `data/music/*.song` (docs/MUSIC.md), rebuild (they are embedded), then listen with
+  `spindle_music_preview` or the service menu's jukebox; `spindle_tests music` checks every song loads.
 - **The flame image**: edit `tools/gen_art.py`, run it, commit `data/art/flame.png`, rebuild.
 - **Title**: `src/engine/Branding.hpp` and the CMake project name.
 
