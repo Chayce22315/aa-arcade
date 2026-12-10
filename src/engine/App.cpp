@@ -274,8 +274,10 @@ void App::tick(std::uint64_t tickEndNs) {
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
     {
-        const auto cue = arcade_->musicCue();
-        audio_.setMusic(cue.scene, cue.intensity, cue.flavor);
+        // The service menu's jukebox plays over whatever the cabinet would.
+        const auto jukebox = service_ && service_->isOpen() ? service_->jukeboxCue() : std::nullopt;
+        const auto cue = jukebox ? *jukebox : arcade_->musicCue();
+        audio_.setMusic(cue.scene, cue.intensity, cue.flavor, cue.late);
     }
     haptics_.update(SDL_GetTicksNS());
     updateScreenSaver();
