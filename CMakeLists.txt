@@ -217,7 +217,8 @@ add_library(spindle_net STATIC
   src/net/Protocol.cpp
   src/net/ReliableChannel.cpp
   src/net/Lobby.cpp
-  src/net/RollbackSession.cpp)
+  src/net/RollbackSession.cpp
+  src/net/OnlineClient.cpp)
 target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
 if(WIN32)
   target_link_libraries(spindle_net PUBLIC ws2_32)
@@ -349,7 +350,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestNetProtocol.cpp
     tests/TestRelay.cpp
     tests/TestLobby.cpp
-    tests/TestRollback.cpp)
+    tests/TestRollback.cpp
+    tests/TestOnline.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
