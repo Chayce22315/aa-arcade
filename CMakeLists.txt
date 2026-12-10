@@ -37,6 +37,7 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
+option(SPINDLE_BUILD_FUZZERS "clang only: build the libFuzzer harnesses in fuzz/" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(Determinism)
@@ -342,4 +343,8 @@ if(SPINDLE_BUILD_TESTS)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
   add_test(NAME spindle_tests COMMAND spindle_tests)
+endif()
+
+if(SPINDLE_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
 endif()

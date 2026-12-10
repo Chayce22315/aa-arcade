@@ -108,6 +108,8 @@ built-in mappings).
 - The determinism gate (`arcade/DeterminismGate`, `gameplay/StateHash`): recorded matches replayed
   against committed fingerprints, in `spindle_tests` and in the self-test, so every platform proves it
   computes the same game (docs/DECISIONS.md "Deterministic math").
+- `fuzz/` (clang, `SPINDLE_BUILD_FUZZERS`): libFuzzer harnesses for the parsers of replays, level packs
+  and settings.ini, each also checking that what it parsed saves and loads back unchanged (docs/BUILDING.md "Sanitizers and fuzzing").
 - `spindle --selftest DIR`: drives the real executable through SDL (pushed keyboard events, SDL virtual
   joysticks for an Xbox-type pad, a PlayStation-type pad and an unmapped arcade stick), across all four
   stations, a disconnect and reconnect, the service menu (changing and saving settings), and the
