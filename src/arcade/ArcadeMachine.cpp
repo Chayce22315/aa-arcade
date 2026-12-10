@@ -1,6 +1,7 @@
 #include "arcade/ArcadeMachine.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 #include "arcade/GameSounds.hpp"
@@ -81,14 +82,105 @@ bool ArcadeMachine::pausedForDisconnect() const {
 }
 
 void ArcadeMachine::updatePause() {
-    if (match_) match_->setPaused(serviceOpen_ || suspended_ || pausedForDisconnect());
+    if (match_) match_->setPaused(serviceOpen_ || suspended_ || resumeLeft_ > 0.0 || pausedForDisconnect());
 }
 
 void ArcadeMachine::suspend() {
     if (state_ != ArcadeState::Playing || !match_ || match_->over()) return;
     if (!suspended_) log::info("arcade: match suspended (app in the background)");
     suspended_ = true;
+    resumeLeft_ = 0.0;
     updatePause();
+}
+
+bool ArcadeMachine::pauseAllowed() const {
+    if (state_ != ArcadeState::Playing || !match_ || match_->over() || serviceOpen_) return false;
+    if (session_ != SoloSession::None || lineup_.humans <= 1) return true;
+    return settings_.arcade.freePlay; // pausing a coin game for everyone would be one player's call
+}
+
+bool ArcadeMachine::requestPause() {
+    if (suspended_ || !pauseAllowed()) return false;
+    log::info("arcade: match paused");
+    suspended_ = true;
+    resumeLeft_ = 0.0;
+    updatePause();
+    return true;
+}
+
+void ArcadeMachine::resume() {
+    if (!suspended_) return;
+    suspended_ = false;
+    resumeLeft_ = 0.0;
+    resumeSaid_ = 0;
+    // Only a round in play counts back in; a ready pause or a round end screen has its own timing.
+    if (match_ && match_->phase() == gameplay::MatchPhase::Playing) {
+        resumeLeft_ = kResumeFrom * kResumeStepSeconds;
+        resumeSaid_ = kResumeFrom;
+        sound(audio::SoundId::Count3);
+    }
+    log::info("arcade: match resumed");
+    updatePause();
+}
+
+int ArcadeMachine::resumeCount() const {
+    if (resumeLeft_ <= 0.0) return 0;
+    return std::clamp(static_cast<int>(std::ceil(resumeLeft_ / kResumeStepSeconds)), 1, kResumeFrom);
+}
+
+double ArcadeMachine::resumeFraction() const {
+    if (resumeLeft_ <= 0.0) return 0.0;
+    const double into = resumeCount() * kResumeStepSeconds - resumeLeft_;
+    return std::clamp(into / kResumeStepSeconds, 0.0, 1.0);
+}
+
+void ArcadeMachine::tickResume(double dt) {
+    resumeLeft_ = std::max(0.0, resumeLeft_ - dt);
+    const int n = resumeCount();
+    if (n != resumeSaid_ && n > 0) {
+        constexpr audio::SoundId kCount[] = {audio::SoundId::Count1, audio::SoundId::Count2, audio::SoundId::Count3};
+        sound(kCount[n - 1]);
+    }
+    resumeSaid_ = n;
+    if (resumeLeft_ <= 0.0) {
+        sound(audio::SoundId::CountGo);
+        updatePause();
+    }
+}
+
+bool ArcadeMachine::canRestart() const {
+    if (state_ != ArcadeState::Playing || !match_) return false;
+    return session_ != SoloSession::None || settings_.arcade.freePlay;
+}
+
+bool ArcadeMachine::restartMatch() {
+    if (!canRestart()) return false;
+    suspended_ = false;
+    resumeLeft_ = 0.0;
+    switch (session_) {
+    case SoloSession::TestPlay: beginTestMatch(); break;
+    case SoloSession::Practice: beginPracticeAttempt(); break;
+    case SoloSession::None:
+        log::info("arcade: match restarted");
+        bookkeeping_.playSeconds += static_cast<std::uint64_t>(matchSeconds_);
+        startMatch(currentMode_);
+        break;
+    }
+    return true;
+}
+
+void ArcadeMachine::quitMatch() {
+    if (state_ != ArcadeState::Playing) return;
+    switch (session_) {
+    case SoloSession::TestPlay: finishTestPlay(true); return;
+    case SoloSession::Practice: finishPractice(); return;
+    case SoloSession::None: break;
+    }
+    // Nothing from an abandoned game is kept but the time it was played.
+    log::info("arcade: match abandoned from the pause menu");
+    bookkeeping_.playSeconds += static_cast<std::uint64_t>(matchSeconds_);
+    events_.push_back({ArcadeEventType::SaveBookkeeping, audio::SoundId::Coin, -1});
+    enter(ArcadeState::Attract);
 }
 
 void ArcadeMachine::setServiceOpen(bool open) {
@@ -141,7 +233,10 @@ std::vector<ArcadeEvent> ArcadeMachine::takeEvents() {
 void ArcadeMachine::enter(ArcadeState s) {
     state_ = s;
     stateTime_ = 0.0;
-    if (s != ArcadeState::Playing) suspended_ = false;
+    if (s != ArcadeState::Playing) {
+        suspended_ = false;
+        resumeLeft_ = 0.0;
+    }
     // A record game belongs to the attract loop: leaving it (a coin, a start) ends the replay, so the
     // next match takes its players' presses, not the replay's.
     replayPlayer_.reset();
@@ -288,34 +383,161 @@ void ArcadeMachine::startMatch(gameplay::ModeId mode) {
     updatePause();
 }
 
+void ArcadeMachine::beginSoloLineup() {
+    lineup_ = players::Lineup{};
+    lineup_.mode = players::GameMode::Singleplayer;
+    lineup_.seats[0] = players::SeatKind::Human;
+    lineup_.humans = 1;
+    for (auto& b : bots_) b.reset();
+    suspended_ = false;
+    resumeLeft_ = 0.0;
+    countSaid_ = 0;
+    slowPhase_ = 0;
+    slowFire_.fill(0);
+}
+
 bool ArcadeMachine::startTestPlay(gameplay::LevelDef level) {
     if (state_ != ArcadeState::Attract || serviceOpen_) return false;
     gameplay::LevelPack one;
     one.name = "test play";
     level.round = 1;
     one.levels.push_back(std::move(level));
-    testLevels_.setPack(std::move(one));
+    soloLevels_.setPack(std::move(one));
     enter(ArcadeState::Playing);
-    currentMode_ = gameplay::ModeId::Gauntlet;
-    lineup_ = players::Lineup{};
-    lineup_.mode = players::GameMode::Singleplayer;
-    lineup_.seats[0] = players::SeatKind::Human;
-    lineup_.humans = 1;
-    for (auto& b : bots_) b.reset();
-    gameplay::MatchConfig c = matchConfig(false, gameplay::ModeId::Gauntlet);
-    c.mode.target = 1;
-    c.tries = 1;
-    c.startRound = 1;
-    testPlay_ = true;
+    session_ = SoloSession::TestPlay;
     testResult_.reset();
-    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), testLevels_);
-    updatePause();
+    beginTestMatch();
     log::info("arcade: test play of a level from the editor");
     return true;
 }
 
+void ArcadeMachine::beginTestMatch() {
+    currentMode_ = gameplay::ModeId::Gauntlet;
+    beginSoloLineup();
+    gameplay::MatchConfig c = matchConfig(false, gameplay::ModeId::Gauntlet);
+    c.mode.target = 1;
+    c.tries = 1;
+    c.startRound = 1;
+    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), soloLevels_);
+    updatePause();
+}
+
 void ArcadeMachine::abortTestPlay() {
-    if (testPlay_) finishTestPlay(true);
+    if (session_ == SoloSession::TestPlay) finishTestPlay(true);
+}
+
+bool ArcadeMachine::startPractice(const PracticeSetup& setup, std::optional<gameplay::LevelPack> pack) {
+    if (state_ != ArcadeState::Attract || serviceOpen_) return false;
+    if (setup.source == PracticeSource::Pack) {
+        if (!pack || pack->levels.empty()) return false;
+        soloLevels_.setPack(std::move(*pack));
+    }
+    enter(ArcadeState::Playing);
+    session_ = SoloSession::Practice;
+    practice_ = normalized(setup, soloLevels_.size());
+    practiceRound_ = {};
+    practiceSession_ = {};
+    practiceEnded_ = false;
+    practiceSeed_ = settings_.gameplay.seed != 0 ? settings_.gameplay.seed : (rng_.next() | 1u);
+    beginPracticeAttempt();
+    log::info("arcade: practice: {} {}, {}", practiceSourceName(practice_.source), practiceRoundName(practice_), practiceStyleName(practice_.style));
+    return true;
+}
+
+void ArcadeMachine::beginPracticeAttempt() {
+    currentMode_ = practiceMode(practice_);
+    beginSoloLineup();
+    gameplay::MatchConfig c = practiceConfig(practice_, matchConfig(false, currentMode_), soloLevels_.size());
+    c.seed = practiceSeed_; // the same seed every attempt: the same round again
+    gameplay::LevelProvider& levels = practice_.source == PracticeSource::Pack ? static_cast<gameplay::LevelProvider&>(soloLevels_) : levels_;
+    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), levels);
+    updatePause();
+}
+
+void ArcadeMachine::setPracticeOptions(bool aimGuide, bool slowMotion) {
+    practice_.aimGuide = aimGuide;
+    practice_.slowMotion = slowMotion;
+    slowPhase_ = 0;
+}
+
+bool ArcadeMachine::practiceStep(int delta) {
+    if (!practicing() || state_ != ArcadeState::Playing) return false;
+    const int round = practiceRound(practice_, delta, soloLevels_.size());
+    if (round == practice_.round) return false;
+    practice_.round = round;
+    practiceRound_ = {};
+    beginPracticeAttempt();
+    return true;
+}
+
+bool ArcadeMachine::takePracticeEnded() {
+    const bool ended = practiceEnded_;
+    practiceEnded_ = false;
+    return ended;
+}
+
+// A drill attempt is over: a clear moves on to the next round, a miss plays this one again. A run that
+// is over ends practice.
+void ArcadeMachine::practiceMatchOver() {
+    if (practice_.style == PracticeStyle::Run) {
+        finishPractice();
+        return;
+    }
+    const bool cleared = match_ && match_->participant(0) && match_->participant(0)->roundsCleared > 0;
+    if (cleared) {
+        const int next = practiceRound(practice_, 1, soloLevels_.size());
+        if (next != practice_.round) {
+            practice_.round = next;
+            practiceRound_ = {};
+        }
+    }
+    beginPracticeAttempt();
+}
+
+void ArcadeMachine::finishPractice() {
+    log::info("arcade: practice over: {} clears in {} attempts", practiceSession_.clears, practiceSession_.attempts);
+    session_ = SoloSession::None;
+    practiceEnded_ = true;
+    enter(ArcadeState::Attract);
+}
+
+// The practice panel's numbers come from the match's events (station 1 only).
+void ArcadeMachine::practiceEvent(const gameplay::MatchEvent& e) {
+    const auto both = [&](auto fn) {
+        fn(practiceRound_);
+        fn(practiceSession_);
+    };
+    switch (e.type) {
+    case gameplay::MatchEventType::RoundReady:
+        if (e.value != practice_.round) { // a run moved on
+            practice_.round = e.value;
+            practiceRound_ = {};
+        }
+        break;
+    case gameplay::MatchEventType::RoundStarted:
+        practiceRoundStart_ = match_->tickCount();
+        both([](PracticeStats& s) { ++s.attempts; });
+        break;
+    case gameplay::MatchEventType::NeedleLaunched:
+        if (e.station == 0) both([](PracticeStats& s) { ++s.throws; });
+        break;
+    case gameplay::MatchEventType::NeedlePlaced:
+        if (e.station == 0) both([](PracticeStats& s) { ++s.placed; });
+        break;
+    case gameplay::MatchEventType::CloseCall:
+        if (e.station == 0) both([](PracticeStats& s) { ++s.closeCalls; });
+        break;
+    case gameplay::MatchEventType::StationCleared:
+        if (e.station == 0) {
+            const double seconds = static_cast<double>(match_->tickCount() - practiceRoundStart_) * gameplay::geom::kTickSeconds;
+            both([&](PracticeStats& s) { s.cleared(seconds); });
+        }
+        break;
+    case gameplay::MatchEventType::StationFailed:
+        if (e.station == 0) both([](PracticeStats& s) { s.missed(); });
+        break;
+    default: break;
+    }
 }
 
 std::optional<ArcadeMachine::TestPlayResult> ArcadeMachine::takeTestPlayResult() {
@@ -335,14 +557,19 @@ void ArcadeMachine::finishTestPlay(bool aborted) {
         r.placed = p.totalPlaced + (aborted ? match_->field(0).placed() : 0);
     }
     testResult_ = r;
-    testPlay_ = false;
+    session_ = SoloSession::None;
     log::info("arcade: test play {}", aborted ? "stopped" : r.cleared ? "cleared" : "failed");
     enter(ArcadeState::Attract);
 }
 
 void ArcadeMachine::endMatch() {
-    if (testPlay_) {
+    // Test play and practice never reach the results, the tables, the progress or MatchEnded.
+    if (session_ == SoloSession::TestPlay) {
         finishTestPlay(false);
+        return;
+    }
+    if (session_ == SoloSession::Practice) {
+        practiceMatchOver();
         return;
     }
     MatchResult r;
@@ -455,7 +682,7 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     case ArcadeState::Playing: break;
     }
     const audio::MusicFlavor flavor = musicFlavor(currentMode_);
-    if (!match_ || suspended_ || pausedForDisconnect()) return {MusicScene::Match, 0.0f, flavor};
+    if (!match_ || suspended_ || resumeLeft_ > 0.0 || pausedForDisconnect()) return {MusicScene::Match, 0.0f, flavor};
     if (match_->phase() == gameplay::MatchPhase::Tally || match_->over()) return {MusicScene::Match, 0.25f, flavor};
     const std::uint64_t now = match_->tickCount();
     float heat = 0.0f;
@@ -756,10 +983,11 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         }
     }
     if (demo && replayPlayer_) fire = replayPlayer_->presses(match_->tickCount()); // the attract loop shows a record game
-    if (!demo && !testPlay_ && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
+    const bool solo = session_ != SoloSession::None; // test play and practice keep nothing
+    if (!demo && !solo && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
     match_->tick(fire);
-    if (!match_->paused() && !demo && !testPlay_) matchSeconds_ += gameplay::geom::kTickSeconds;
-    if (!demo && !testPlay_) updateProgress();
+    if (!match_->paused() && !demo && !solo) matchSeconds_ += gameplay::geom::kTickSeconds;
+    if (!demo && !solo) updateProgress();
     tallySounds(demo);
     // The ready pause's 3-2-1, counted out loud once per number (the "go" comes with RoundStarted).
     if (const int n = match_->readyCount(); n != countSaid_) {
@@ -770,6 +998,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
     // Rank sounds only for the humans' own lanes (four CPUs climbing would never stop chirping).
     const auto human = [&](int s) { return s >= 0 && s < gameplay::kMaxStations && lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human; };
     for (const gameplay::MatchEvent& e : match_->takeEvents()) {
+        if (!demo && session_ == SoloSession::Practice) practiceEvent(e);
         switch (e.type) {
         case gameplay::MatchEventType::RoundStarted:
             for (auto& b : bots_)
@@ -826,7 +1055,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         case gameplay::MatchEventType::Eliminated:
             // A knocked-out player may have a high score: they shoot their initials once this round's
             // end screen is over, in their own column, while the others play on.
-            if (!demo && !testPlay_ && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
+            if (!demo && !solo && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
                 entryPending_[static_cast<std::size_t>(e.station)] = true;
             break;
         default: break;
@@ -901,25 +1130,39 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
     }
     case ArcadeState::Vote: tickVote(input, dt); break;
     case ArcadeState::Playing: {
-        if (suspended_) {
-            // Any human start or fire resumes; that press is used up waking the match.
-            bool wake = false;
-            for (int s = 0; s < gameplay::kMaxStations; ++s) {
-                const auto& st = input.stations[static_cast<std::size_t>(s)];
-                if (lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human && (st.startPressed || st.firePresses > 0)) wake = true;
-            }
-            if (!wake) break;
-            suspended_ = false;
-            log::info("arcade: match resumed");
-            updatePause();
+        if (suspended_) break; // the pause menu has the controls
+        if (resumeLeft_ > 0.0) {
+            tickResume(dt);
             break;
         }
-        for (int s = 0; s < gameplay::kMaxStations; ++s) {
-            // Pressing start at a station whose controller vanished hands it to that station's keys.
-            if (stationWaitingForReconnect(s) && input.stations[static_cast<std::size_t>(s)].startPressed) stationReconnected(s);
+        for (int s = 0; s < gameplay::kMaxStations && !suspended_; ++s) {
+            const auto i = static_cast<std::size_t>(s);
+            if (!input.stations[i].startPressed) continue;
+            // Pressing start at a station whose controller vanished hands it to that station's keys;
+            // start at a station still playing pauses (where pausing is allowed).
+            if (stationWaitingForReconnect(s))
+                stationReconnected(s);
+            else if (lineup_.seats[i] == players::SeatKind::Human && !entering(s) && match_ && match_->participant(s) &&
+                     !match_->participant(s)->eliminated)
+                requestPause();
         }
+        if (suspended_) break;
         tickEntries(input, dt);
-        tickMatch(input, false);
+        if (practicing() && practice_.slowMotion) {
+            // Slow motion: the match moves on every kPracticeSlowEvery-th tick, with the presses saved up.
+            for (std::size_t i = 0; i < slowFire_.size(); ++i) slowFire_[i] += input.stations[i].firePresses;
+            if (++slowPhase_ < kPracticeSlowEvery) break;
+            slowPhase_ = 0;
+            ArcadeInput slowed = input;
+            for (std::size_t i = 0; i < slowFire_.size(); ++i) {
+                slowed.stations[i].firePresses = slowFire_[i];
+                slowFire_[i] = 0;
+            }
+            tickMatch(slowed, false);
+        } else {
+            tickMatch(input, false);
+        }
+        if (state_ != ArcadeState::Playing) break;
         if (match_ && match_->phase() != gameplay::MatchPhase::Tally)
             for (int s = 0; s < gameplay::kMaxStations; ++s)
                 if (entryPending_[static_cast<std::size_t>(s)]) startEntry(s);

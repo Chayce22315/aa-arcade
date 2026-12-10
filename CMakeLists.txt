@@ -201,6 +201,9 @@ add_library(spindle_core STATIC
   src/arcade/InitialsEntry.cpp
   src/arcade/VoteBox.cpp
   src/arcade/ArcadeMachine.cpp
+  src/arcade/Practice.cpp
+  src/arcade/PauseMenu.cpp
+  src/arcade/PracticeMenu.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
@@ -322,7 +325,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
     tests/TestMenuModel.cpp
-    tests/TestAimGuide.cpp)
+    tests/TestAimGuide.cpp
+    tests/TestPractice.cpp
+    tests/TestPause.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
