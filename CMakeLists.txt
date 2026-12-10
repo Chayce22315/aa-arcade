@@ -142,6 +142,10 @@ set(SPINDLE_EMBEDDED_FILES
   audio/count_1.wav
   audio/count_go.wav
   audio/achievement.wav
+  audio/achievement_flip.wav
+  audio/achievement_land.wav
+  audio/theme_switch.wav
+  audio/menu_back.wav
   audio/drumroll.wav
   audio/winner_sting.wav
   audio/rank_up.wav

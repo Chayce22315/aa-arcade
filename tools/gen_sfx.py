@@ -446,6 +446,37 @@ def boss_round() -> list[float]:
     return mix(hit(), at(0.32, hit()), at(0.5, swell))
 
 
+# 1.2.1
+def achievement_flip() -> list[float]:
+    # the medal turning over: an airy rising sweep with a flutter of ticks, then a bright ting
+    sweep = filtered_noise(251, 0.3, lambda t: 1200 + 6000 * (t / 0.3), 0.45, attack=0.04, release=0.08)
+    ticks = mix(*[at(0.035 * i, tone(lambda t, f=1800 + 220 * i: f, 0.025, ((1, 0.35),), attack=0.001, release=0.015)) for i in range(7)])
+    ting = at(0.26, tone(lambda t: 2637.0, 0.3, ((1, 0.7), (2.76, 0.18)), attack=0.001, release=0.15, decay=0.1))
+    return mix(sweep, ticks, ting)
+
+
+def achievement_land() -> list[float]:
+    # the medal dropping into the trophy counter: a soft thump and two rising chimes
+    thump = mix(tone(lambda t: 140 - 60 * min(1.0, t / 0.12), 0.16, ((1, 1.0), (2, 0.2)), attack=0.001, release=0.06, decay=0.06),
+                noise_burst(257, 0.03, 0.35, attack=0.0005, release=0.015, decay=0.008))
+    chime = lambda f, d: tone(lambda t: f, d, ((1, 0.7), (2, 0.2), (3, 0.06)), attack=0.002, release=0.12, decay=0.14)
+    return mix(thump, at(0.03, chime(1318.5, 0.22)), at(0.1, chime(1975.5, 0.32)))
+
+
+def theme_switch() -> list[float]:
+    # a paint wipe: a soft swish under a quick upward glide
+    swish = filtered_noise(263, 0.24, lambda t: 500 + 4000 * math.sin(math.pi * t / 0.24), 0.5, attack=0.03, release=0.08)
+    glide = tone(lambda t: 660 * 2 ** (t / 0.2), 0.2, ((1, 0.5), (2, 0.12)), attack=0.01, release=0.08)
+    return mix(swish, at(0.03, glide))
+
+
+def menu_back() -> list[float]:
+    # the select blip turned around: high then low
+    a = tone(lambda t: 1050, 0.04, ((1, 1.0),), attack=0.001, release=0.01)
+    b = tone(lambda t: 700, 0.06, ((1, 1.0),), attack=0.001, release=0.025)
+    return concat(a, b, gap=0.01)
+
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -493,6 +524,10 @@ RECIPES = {
     "count_1": lambda: count_tone(659.25),
     "count_go": count_go,
     "achievement": achievement,
+    "achievement_flip": achievement_flip,
+    "achievement_land": achievement_land,
+    "theme_switch": theme_switch,
+    "menu_back": menu_back,
     "drumroll": drumroll,
     "winner_sting": winner_sting,
     "rank_up": rank_up,
