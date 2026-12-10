@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <numbers>
 
 #include "assets/EmbeddedAssets.hpp"
 #include "engine/Log.hpp"
@@ -15,6 +16,8 @@ constexpr double kFadeOutSeconds = 0.35;
 constexpr float kSilentMix = 1e-4f;      // a song this quiet and heading out stops (and keeps its place)
 constexpr float kLimitKnee = 0.7f;       // the music bus limiter: untouched below, never past knee + range
 constexpr float kLimitRange = 0.25f;
+constexpr double kDcBlockHz = 8.0;       // the music bus's DC blocker: a kick's lopsided sweep leaves an offset
+constexpr float kDcFloor = 1e-20f;       // below this the blocker's memory is cleared (no denormals in silence)
 
 struct TrackInfo {
     std::string_view file;
@@ -124,6 +127,7 @@ MusicSynth::MusicSynth(int sampleRate) {
     rate_ = static_cast<double>(std::max(8000, sampleRate));
     fadeIn_ = static_cast<float>(1.0 - std::exp(-1.0 / (kFadeInSeconds * rate_)));
     fadeOut_ = static_cast<float>(1.0 - std::exp(-1.0 / (kFadeOutSeconds * rate_)));
+    dcCoef_ = static_cast<float>(std::exp(-2.0 * std::numbers::pi * kDcBlockHz / rate_));
     players_.reserve(kMusicTrackCount);
     for (int i = 0; i < kMusicTrackCount; ++i) {
         std::string err;
@@ -181,7 +185,11 @@ void MusicSynth::render(float* out, int frames, float gain) {
             }
             s += m * players_[i]->next();
         }
-        out[n] += softLimit(s) * g;
+        float blocked = s - dcIn_ + dcCoef_ * dcOut_;
+        if (std::fabs(blocked) < kDcFloor) blocked = 0.0f;
+        dcIn_ = s;
+        dcOut_ = blocked;
+        out[n] += softLimit(blocked) * g;
     }
 }
 

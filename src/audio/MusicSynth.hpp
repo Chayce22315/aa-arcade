@@ -105,6 +105,7 @@ private:
     float intensity_ = 0.0f;
     MusicFlavor flavor_ = MusicFlavor::Normal;
     float fadeIn_ = 0.001f, fadeOut_ = 0.001f;
+    float dcIn_ = 0.0f, dcOut_ = 0.0f, dcCoef_ = 0.999f; // the DC blocker on the music bus
     std::string errors_;
 };
 
