@@ -127,7 +127,8 @@ Touch maps to the existing actions (start, fire, service), so the arcade machine
 learn that a phone exists. The four stations stay four columns: a tablet seats four players, a phone
 plays one human against bots (tap anywhere). Free play is the phone default because there is no coin
 slot; the operator menu hides behind a 3-second hold on the top-left corner, which nobody hits by
-accident. A match pauses in the background and waits for a tap, so a phone call never costs a try.
+accident. A match pauses in the background and waits in the pause menu, so a phone call never costs a
+try.
 
 **Android loads SDL as its own library.** SDL's Java side expects `libSDL3.so` next to `libmain.so`, so
 Android is the one platform where SDL is linked dynamically. SDL's Java files are vendored at exactly

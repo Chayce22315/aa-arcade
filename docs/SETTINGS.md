@@ -227,6 +227,9 @@ Cabinet and service keys.
 | `menu_right` | `Right` | text |  |
 | `menu_select` | `Return` | text |  |
 | `menu_back` | `Backspace` | text |  |
+| `pause` | `P` | text | opens the pause menu (solo, practice, free play) |
+
+Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 
 ### [Input]
 
