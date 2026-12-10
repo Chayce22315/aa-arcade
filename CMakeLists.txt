@@ -382,3 +382,20 @@ if(SPINDLE_BUILD_RELAY)
   target_link_libraries(spindle_net_e2e PRIVATE spindle_relay_core)
   spindle_set_warnings(spindle_net_e2e)
 endif()
+
+# ---------------------------------------------------------------- fuzzers (clang + libFuzzer)
+if(SPINDLE_BUILD_FUZZERS)
+  # The decoders are compiled into the harness itself so libFuzzer's coverage instruments them.
+  add_executable(net_protocol_fuzz
+    fuzz/net_protocol_fuzz.cpp
+    src/net/Transport.cpp
+    src/net/Protocol.cpp
+    src/net/ReliableChannel.cpp
+    src/net/Lobby.cpp
+    server/relay/RelayRooms.cpp)
+  target_include_directories(net_protocol_fuzz PRIVATE server)
+  target_link_libraries(net_protocol_fuzz PRIVATE spindle_core)
+  target_compile_options(net_protocol_fuzz PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+  target_link_options(net_protocol_fuzz PRIVATE -fsanitize=fuzzer,address,undefined)
+  spindle_set_warnings(net_protocol_fuzz)
+endif()
