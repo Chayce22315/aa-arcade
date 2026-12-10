@@ -108,4 +108,6 @@ built-in mappings).
 - `spindle --selftest DIR`: drives the real executable through SDL (pushed keyboard events, SDL virtual
   joysticks for an Xbox-type pad, a PlayStation-type pad and an unmapped arcade stick), across all four
   stations, a disconnect and reconnect, the service menu (changing and saving settings), and the
-  T1, T2, T4, T5 and T10 rule cases. It writes screenshots and `selftest_report.txt`.
+  T1, T2, T4, T5 and T10 rule cases. It writes screenshots and `selftest_report.txt`, and each
+  achievement's icon as a 512 x 512 image in `ach_icons/<key>.bmp` (`tools/run_selftest.py` converts
+  them to PNG with the screenshots).

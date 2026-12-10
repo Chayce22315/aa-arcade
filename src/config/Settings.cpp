@@ -36,6 +36,14 @@ constexpr Choice<RoundEndScreen> kRoundEndChoices[] = {
 constexpr Choice<AssignmentMode> kAssignmentChoices[] = {{"auto", AssignmentMode::Auto}, {"fixed", AssignmentMode::Fixed}};
 constexpr Choice<DisconnectAction> kDisconnectChoices[] = {{"pause", DisconnectAction::Pause},
                                                            {"continue", DisconnectAction::Continue}};
+constexpr Choice<render::ThemeId> kThemeChoices[] = {
+    {"classic", render::ThemeId::Classic}, {"midnight", render::ThemeId::Midnight}, {"paper", render::ThemeId::Paper},
+    {"sunset", render::ThemeId::Sunset},   {"phosphor", render::ThemeId::Phosphor}, {"festive", render::ThemeId::Festive},
+    {"spindle", render::ThemeId::Spindle}};
+constexpr Choice<render::NeedleSkin> kNeedleSkinChoices[] = {{"classic", render::NeedleSkin::Classic},
+                                                             {"neon", render::NeedleSkin::Neon},
+                                                             {"candy_cane", render::NeedleSkin::CandyCane},
+                                                             {"gold", render::NeedleSkin::Gold}};
 constexpr Choice<LogLevelSetting> kLogLevelChoices[] = {{"error", LogLevelSetting::Error},
                                                         {"warn", LogLevelSetting::Warn},
                                                         {"info", LogLevelSetting::Info},
@@ -83,6 +91,10 @@ void visitAll(Settings& s, V& v) {
     v.boolean("vsync", s.display.vsync, "1 = sync to the display refresh");
     v.integer("display_index", s.display.displayIndex, 0, 15, "which monitor to use, 0 = primary");
     v.integer("max_fps", s.display.maxFps, 0, 1000, "frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30)");
+    v.choice("theme", s.appearance.theme, choices(kThemeChoices),
+             "colour theme; festive needs the Christmas event or 'snowed in', spindle needs 'purple patch' (locked = classic)");
+    v.choice("needle_skin", s.appearance.needleSkin, choices(kNeedleSkinChoices),
+             "how needles look; candy_cane needs the Christmas event or 'snowed in', gold needs 'six figures' (locked = classic)");
 
     v.section("Audio", "Volumes are percentages.");
     v.integer("master_volume", s.audio.masterVolume, 0, 100, "overall volume");

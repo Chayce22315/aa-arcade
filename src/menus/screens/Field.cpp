@@ -208,8 +208,8 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
             if (a <= 0.0f) continue;
             col = col.withAlpha(col.a * a);
         }
-        c.r.line(centre, p, needle, col);
-        drawBall(c, p, ball, 0, col, false);
+        // The cabinet's needle skin; the needle that was hit and a rival's junk stay classic.
+        drawNeedle(c.r, hit || attached[i].junk ? render::NeedleSkin::Classic : c.arcade.needleSkin(), centre, p, needle, px(c, ball), col);
         if (hit) cross(c, p, px(c, ball));
     }
     // A needle just stuck: sparks fly off its ball, and a ripple runs round the core for the newest one.

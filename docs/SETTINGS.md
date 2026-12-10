@@ -68,6 +68,11 @@ Video output. Changes made in the service menu apply immediately.
 | `vsync` | `1` | 0 \| 1 | 1 = sync to the display refresh |
 | `display_index` | `0` | 0..15 | which monitor to use, 0 = primary |
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
+| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch; a locked theme is drawn as classic |
+| `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures; a locked skin is drawn as classic |
+
+`theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
+both with a live preview.
 
 ### [Audio]
 

@@ -309,6 +309,13 @@ void App::handleArcadeEvents() {
         case arcade::ArcadeEventType::SaveHighScores: saveHighScores(); break;
         case arcade::ArcadeEventType::SaveProgress: progressDirty_ = true; break; // once per tick, however many
         case arcade::ArcadeEventType::SaveReplay: saveReplay(e.mode); break;
+        case arcade::ArcadeEventType::SaveAppearance: { // a theme chosen outside the service menu: only that changes
+            settings_.appearance = arcade_->settings().appearance;
+            config::storeSettings(settings_, settingsDoc_);
+            std::string err;
+            if (!config::writeFileAtomic(paths_.settings(), settingsDoc_.serialize(), &err)) log::error("settings: save failed: {}", err);
+            break;
+        }
         case arcade::ArcadeEventType::JoinRefused: audio_.play(audio::SoundId::MenuMove); break;
         case arcade::ArcadeEventType::MatchEnded:
             if (const auto& result = arcade_->lastResult())
@@ -339,7 +346,9 @@ void App::render() {
     const std::uint64_t now = SDL_GetTicksNS();
     frameMs_ = static_cast<double>(now - lastFrameNs_) / 1e6;
     lastFrameNs_ = now;
+    renderer_->setTheme(&render::theme(service_->isOpen() ? service_->previewTheme() : arcade_->theme()));
     renderer_->begin(render::colors::kBlack);
+    menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_);
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
     } else if (editor_->isOpen() && !editor_->testPlaying()) {
@@ -350,6 +359,7 @@ void App::render() {
                                 textures_.flame(), touchUi()};
         menus::drawArcade(ctx);
     }
+    menus::drawThemeOverlay(*renderer_, layout_);
     renderer_->end();
     SDL_RenderPresent(display_.renderer());
 }
@@ -358,7 +368,9 @@ void App::renderNow() { render(); }
 
 bool App::saveScreenshot(const std::filesystem::path& file) {
     // Re-draw into the back buffer, read it back before presenting.
+    renderer_->setTheme(&render::theme(service_->isOpen() ? service_->previewTheme() : arcade_->theme()));
     renderer_->begin(render::colors::kBlack);
+    menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_);
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
     } else if (editor_->isOpen() && !editor_->testPlaying()) {
@@ -368,6 +380,7 @@ bool App::saveScreenshot(const std::filesystem::path& file) {
                                 textures_.flame(), touchUi()};
         menus::drawArcade(ctx);
     }
+    menus::drawThemeOverlay(*renderer_, layout_);
     renderer_->end();
     sdl::SurfacePtr surface(SDL_RenderReadPixels(display_.renderer(), nullptr));
     SDL_RenderPresent(display_.renderer());

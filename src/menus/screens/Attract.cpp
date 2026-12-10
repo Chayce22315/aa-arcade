@@ -1,12 +1,14 @@
 // Attract pages (title, how to play, high scores) and the insert-coin screen.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <numbers>
 #include <vector>
 
 #include "engine/Branding.hpp"
+#include "menus/AchievementAnim.hpp"
 #include "menus/screens/Common.hpp"
 
 namespace spindle::menus::screens {
@@ -187,58 +189,156 @@ void drawStats(const ScreenContext& c) {
         {"games played", std::to_string(st.matches)},     {"needles placed", std::to_string(st.needles)},
         {"rounds cleared", std::to_string(st.roundsCleared)}, {"close calls", std::to_string(st.closeCalls)},
         {"times on fire", std::to_string(st.fires)},      {"crowns taken", std::to_string(st.crowns)},
-        {"best score", std::to_string(st.bestScore)},     {"best round", std::to_string(st.bestRound)},
+        {"SPINDLE ranks", std::to_string(st.spindles)},   {"best score", std::to_string(st.bestScore)},
+        {"best round", std::to_string(st.bestRound)},
     };
+    constexpr float kRowStep = 62.0f;
     float y = 250.0f;
     const float left = cx - px(c, 820), mid = cx - px(c, 260);
     for (const auto& [label, value] : rows) {
         c.r.text(label, {left, areaY(c, y)}, capPx(c, 22), colors::kDim, Align::Left);
         c.r.text(value, {mid, areaY(c, y)}, capPx(c, 24), colors::kWhite, Align::Right);
-        y += 62.0f;
+        y += kRowStep;
     }
-    // Achievements: two columns of names on the right.
+    // Achievements: two columns of icons and names on the right.
+    constexpr std::size_t kPerColumn = (arcade::kAchievementCount + 1) / 2;
     for (std::size_t i = 0; i < arcade::kAchievementCount; ++i) {
         const auto a = static_cast<arcade::Achievement>(i);
         const bool got = p.earned(a);
-        const float x = cx + px(c, i < 7 ? -120.0f : 400.0f);
-        const float yy = areaY(c, 250.0f + 62.0f * static_cast<float>(i % 7));
-        const Color col = got ? kGold : colors::kFaint;
-        if (got)
-            c.r.fillCircle({x, yy + capPx(c, 20) * 0.5f}, px(c, 7), col);
-        else
-            c.r.ring({x, yy + capPx(c, 20) * 0.5f}, px(c, 7), px(c, 1.5f), col);
-        c.r.text(arcade::achievementInfo(a).name, {x + px(c, 24), yy}, capPx(c, 20), got ? colors::kWhite : colors::kFaint, Align::Left);
+        const float x = cx + px(c, i < kPerColumn ? -120.0f : 400.0f);
+        const float yy = areaY(c, 250.0f + kRowStep * static_cast<float>(i % kPerColumn));
+        const float cap = capPx(c, 20);
+        drawAchievementIcon(c.r, a, {x, yy + cap * 0.5f}, std::max(px(c, 15), cap * 0.8f), got ? kGold : colors::kFaint);
+        c.r.text(arcade::achievementInfo(a).name, {x + px(c, 30), yy}, cap, got ? colors::kWhite : colors::kFaint, Align::Left);
     }
     if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 960), 34, colors::kWhite);
 }
 
-// An achievement a player just earned: a gold card low in their column, under the circle and its queue
-// (the header, the status line and the crown stay readable).
+namespace {
+
+// The achievement pop-up's placement in the earning player's column (reference units).
+constexpr float kMedalY = 806.0f;      // the medal's centre, low in the column under the circle and its queue
+constexpr float kMedalRadius = 38.0f;
+constexpr float kCounterY = 34.0f;     // the "n / 20" trophy counter, top right of the column
+constexpr float kFlightLift = 90.0f;   // how far the medal arcs up on its way to the counter
+constexpr float kFlightShrink = 0.72f; // the medal ends its flight at 28% of its size, cup-sized
+constexpr int kBurstRays = 12;
+constexpr int kBurstSparks = 10;
+
+// A small trophy cup, centred on o (size = its height).
+void drawTrophy(const ScreenContext& c, Vec2 o, float size, Color col) {
+    const float h = size * 0.5f, t = std::max(1.0f, size * 0.09f);
+    const std::array<Vec2, 7> cup{{{o.x - h * 0.8f, o.y - h},
+                                   {o.x - h * 0.7f, o.y - h * 0.25f},
+                                   {o.x - h * 0.3f, o.y + h * 0.15f},
+                                   {o.x + h * 0.3f, o.y + h * 0.15f},
+                                   {o.x + h * 0.7f, o.y - h * 0.25f},
+                                   {o.x + h * 0.8f, o.y - h},
+                                   {o.x - h * 0.8f, o.y - h}}};
+    c.r.polyline(cup, t, col);
+    c.r.line({o.x, o.y + h * 0.15f}, {o.x, o.y + h * 0.7f}, t, col);
+    c.r.line({o.x - h * 0.45f, o.y + h * 0.8f}, {o.x + h * 0.45f, o.y + h * 0.8f}, t * 1.4f, col);
+}
+
+// The medal at o: its back (a dark disc in a gold rim) until it turns face up, then a gold disc
+// with the achievement's icon. flipScale squashes it horizontally about its own centre.
+void drawMedal(const ScreenContext& c, arcade::Achievement a, Vec2 o, float rad, const AchievementFrame& f, float alpha) {
+    if (rad <= 0.0f || alpha <= 0.0f) return;
+    c.r.pushTransform(f.flipScale, 1.0f, {o.x * (1.0f - f.flipScale), 0.0f});
+    if (f.faceUp) {
+        c.r.fillCircle(o, rad, kGold.withAlpha(alpha));
+        c.r.ring(o, rad * 0.86f, std::max(1.0f, rad * 0.06f), colors::kBlack.withAlpha(0.5f * alpha));
+        drawAchievementIcon(c.r, a, o, rad * 0.6f, colors::kBlack.withAlpha(alpha));
+    } else {
+        c.r.fillCircle(o, rad, Color{0.12f, 0.1f, 0.06f, alpha});
+        c.r.ring(o, rad * 0.94f, std::max(1.0f, rad * 0.12f), kGold.withAlpha(alpha));
+        const float k = rad * 0.32f;
+        c.r.line({o.x - k, o.y}, {o.x + k, o.y}, std::max(1.0f, rad * 0.08f), kGold.withAlpha(alpha));
+        c.r.line({o.x, o.y - k}, {o.x, o.y + k}, std::max(1.0f, rad * 0.08f), kGold.withAlpha(alpha));
+    }
+    c.r.popTransform();
+}
+
+} // namespace
+
+// An achievement a player just earned (docs/RULES.md "Achievements"): a burst, a medal that flips
+// over to show the icon, the name typing in under it with a shine, then the medal flies up to the
+// column's trophy counter, which ticks up. Low in the column, so the header and the crown stay readable.
 void drawAchievementToasts(const ScreenContext& c) {
+    const bool gentle = reduceFlashes(c);
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const auto& t = c.arcade.toast(s);
         if (!t) continue;
         const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
-        const double shown = arcade::ArcadeMachine::kToastSeconds - t->timeLeft;
-        const float in = static_cast<float>(std::clamp(shown / 0.25, 0.0, 1.0));
-        const float out = static_cast<float>(std::clamp(t->timeLeft / 0.4, 0.0, 1.0));
-        const float a = std::min(in, out);
+        const auto f = achievementAnim(static_cast<float>(arcade::ArcadeMachine::kToastSeconds - t->timeLeft), gentle);
         const auto info = arcade::achievementInfo(t->achievement);
-        const std::string name(info.name);
-        const std::string unlock = info.unlocks ? std::format("unlocked: {}", arcade::lookName(*info.unlocks)) : std::string();
-        const float w = col.w - px(c, 40), pad = px(c, 10);
-        const float labelCap = capPx(c, 14), nameCap = fitCap(name, w - px(c, 24), capPx(c, 24));
-        const float unlockCap = unlock.empty() ? 0.0f : fitCap(unlock, w - px(c, 24), capPx(c, 15));
-        const float h = pad + labelCap * 1.6f + nameCap * 1.4f + (unlock.empty() ? 0.0f : unlockCap * 1.6f) + pad;
-        const float x = col.x + col.w * 0.5f, y = col.y + px(c, 780) + px(c, 24) * (1.0f - in);
-        c.r.fillRect({x - w * 0.5f, y, w, h}, Color{0.0f, 0.0f, 0.0f, 0.88f * a});
-        frame(c, {x - w * 0.5f, y, w, h}, px(c, 2), kGold.withAlpha(a));
-        float ty = y + pad;
-        c.r.text("achievement", {x, ty}, labelCap, kGold.withAlpha(a), Align::Center);
-        ty += labelCap * 1.6f;
-        c.r.text(name, {x, ty}, nameCap, colors::kWhite.withAlpha(a), Align::Center);
-        ty += nameCap * 1.4f;
-        if (!unlock.empty()) c.r.text(unlock, {x, ty}, unlockCap, kGold.withAlpha(a), Align::Center);
+        const float cx = col.x + col.w * 0.5f, rad = px(c, kMedalRadius);
+        const Vec2 home{cx, col.y + px(c, kMedalY)};
+
+        // The trophy counter, top right of the column.
+        const int n = achievementCounterValue(c.arcade.progress().earnedCount(), c.arcade.toastsQueued(s), f.landed);
+        const std::string counter = std::format("{} / {}", n, arcade::kAchievementCount);
+        const float counterCap = capPx(c, 16), right = col.x + col.w - px(c, 24), top = col.y + px(c, kCounterY);
+        const Vec2 cup{right - render::Renderer2D::textWidth(counter, counterCap) - counterCap * 0.8f, top + counterCap * 0.5f};
+        if (f.counterAlpha > 0.0f) {
+            const float cap = counterCap * (1.0f + 0.4f * f.counterBump);
+            const Color tint = (f.landed ? kGold : colors::kWhite).withAlpha(f.counterAlpha);
+            c.r.text(counter, {right, top}, cap, tint, Align::Right);
+            const float w = render::Renderer2D::textWidth(counter, cap);
+            drawTrophy(c, {right - w - cap * 0.8f, top + cap * 0.5f}, cap * 1.1f, tint);
+        }
+
+        // The burst: a ring and rays thrown out from the medal, and a few sparks.
+        if (f.burst > 0.0f && f.burst < 1.0f) {
+            const float fade = 1.0f - f.burst;
+            c.r.ring(home, rad * (1.0f + 1.6f * f.burst), px(c, 3) * fade, kFireHot.withAlpha(fade));
+            for (int i = 0; i < kBurstRays; ++i) {
+                const float ang = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(kBurstRays);
+                const Vec2 dir{std::cos(ang), std::sin(ang)};
+                const float r0 = rad * (1.1f + 0.9f * f.burst), r1 = r0 + rad * 0.7f * fade;
+                c.r.line({home.x + dir.x * r0, home.y + dir.y * r0}, {home.x + dir.x * r1, home.y + dir.y * r1}, px(c, 3), kGold.withAlpha(fade));
+            }
+            for (int i = 0; i < kBurstSparks; ++i) {
+                const float seed = static_cast<float>((static_cast<int>(t->achievement) * 31 + s * 7 + i * 13) % 97) / 97.0f;
+                const float ang = 2.0f * std::numbers::pi_v<float> * (static_cast<float>(i) + seed) / static_cast<float>(kBurstSparks);
+                const float d = rad * (1.0f + (1.8f + seed) * f.burst);
+                c.r.fillCircle({home.x + std::cos(ang) * d, home.y + std::sin(ang) * d}, px(c, 4) * fade, kFireHot.withAlpha(fade));
+            }
+        }
+
+        // The card under the medal: "achievement", the name typing in, the unlock once it has.
+        if (f.cardAlpha > 0.0f) {
+            const float a = f.cardAlpha;
+            const std::string name(info.name);
+            const std::string unlock = info.grantsAnything() ? std::format("unlocked: {}", arcade::unlockText(info)) : std::string();
+            const float w = col.w - px(c, 40), pad = px(c, 10);
+            const float labelCap = capPx(c, 14), nameCap = fitCap(name, w - px(c, 24), capPx(c, 24));
+            const float unlockCap = unlock.empty() ? 0.0f : fitCap(unlock, w - px(c, 24), capPx(c, 15));
+            const float h = pad + labelCap * 1.6f + nameCap * 1.4f + (unlock.empty() ? 0.0f : unlockCap * 1.6f) + pad;
+            const float y = home.y + rad + px(c, 12);
+            c.r.fillRect({cx - w * 0.5f, y, w, h}, colors::kBlack.withAlpha(0.88f * a));
+            frame(c, {cx - w * 0.5f, y, w, h}, px(c, 2), kGold.withAlpha(a));
+            float ty = y + pad;
+            c.r.text("achievement", {cx, ty}, labelCap, kGold.withAlpha(a), Align::Center);
+            ty += labelCap * 1.6f;
+            // Typed left-anchored at the name's final position, so the letters don't slide.
+            const float nameW = render::Renderer2D::textWidth(name, nameCap), nameX = cx - nameW * 0.5f;
+            const auto shown = static_cast<std::size_t>(std::lround(f.typed * static_cast<float>(name.size())));
+            c.r.text(std::string_view(name).substr(0, std::min(shown, name.size())), {nameX, ty}, nameCap, colors::kWhite.withAlpha(a), Align::Left);
+            if (f.shine >= 0.0f) {
+                const float glow = std::sin(std::numbers::pi_v<float> * f.shine);
+                const float sx = nameX - nameCap + (nameW + 2.0f * nameCap) * f.shine, lean = nameCap * 0.5f;
+                c.r.line({sx - lean, ty + nameCap * 1.15f}, {sx + lean, ty - nameCap * 0.15f}, nameCap * 0.45f, kFireHot.withAlpha(0.45f * glow * a));
+                c.r.line({sx - lean, ty + nameCap * 1.15f}, {sx + lean, ty - nameCap * 0.15f}, nameCap * 0.14f, colors::kWhite.withAlpha(0.9f * glow * a));
+            }
+            ty += nameCap * 1.4f;
+            if (!unlock.empty() && f.typed >= 1.0f) c.r.text(unlock, {cx, ty}, unlockCap, kGold.withAlpha(a), Align::Center);
+        }
+
+        // The medal: pops in at home, turns over, then arcs up to the cup, shrinking as it goes.
+        const float u = f.fly;
+        const Vec2 at{home.x + (cup.x - home.x) * u, home.y + (cup.y - home.y) * u - px(c, kFlightLift) * std::sin(std::numbers::pi_v<float> * u)};
+        drawMedal(c, t->achievement, at, rad * f.pop * (1.0f - kFlightShrink * u), f, f.medalAlpha);
     }
 }
 

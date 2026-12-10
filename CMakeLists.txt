@@ -142,6 +142,10 @@ set(SPINDLE_EMBEDDED_FILES
   audio/count_1.wav
   audio/count_go.wav
   audio/achievement.wav
+  audio/achievement_flip.wav
+  audio/achievement_land.wav
+  audio/theme_switch.wav
+  audio/menu_back.wav
   audio/drumroll.wav
   audio/winner_sting.wav
   audio/rank_up.wav
@@ -202,6 +206,8 @@ add_library(spindle_core STATIC
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
+  src/render/Theme.cpp
+  src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
   src/menus/MenuModel.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
@@ -229,6 +235,8 @@ add_library(spindle_platform STATIC
   src/menus/screens/Tally.cpp
   src/menus/screens/Initials.cpp
   src/menus/screens/Attract.cpp
+  src/menus/screens/AchievementIcons.cpp
+  src/menus/screens/Appearance.cpp
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
@@ -312,6 +320,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
+    tests/TestTheme.cpp
+    tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
     tests/TestDailyCode.cpp
