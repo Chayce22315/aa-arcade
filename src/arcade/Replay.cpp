@@ -14,6 +14,15 @@ namespace {
 // Doubles are stored as their IEEE-754 bits so they come back exactly (no decimal rounding, no locale).
 std::string bits(double v) { return std::format("{:016x}", std::bit_cast<std::uint64_t>(v)); }
 
+// What a replay may ask a match for. Wider than settings.ini allows (so a later setting range never
+// strands an old record) but bounded, because online play sends match configurations in this format.
+constexpr int kMaxStartRound = 999;
+constexpr int kMaxFireCombo = 1000;
+constexpr int kMaxModeTarget = 100'000;
+constexpr double kMaxSeconds = 3600.0;
+constexpr double kMaxDelay = 60.0;
+constexpr double kMaxScale = 10.0;
+
 template <class T>
 bool number(std::string_view text, T& out, int base = 10) {
     text = config::trim(text);
@@ -48,7 +57,7 @@ std::string Replay::serialize() const {
     out += std::format("rotation_scale = {}\nneedle_scale = {}\npowerups = {}\nfire_meter = {}\nfire_combo = {}\nfire_seconds = {}\n",
                        bits(c.rotationScale), bits(c.needleScale), gameplay::formatPowerupList(c.powerups), c.fireMeter ? 1 : 0, c.fireCombo,
                        bits(c.fireSeconds));
-    out += std::format("fire_chain_window = {}\ntally = {}\n", bits(c.fireChainWindow), tallyName(c.tally));
+    out += std::format("fire_chain_window = {}\ntally = {}\nmode_target = {}\n", bits(c.fireChainWindow), tallyName(c.tally), c.mode.target);
     out += "seats = ";
     for (std::size_t i = 0; i < participants.size(); ++i)
         out += std::format("{}{}:{}", i ? "," : "", participants[i].station, participants[i].kind == gameplay::ParticipantKind::Bot ? "bot" : "human");
@@ -65,7 +74,8 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
     };
     Replay r;
     std::size_t expected = 0;
-    bool havePresses = false, haveMode = false, haveEnd = false;
+    bool havePresses = false, haveMode = false, haveEnd = false, haveTarget = false;
+    int modeTarget = 0;
     std::size_t pos = 0;
     while (pos < text.size()) {
         std::size_t end = text.find('\n', pos);
@@ -99,17 +109,21 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
         else if (key == "score") ok = number(value, r.score);
         else if (key == "seed") ok = number(value, c.seed);
         else if (key == "tries") ok = number(value, c.tries) && c.tries >= 1 && c.tries <= 99;
-        else if (key == "start_round") ok = number(value, c.startRound) && c.startRound >= 1;
-        else if (key == "round_time_limit") ok = real(value, c.roundTimeLimit);
-        else if (key == "ready_delay") ok = real(value, c.readyDelay);
-        else if (key == "resolve_delay") ok = real(value, c.resolveDelay);
-        else if (key == "rotation_scale") ok = real(value, c.rotationScale);
-        else if (key == "needle_scale") ok = real(value, c.needleScale);
+        else if (key == "start_round") ok = number(value, c.startRound) && c.startRound >= 1 && c.startRound <= kMaxStartRound;
+        else if (key == "round_time_limit") ok = real(value, c.roundTimeLimit) && c.roundTimeLimit >= 1.0 && c.roundTimeLimit <= kMaxSeconds;
+        else if (key == "ready_delay") ok = real(value, c.readyDelay) && c.readyDelay >= 0.0 && c.readyDelay <= kMaxDelay;
+        else if (key == "resolve_delay") ok = real(value, c.resolveDelay) && c.resolveDelay >= 0.0 && c.resolveDelay <= kMaxDelay;
+        else if (key == "rotation_scale") ok = real(value, c.rotationScale) && c.rotationScale > 0.0 && c.rotationScale <= kMaxScale;
+        else if (key == "needle_scale") ok = real(value, c.needleScale) && c.needleScale > 0.0 && c.needleScale <= kMaxScale;
         else if (key == "powerups") c.powerups = gameplay::parsePowerupList(value);
         else if (key == "fire_meter") c.fireMeter = value == "1";
-        else if (key == "fire_combo") ok = number(value, c.fireCombo) && c.fireCombo >= 1;
-        else if (key == "fire_seconds") ok = real(value, c.fireSeconds);
-        else if (key == "fire_chain_window") ok = real(value, c.fireChainWindow);
+        else if (key == "fire_combo") ok = number(value, c.fireCombo) && c.fireCombo >= 1 && c.fireCombo <= kMaxFireCombo;
+        else if (key == "fire_seconds") ok = real(value, c.fireSeconds) && c.fireSeconds >= 0.0 && c.fireSeconds <= kMaxDelay;
+        else if (key == "fire_chain_window") ok = real(value, c.fireChainWindow) && c.fireChainWindow >= 0.0 && c.fireChainWindow <= kMaxDelay;
+        else if (key == "mode_target") {
+            ok = number(value, modeTarget) && modeTarget >= 0 && modeTarget <= kMaxModeTarget;
+            haveTarget = ok;
+        }
         else if (key == "tally") {
             if (value == "full") c.tally = gameplay::scoring::TallyStyle::Full;
             else if (value == "short") c.tally = gameplay::scoring::TallyStyle::Short;
@@ -128,6 +142,8 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
                     const std::string_view kind = seat.substr(colon + 1);
                     ok = kind == "bot" || kind == "human";
                     spec.kind = kind == "bot" ? gameplay::ParticipantKind::Bot : gameplay::ParticipantKind::Human;
+                    ok = ok && std::none_of(r.participants.begin(), r.participants.end(),
+                                            [&](const gameplay::ParticipantSpec& p) { return p.station == spec.station; });
                     r.participants.push_back(spec);
                 }
                 if (comma == std::string_view::npos) break;
@@ -158,6 +174,7 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
     if (r.presses.size() != expected) return fail(std::format("{} presses, expected {}", r.presses.size(), expected));
     if (r.participants.empty() || r.participants.size() > static_cast<std::size_t>(gameplay::kMaxStations)) return fail("bad line-up");
     r.config.mode = gameplay::modeRules(r.mode);
+    if (haveTarget) r.config.mode.target = modeTarget; // the gauntlet's stage count; older replays use the mode's own
     return r;
 }
 
