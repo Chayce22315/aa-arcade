@@ -208,6 +208,19 @@ target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
 target_link_libraries(spindle_core PUBLIC spindle_lua)
 spindle_set_warnings(spindle_core)
 
+# ---------------------------------------------------------------- online (SDL-free; docs/ONLINE.md)
+find_package(Threads REQUIRED)
+add_library(spindle_net STATIC
+  src/net/Transport.cpp
+  src/net/SimNetwork.cpp
+  src/net/UdpSocket.cpp
+  src/net/Protocol.cpp)
+target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
+if(WIN32)
+  target_link_libraries(spindle_net PUBLIC ws2_32)
+endif()
+spindle_set_warnings(spindle_net)
+
 # ---------------------------------------------------------------- platform shell (SDL)
 if(SPINDLE_BUILD_GAME)
 add_library(spindle_platform STATIC
@@ -235,7 +248,7 @@ add_library(spindle_platform STATIC
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp)
-target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
+target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there).
   enable_language(OBJCXX)
@@ -320,8 +333,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
     tests/TestMenuModel.cpp
-    tests/TestMatchNet.cpp)
-  target_link_libraries(spindle_tests PRIVATE spindle_core)
+    tests/TestMatchNet.cpp
+    tests/TestNetProtocol.cpp)
+  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
