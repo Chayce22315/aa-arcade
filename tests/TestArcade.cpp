@@ -441,15 +441,23 @@ TEST_CASE(arcade_music_is_calm_on_attract_and_builds_in_a_match) {
     voteBattleAndPlay(m, {0});
     REQUIRE(m.state() == ArcadeState::Playing);
     float lowest = 1.0f, highest = 0.0f;
+    bool tally = false;
     for (int i = 0; i < 40 * kSecond && m.match()->round() == 1; ++i) {
         playTick(m, 0, aimed);
         if (m.match()->phase() == gameplay::MatchPhase::Playing) {
             lowest = std::min(lowest, m.musicCue().intensity);
             highest = std::max(highest, m.musicCue().intensity);
         }
+        tally = tally || m.musicCue().scene == audio::MusicScene::Tally; // the round end plays the tally song
     }
     CHECK(lowest >= 0.4f);
     CHECK(highest > lowest); // the human's combo filled the meter a little
+    CHECK(tally);
+    CHECK(m.musicCue().scene == audio::MusicScene::Match || m.musicCue().scene == audio::MusicScene::Boss);
+    CHECK(!m.musicCue().late); // match B waits for round kLateMusicRound
+    m.setServiceOpen(true);
+    CHECK(m.musicCue().scene == audio::MusicScene::Off);
+    m.setServiceOpen(false);
     config::Settings quiet = s;
     quiet.audio.attractSound = false;
     m.applySettings(quiet);
