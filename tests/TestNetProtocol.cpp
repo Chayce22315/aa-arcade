@@ -46,6 +46,7 @@ InputsPacket sampleInputs() {
     in.hasHash = true;
     in.hashTick = 240;
     in.hash = 0x0123456789ABCDEFULL;
+    in.drops = 2;
     in.stations.push_back(StationInput{0, 100, 20, {{0, 1}, {5, 2}, {19, 64}}});
     in.stations.push_back(StationInput{2, 300, 0, {}});
     return in;

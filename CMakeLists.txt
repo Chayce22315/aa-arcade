@@ -221,6 +221,15 @@ if(WIN32)
 endif()
 spindle_set_warnings(spindle_net)
 
+# The relay's room logic, without sockets: the spindle_relay server, the tests and the self-test's
+# in-process relay all use it.
+add_library(spindle_relay_core STATIC
+  server/relay/RelayRooms.cpp
+  server/relay/InProcessRelay.cpp)
+target_include_directories(spindle_relay_core PUBLIC server)
+target_link_libraries(spindle_relay_core PUBLIC spindle_net)
+spindle_set_warnings(spindle_relay_core)
+
 # ---------------------------------------------------------------- platform shell (SDL)
 if(SPINDLE_BUILD_GAME)
 add_library(spindle_platform STATIC
@@ -248,7 +257,7 @@ add_library(spindle_platform STATIC
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp)
-target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net SDL3::SDL3)
+target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there).
   enable_language(OBJCXX)
@@ -334,8 +343,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestStrokeFont.cpp
     tests/TestMenuModel.cpp
     tests/TestMatchNet.cpp
-    tests/TestNetProtocol.cpp)
-  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net)
+    tests/TestNetProtocol.cpp
+    tests/TestRelay.cpp)
+  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)

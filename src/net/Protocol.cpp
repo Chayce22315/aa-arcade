@@ -206,6 +206,7 @@ std::vector<std::uint8_t> encodePeer(const PeerPacket& p) {
         w.u8(in.hasHash ? 1 : 0);
         w.u32(in.hashTick);
         w.u64(in.hash);
+        w.u8(in.drops);
         w.u8(static_cast<std::uint8_t>(in.stations.size()));
         for (const StationInput& s : in.stations) {
             w.u8(s.station);
@@ -260,6 +261,7 @@ std::optional<PeerPacket> decodePeer(std::span<const std::uint8_t> data) {
         in.hasHash = hasHash == 1;
         in.hashTick = r.u32();
         in.hash = r.u64();
+        in.drops = r.u8();
         const std::size_t count = r.u8();
         if (count > static_cast<std::size_t>(kWireStations)) return std::nullopt;
         std::uint8_t seen = 0;

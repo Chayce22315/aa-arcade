@@ -144,6 +144,7 @@ struct InputsPacket {
     bool hasHash = false; // the sender's state hash at a confirmed tick (desync check)
     std::uint32_t hashTick = 0;
     std::uint64_t hash = 0;
+    std::uint8_t drops = 0; // how many drops the sender had applied when it hashed (hashes compare only at equal counts)
     std::vector<StationInput> stations;
     bool operator==(const InputsPacket&) const = default;
 };
@@ -160,6 +161,6 @@ std::vector<std::uint8_t> encodePeer(const PeerPacket& p);
 std::optional<PeerPacket> decodePeer(std::span<const std::uint8_t> data);
 // The encoded size of a station's input (for packing a packet under kMaxPayload).
 std::size_t encodedSize(const StationInput& s);
-inline constexpr std::size_t kInputsFixedSize = 1 + 2 + 4 + 4 + kMaxPeers * 6 + kWireStations * 4 + 1 + 4 + 8 + 1;
+inline constexpr std::size_t kInputsFixedSize = 1 + 2 + 4 + 4 + kMaxPeers * 6 + kWireStations * 4 + 1 + 4 + 8 + 1 + 1;
 
 } // namespace spindle::net
