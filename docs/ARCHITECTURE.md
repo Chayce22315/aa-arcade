@@ -29,6 +29,9 @@ Dependency rule: nothing in the core includes SDL. The platform turns SDL into p
 | `render/` | core: `StrokeFont`, `Layout`, `Geometry2D`; platform: `Renderer2D`, `Textures`, `DisplaySetup` | procedural drawing with 1-pixel alpha feathering plus textured quads (the flame) in the same batch, the four-column layout, window and display modes |
 | `menus/` | core: `MenuModel`; platform: `Screens`, `screens/*`, `ServiceMenu`, `LevelEditorScreen` | every cabinet screen (one file each in `menus/screens/`: field, round end screen, initials, attract, lobby, results) and the operator menu |
 
+| `net/` | `spindle_net` (SDL-free, links the core) | online play (docs/ONLINE.md): the wire format, UDP and in-memory transports, the reliable lobby channel, the lobby messages, `RollbackSession` (prediction, snapshots, replays, drops, hashes) and `OnlineClient` (one device's room, lobby and match) |
+| `server/relay/` | `spindle_relay_core`; the `spindle_relay` server | the relay's room logic without sockets (`RelayRooms`), the same on an in-memory network (`InProcessRelay`), the server's `main`, the real-socket end-to-end check, the container and service files |
+
 Phone packaging lives outside `src/`: `android/` (Gradle project, SDL's Java glue, `SpindleActivity`,
 launcher icons) and `ios/` (Info.plist template, asset catalog). CMake builds `libmain.so` for Android
 and an app bundle for iOS from the same sources.
@@ -65,7 +68,8 @@ render (vsync or frame cap) ──> Screens / ServiceMenu ──> Renderer2D ─
   batched `SDL_RenderGeometry` call (plus one per switch to and from the flame texture).
 - **Threads**: the game runs on the main thread. The only other thread is SDL's audio callback, which
   reads clips that never change after boot and a voice table guarded by the audio stream lock;
-  volumes are atomics.
+  volumes are atomics. Online play adds one short-lived thread per relay name lookup (`net::Resolver`),
+  which hands back its result and touches nothing else.
 
 ## Data and resources
 
