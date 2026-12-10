@@ -44,20 +44,23 @@ constexpr int kLongRate = 11025; // ...and quicker in unoptimised ones (the CI d
 struct Stats {
     float peak = 0.0f;
     double rms = 0.0;
+    double mean = 0.0; // a DC offset wastes headroom and thumps when a song starts or stops
     bool finite = true;
 };
 
 Stats measure(const std::vector<float>& buf, std::size_t from = 0) {
     Stats s;
-    double sum = 0.0;
+    double sum = 0.0, total = 0.0;
     for (std::size_t i = from; i < buf.size(); ++i) {
         const float v = buf[i];
         if (!std::isfinite(v)) s.finite = false;
         s.peak = std::max(s.peak, std::fabs(v));
         sum += static_cast<double>(v) * static_cast<double>(v);
+        total += static_cast<double>(v);
     }
     const std::size_t n = buf.size() > from ? buf.size() - from : 0;
     s.rms = n == 0 ? 0.0 : std::sqrt(sum / static_cast<double>(n));
+    s.mean = n == 0 ? 0.0 : total / static_cast<double>(n);
     return s;
 }
 
@@ -370,8 +373,9 @@ TEST_CASE(instruments_sound_and_fall_silent) {
         CHECK(attack.peak > 0.01f);
         CHECK(attack.peak < 1.5f);
         if (audio::sustainedType(def.type)) {
-            const Stats held = measure(play(ins, 1.5), static_cast<std::size_t>(1.4 * kRate));
+            const Stats held = measure(play(ins, 1.5), static_cast<std::size_t>(0.5 * kRate));
             CHECK(held.rms > 0.001); // a held note keeps sounding
+            CHECK(std::fabs(held.mean) < 0.1 * held.rms); // ...around zero
             CHECK(ins.activeVoices() == 1);
         }
         ins.release();
@@ -627,8 +631,9 @@ TEST_CASE(music_every_song_renders_thirty_seconds_finite_and_unclipped) {
         CHECK(s.finite);
         CHECK(s.peak < 1.0f);
         CHECK(s.rms > 0.02); // audible
-        if (!(s.peak < 1.0f) || !(s.rms > 0.02))
-            test::fail(__FILE__, __LINE__, std::format("{}: peak {} rms {}", audio::musicTrackLabel(*m.track()), s.peak, s.rms));
+        CHECK(std::fabs(s.mean) < 0.004);
+        if (!(s.peak < 1.0f) || !(s.rms > 0.02) || !(std::fabs(s.mean) < 0.004))
+            test::fail(__FILE__, __LINE__, std::format("{}: peak {} rms {} dc {}", audio::musicTrackLabel(*m.track()), s.peak, s.rms, s.mean));
     }
 }
 

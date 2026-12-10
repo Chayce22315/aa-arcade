@@ -13,6 +13,9 @@ constexpr float kClapTail = 0.022f; // the third burst, where the tail begins
 constexpr double kKickSweep = 0.032;  // how quickly the kick's pitch falls (seconds to 1/e)
 constexpr double kKickClick = 0.0025; // ...and its click
 constexpr double kSnareBody = 0.035;  // the snare's tone under the noise
+constexpr double kBassPulseWidth = 0.3; // the bass's pulse wave, high for this share of a cycle...
+constexpr float kPulseHigh = static_cast<float>(2.0 * (1.0 - kBassPulseWidth)); // ...at levels that average
+constexpr float kPulseLow = static_cast<float>(-2.0 * kBassPulseWidth);         // to zero (no DC offset)
 
 // Each type's sound: its default decay (seconds), voices, and a level that evens the types out.
 struct TypeInfo {
@@ -380,7 +383,7 @@ float Instrument::voiceSample(Voice& v) {
         if (def_.type == InstrumentType::Sub) {
             s = sineCycles(v.phase[0]) + 0.18f * sineCycles(2.0 * v.phase[0]);
         } else { // a pulse through a filter that closes after the attack
-            const float pulse = v.phase[0] < 0.3 ? 1.0f : -1.0f;
+            const float pulse = v.phase[0] < kBassPulseWidth ? kPulseHigh : kPulseLow;
             const float coef = std::min(1.0f, lpCoef_ * (0.6f + 1.6f * v.mod));
             v.lp += (pulse - v.lp) * coef;
             v.mod *= modDecay_;
