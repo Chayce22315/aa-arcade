@@ -102,3 +102,32 @@ TEST_CASE(settings_real_numbers_are_plain_decimals_in_any_locale) {
         CHECK_EQ(invalid, std::size_t{1});
     }
 }
+
+TEST_CASE(settings_theme_and_needle_skin_use_the_theme_keys) {
+    namespace render = spindle::render;
+    auto ok = loadSettings(IniDocument::parse("[Display]\ntheme = Paper\nneedle_skin = candy_cane\n"));
+    CHECK(ok.settings.appearance.theme == render::ThemeId::Paper);
+    CHECK(ok.settings.appearance.needleSkin == render::NeedleSkin::CandyCane);
+    CHECK_EQ(ok.invalidCount(), std::size_t{0});
+    auto bad = loadSettings(IniDocument::parse("[Display]\ntheme = pink\nneedle_skin = candy cane\n"));
+    CHECK(bad.settings.appearance.theme == render::ThemeId::Classic);
+    CHECK(bad.settings.appearance.needleSkin == render::NeedleSkin::Classic);
+    CHECK_EQ(bad.invalidCount(), std::size_t{2});
+    // The names written are the theme module's keys, every one of them, and they load back.
+    for (std::size_t i = 0; i < render::kThemeCount; ++i) {
+        Settings s = Settings::defaults();
+        s.appearance.theme = static_cast<render::ThemeId>(i);
+        IniDocument doc;
+        storeSettings(s, doc);
+        CHECK(doc.get("Display", "theme") == std::optional<std::string>(std::string(render::themeKey(s.appearance.theme))));
+        CHECK(loadSettings(IniDocument::parse(doc.serialize())).settings == s);
+    }
+    for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i) {
+        Settings s = Settings::defaults();
+        s.appearance.needleSkin = static_cast<render::NeedleSkin>(i);
+        IniDocument doc;
+        storeSettings(s, doc);
+        CHECK(doc.get("Display", "needle_skin") == std::optional<std::string>(std::string(render::needleSkinKey(s.appearance.needleSkin))));
+        CHECK(loadSettings(IniDocument::parse(doc.serialize())).settings == s);
+    }
+}

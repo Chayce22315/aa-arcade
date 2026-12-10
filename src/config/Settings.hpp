@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "config/IniDocument.hpp"
+#include "render/Theme.hpp"
 
 namespace spindle::config {
 
@@ -44,6 +45,14 @@ struct Settings {
         int maxFps = 0;
         bool operator==(const Display&) const = default;
     } display;
+
+    // [Display] theme and needle_skin. Apart from Display so changing them never re-applies the window.
+    // A choice still locked (arcade/Progress) is drawn as classic.
+    struct Appearance {
+        render::ThemeId theme = render::ThemeId::Classic;
+        render::NeedleSkin needleSkin = render::NeedleSkin::Classic;
+        bool operator==(const Appearance&) const = default;
+    } appearance;
 
     struct Audio {
         int masterVolume = 80;

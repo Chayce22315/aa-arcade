@@ -19,6 +19,8 @@ void Renderer2D::begin(Color clearColor) {
     calls_ = 0;
     frameVertices_ = 0;
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    remap_ = true;
+    if (theme_ && !theme_->identity) clearColor = themeColor(*theme_, clearColor);
     SDL_SetRenderDrawColorFloat(renderer_, clearColor.r, clearColor.g, clearColor.b, 1.0f);
     SDL_RenderClear(renderer_);
 }
@@ -49,6 +51,13 @@ void Renderer2D::prepare(SDL_Texture* texture) {
 int Renderer2D::vertex(float x, float y, Color c, float u, float v0) {
     SDL_Vertex v;
     v.position = {x * current_.scale + current_.offset.x, y * current_.scale + current_.offset.y};
+    if (remap_ && theme_ && !theme_->identity && !batchTexture_) {
+        if (c.r != remapIn_.r || c.g != remapIn_.g || c.b != remapIn_.b || c.a != remapIn_.a) {
+            remapIn_ = c;
+            remapOut_ = themeColor(*theme_, c);
+        }
+        c = remapOut_;
+    }
     v.color = {c.r, c.g, c.b, c.a};
     v.tex_coord = {u, v0};
     vertices_.push_back(v);

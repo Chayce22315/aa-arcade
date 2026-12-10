@@ -201,6 +201,7 @@ add_library(spindle_core STATIC
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
+  src/render/Theme.cpp
   src/render/Layout.cpp
   src/menus/MenuModel.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
@@ -306,6 +307,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
+    tests/TestTheme.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
     tests/TestDailyCode.cpp
