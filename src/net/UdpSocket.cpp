@@ -215,7 +215,7 @@ bool UdpSocket::sendTo(const Endpoint& to, std::span<const std::uint8_t> data) {
     if (len == 0) return false;
     const auto sent = ::sendto(native(handle_), reinterpret_cast<const char*>(data.data()), static_cast<IoLen>(data.size()), 0,
                                reinterpret_cast<const sockaddr*>(&addr), len);
-    return sent == static_cast<decltype(sent)>(data.size());
+    return sent >= 0 && static_cast<std::size_t>(sent) == data.size();
 }
 
 std::optional<Datagram> UdpSocket::receiveFrom() {
