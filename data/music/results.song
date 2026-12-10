@@ -1,0 +1,66 @@
+; spindle song: results (game over and initials). C major, warm and unhurried: well played.
+[song]
+name = results
+bpm = 96
+intro = I
+loop = A B
+
+[instrument pad]
+type = pad
+level = 0.55
+tone = 0.35
+duck = 0.3
+
+[instrument keys]
+type = epiano
+level = 0.5
+tone = 0.4
+
+[instrument sub]
+type = sub
+level = 0.5
+octave = -2
+
+[instrument kick]
+type = kick
+level = 0.55
+tone = 0.4
+
+[instrument snare]
+type = snare
+level = 0.3
+tone = 0.2
+
+[instrument hat]
+type = hat
+level = 0.4
+
+[instrument bell]
+type = bell
+level = 0.42
+tone = 0.45
+
+[section I]
+chords = Cmaj7 Cmaj7
+pad  = x---------------
+keys = x...............
+bell = E6 - - - - - - - G6 - - - - - - - | C6 - - - - - - - - - - - . . . .
+
+[section A]
+chords = Cmaj7 Am7 Fmaj7 G
+pad  = x---------------
+keys = x.....x.........
+sub  = 0-------0-------
+kick = X.........X.....
+hat  = ....x.......x...
+bell = E5 - - - G5 - - - C6 - - - B5 - - - | A5 - - - - - - - E5 - - - - - - - | F5 - - - A5 - - - C6 - - - E6 - - - | D6 - - - - - - - B5 - - - G5 - - -
+
+[section B]
+chords = Em7 Am7 Dm7 G7
+pad  = x---------------
+keys = x.....x...x.....
+sub  = 0-------0-------
+kick = X.........X.....
+snare = ....x.......x...
+hat  = ..x...x...x...x.
+bell = G5 - - - B5 - - - E6 - - - D6 - - - | C6 - - - - - - - A5 - - - - - - - | F5 - - - A5 - - - D6 - - - C6 - - - | B5 - - - D6 - - - G6 - - - F6 - - -

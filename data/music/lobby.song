@@ -1,0 +1,69 @@
+; spindle song: lobby (online rooms). G Dorian, a laid-back swung groove while everyone gathers.
+[song]
+name = lobby
+bpm = 108
+swing = 0.12
+loop = A A B A
+
+[instrument keys]
+type = epiano
+level = 0.5
+tone = 0.45
+
+[instrument pad]
+type = pad
+level = 0.35
+tone = 0.3
+duck = 0.3
+
+[instrument sub]
+type = sub
+level = 0.55
+octave = -2
+duck = 0.5
+
+[instrument kick]
+type = kick
+level = 0.65
+tone = 0.5
+
+[instrument clap]
+type = clap
+level = 0.5
+
+[instrument hat]
+type = hat
+level = 0.5
+
+[instrument arp]
+type = pluck
+level = 0.42
+octave = 1
+tone = 0.4
+
+[instrument bell]
+type = bell
+level = 0.3
+octave = 1
+tone = 0.3
+
+[section A]
+chords = Gm7 C7 Gm7 C7
+keys = ..x...x.....x...
+pad  = x---------------
+sub  = 0-----0-0-------
+kick = X.........X.....
+clap = ....x.......x...
+hat  = x.xxx.xxx.xxx.xx
+arp  = 0...2.1...3.2...
+
+[section B]
+chords = Ebmaj7 D7 Gm7 Gm7
+keys = ..x...x.....x...
+pad  = x---------------
+sub  = 0-----0-0-------
+kick = X.........X.....
+clap = ....x.......x...
+hat  = x.xxx.xxx.xxx.xx
+arp  = 0.1.2.3.2.1.0...
+bell = G5 - - - - - D6 - - - - - Bb5 - - - | A5 - - - - - F#5 - - - - - D5 - - - | G5 - - - Bb5 - - - D6 - - - F6 - - - | D6 - - - - - - - - - - - . . . .

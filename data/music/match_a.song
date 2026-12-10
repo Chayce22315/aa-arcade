@@ -1,0 +1,164 @@
+; spindle song: match A (rounds 1 to 9). A minor, driving.
+; Layers come in with the humans' heat: bass, then the kick, hats and clap, the arp, then the lead.
+; On fire the hot loop takes over at the next section; SPINDLE adds the SPINDLE layer (spindle.song).
+[song]
+name = match A
+bpm = 122
+resume = yes
+intro = I
+loop = A A2 B A2
+hot = C C2 D C2
+hot_at = 0.85
+
+[instrument pad]
+type = pad
+level = 0.55
+tone = 0.35
+duck = 0.5
+
+[instrument keys]
+type = epiano
+level = 0.42
+tone = 0.4
+in = 0.1
+
+[instrument bass]
+type = bass
+level = 0.85
+octave = -1
+tone = 0.45
+in = 0.15
+duck = 0.3
+
+[instrument sub]
+type = sub
+level = 0.6
+octave = -2
+in = 0.3
+duck = 0.7
+
+[instrument kick]
+type = kick
+level = 0.9
+in = 0.3
+
+[instrument clap]
+type = clap
+level = 0.75
+in = 0.55
+
+[instrument hat]
+type = hat
+level = 0.7
+in = 0.45
+
+[instrument ohat]
+type = ohat
+level = 0.6
+in = 0.7
+
+[instrument arp]
+type = pluck
+level = 0.55
+octave = 1
+tone = 0.55
+in = 0.62
+duck = 0.3
+
+[instrument lead]
+type = lead
+level = 0.6
+tone = 0.5
+glide = 0.03
+in = 0.8
+duck = 0.2
+
+[instrument bell]
+type = bell
+level = 0.35
+octave = 1
+in = 0.85
+
+[section I]
+chords = Am*2
+pad  = x---------------
+keys = x.......x.......
+arp  = 0.2.4.2.0.2.4.2.
+
+[section A]
+chords = Am F C G
+pad  = x---------------
+keys = ....x.......x...
+bass = 0.3.0.3.0.3.0.3.
+sub  = 0---------------
+kick = X...x...x...x...
+hat  = ..x...x...x...x.
+clap = ....x.......x...
+arp  = 0.2.4.2.1.2.4.2.
+lead = E5 - - - . . A5 - G5 - E5 - D5 - C5 - | C5 - - - A4 - - - C5 - D5 - . . . . | E5 - - - G5 - - - E5 - D5 - C5 - - - | D5 - - - B4 - - - G4 - - - . . . .
+
+[section A2]
+chords = Am F C G
+pad  = x---------------
+keys = ....x.......x..x
+bass = 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0123
+sub  = 0---------------
+kick = X...x...x...x... | X...x...x...x... | X...x...x...x... | X...x...x...x.x.
+hat  = ..x...x...x...x. | ..x...x...x...x. | ..x...x...x...x. | ..x...x...xxx.xx
+clap = ....x.......x... | ....x.......x... | ....x.......x... | ....x.......x.xx
+arp  = 0.2.4.2.1.2.4.2.
+lead = A5 - - - . . E5 - A5 - B5 - C6 - B5 - | A5 - - - F5 - - - E5 - C5 - . . . . | G5 - - - E5 - G5 - C6 - B5 - G5 - - - | B5 - - - A5 - G5 - D5 - - - . . . .
+
+[section B]
+chords = Dm F G Am
+pad  = x---------------
+keys = x.....x.....x...
+bass = 0..0..0.0..0..3.
+sub  = 0---------------
+kick = X.......x.x..... | X.......x.x..... | X.......x.x..... | X...x...x...xxxx
+hat  = x.x.x.x.x.x.x.x.
+clap = ........x.......
+arp  = 4.2.1.0.4.2.1.0.
+lead = F5 - - - E5 - D5 - A4 - - - . . . . | C5 - - - D5 - F5 - A5 - - - G5 - F5 - | G5 - - - - - - - D5 - - - B4 - - - | C5 - - - B4 - A4 - - - - - . . . .
+
+[section C]
+chords = Am F C G
+pad  = x---------------
+keys = ..x...x...x...x.
+bass = 0.3.0.3.0.3.0.3.
+sub  = 0---------------
+kick = X...x...x...x...
+hat  = xxXxxxXxxxXxxxXx
+ohat = ..x...x...x...x.
+clap = ....x.......x...
+arp  = 0124212401242124
+bell = x.......x.......
+lead = E5 - - - . . A5 - G5 - E5 - D5 - C5 - | C5 - - - A4 - - - C5 - D5 - E5 - G5 - | E5 - - - G5 - - - E5 - D5 - C5 - - - | D5 - - - B4 - D5 - G5 - - - - - . .
+
+[section C2]
+chords = Am F C G
+pad  = x---------------
+keys = ..x...x...x...x.
+bass = 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0.3. | 0.3.0.3.0.3.0123
+sub  = 0---------------
+kick = X...x...x...x... | X...x...x...x... | X...x...x...x... | X...x...x...x.xx
+hat  = xxXxxxXxxxXxxxXx
+ohat = ..x...x...x...x.
+clap = ....x.......x... | ....x.......x... | ....x.......x... | ....x.......xxxx
+arp  = 0124212401242124
+bell = x.......x.......
+lead = A5 - - - . . E5 - A5 - B5 - C6 - B5 - | A5 - - - F5 - - - E5 - C5 - A4 - C5 - | G5 - - - E5 - G5 - C6 - B5 - G5 - - - | B5 - - - A5 - B5 - D6 - - - B5 - . .
+
+[section D]
+chords = F G Em Am
+pad  = x---------------
+keys = x.....x.....x...
+bass = 0..0..0.0..0..3.
+sub  = 0---------------
+kick = X..x..x.X..x..x. | X..x..x.X..x..x. | X..x..x.X..x..x. | X...x...x...xxxx
+hat  = xxXxxxXxxxXxxxXx
+ohat = ..x...x...x...x.
+clap = ....x.......x...
+arp  = 4210421042104210
+bell = x...............
+lead = C6 - - - A5 - F5 - C6 - - - D6 - C6 - | B5 - - - G5 - D5 - B5 - - - D6 - - - | E6 - - - B5 - G5 - E5 - G5 - B5 - - - | C6 - - - B5 - A5 - - - - - E5 - - -
