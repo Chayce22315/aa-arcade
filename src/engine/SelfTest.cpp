@@ -12,6 +12,7 @@
 #include "engine/App.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
+#include "engine/Platform.hpp"
 #include "gameplay/Geometry.hpp"
 #include "menus/Screens.hpp"
 #include "render/Theme.hpp"
@@ -1119,9 +1120,13 @@ void SelfTest::build() {
                M()->field(1).attachedAngles().size() >= 3;
     }, 30);
     everyTheme("match");
-    resize(1560, 720); // a phone's 19.5:9
-    everyTheme("phone");
-    resize(1280, 720);
+    // A phone or tablet's window is its screen and cannot be resized; there the "match" shots already
+    // are the phone layout. On desktop the window plays a phone's 19.5:9.
+    if constexpr (!platform::kMobile) {
+        resize(1560, 720);
+        everyTheme("phone");
+        resize(1280, 720);
+    }
     add("anim: classic again", wear(kLooks[0]));
     add("anim: P1 earns snowed in and long distance (test hook)", once([A] {
         A().awardAchievement(0, arcade::Achievement::SnowedIn);
