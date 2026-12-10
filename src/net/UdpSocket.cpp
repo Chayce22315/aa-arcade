@@ -24,6 +24,8 @@
 #include <unistd.h>
 #endif
 
+#include "net/Protocol.hpp"
+
 namespace spindle::net {
 namespace {
 
@@ -336,6 +338,14 @@ std::optional<HostPort> splitHostPort(std::string_view text) {
         if (ec != std::errc{} || p != portText.data() + portText.size() || value == 0 || value > 65535) return std::nullopt;
         hp.port = static_cast<std::uint16_t>(value);
     }
+    return hp;
+}
+
+std::optional<HostPort> relayAddress(std::string_view setting, std::string_view builtIn) {
+    const std::string_view text = setting.empty() ? builtIn : setting;
+    if (text.empty()) return std::nullopt;
+    auto hp = splitHostPort(text);
+    if (hp && hp->port == 0) hp->port = kDefaultRelayPort;
     return hp;
 }
 

@@ -259,6 +259,18 @@ Everything the game needs is built in. The only download is the optional control
 | `controller_db_url` | `https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/f510b74438d08d7dd55ed06673f473bd1cc28b85/gamecontrollerdb.txt` | text | must serve the exact file pinned inside spindle.exe |
 | `download_timeout` | `10` | 1..60 | seconds |
 
+### [Online]
+
+Online play goes through a relay server (docs/ONLINE.md).
+
+| Key | Default | Valid | Meaning |
+|---|---|---|---|
+| `server` | (empty) | text | relay host or host:port (port 47100 when left out); empty = the built-in relay |
+
+A value that is not `host`, `host:port`, `[ipv6]` or `[ipv6]:port` is reported by the online menu
+and online play stays off until it is fixed. A build made without a built-in relay
+(`SPINDLE_RELAY_ADDRESS` empty, docs/ONLINE.md) needs this set to play online.
+
 ### [System]
 
 | Key | Default | Valid | Meaning |

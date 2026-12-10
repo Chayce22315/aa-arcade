@@ -147,6 +147,11 @@ struct Settings {
         bool operator==(const Accessibility&) const = default;
     } accessibility;
 
+    struct Online {
+        std::string server; // the relay, "host" or "host:port"; empty = the one built in (docs/ONLINE.md)
+        bool operator==(const Online&) const = default;
+    } online;
+
     struct System {
         LogLevelSetting logLevel = LogLevelSetting::Info;
         bool operator==(const System&) const = default;

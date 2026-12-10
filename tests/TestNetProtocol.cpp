@@ -3,11 +3,14 @@
 #include <cstdint>
 #include <vector>
 
+#include "config/IniDocument.hpp"
+#include "config/Settings.hpp"
 #include "gameplay/Match.hpp"
 #include "net/Protocol.hpp"
 #include "net/SimNetwork.hpp"
 #include "net/UdpSocket.hpp"
 #include "net/Wire.hpp"
+#include "spindle/Version.hpp"
 
 using namespace spindle::net;
 
@@ -470,4 +473,29 @@ TEST_CASE(net_udp_loopback) {
 
     CHECK(!client.sendTo(where, std::vector<std::uint8_t>(kMaxDatagram + 1, 0)));
     CHECK(resolveNow("127.0.0.1", 47100).ok);
+}
+
+TEST_CASE(net_relay_address_from_settings) {
+    auto r = relayAddress("relay.example.org", "");
+    REQUIRE(r.has_value());
+    CHECK_EQ(r->host, std::string("relay.example.org"));
+    CHECK_EQ(r->port, kDefaultRelayPort);
+    r = relayAddress("", "built.in:5000");
+    REQUIRE(r.has_value());
+    CHECK_EQ(r->host, std::string("built.in"));
+    CHECK_EQ(r->port, 5000);
+    r = relayAddress("[::1]:6000", "built.in:5000"); // the setting wins
+    REQUIRE(r.has_value());
+    CHECK_EQ(r->host, std::string("::1"));
+    CHECK(!relayAddress("", "").has_value());
+    CHECK(!relayAddress("no such:host", "built.in").has_value());
+    CHECK(spindle::kBuiltInRelay.empty() || relayAddress("", spindle::kBuiltInRelay).has_value());
+
+    using namespace spindle::config;
+    CHECK(Settings::defaults().online.server.empty());
+    const auto loaded = loadSettings(IniDocument::parse("[Online]\nserver = relay.example.org:47100\n"));
+    CHECK_EQ(loaded.settings.online.server, std::string("relay.example.org:47100"));
+    const auto blank = loadSettings(IniDocument::parse("[Online]\nserver =\n"));
+    CHECK(blank.settings.online.server.empty());
+    CHECK(defaultSettingsText().find("[Online]") != std::string::npos);
 }

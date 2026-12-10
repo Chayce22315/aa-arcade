@@ -37,6 +37,18 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
+# Online play (docs/ONLINE.md): the relay server builds on desktop Linux, where it is deployed.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT SPINDLE_MOBILE)
+  set(SPINDLE_RELAY_DEFAULT ON)
+else()
+  set(SPINDLE_RELAY_DEFAULT OFF)
+endif()
+option(SPINDLE_BUILD_RELAY "Build the spindle_relay server and the spindle_net_e2e check" ${SPINDLE_RELAY_DEFAULT})
+set(SPINDLE_RELAY_ADDRESS "" CACHE STRING "The relay built into the game as its default (host or host:port); empty: none")
+if(SPINDLE_RELAY_ADDRESS AND NOT SPINDLE_RELAY_ADDRESS MATCHES "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(:[0-9]+)?$")
+  message(FATAL_ERROR "SPINDLE_RELAY_ADDRESS must be host or host:port, got '${SPINDLE_RELAY_ADDRESS}'")
+endif()
+option(SPINDLE_BUILD_FUZZERS "Build the libFuzzer harnesses in fuzz/ (clang only)" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(Warnings)

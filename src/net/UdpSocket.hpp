@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "net/Transport.hpp"
@@ -72,6 +73,9 @@ struct HostPort {
     std::uint16_t port = 0;
 };
 std::optional<HostPort> splitHostPort(std::string_view text);
+// The relay to use: the [Online] server setting, else the one built in (spindle::kBuiltInRelay), with
+// port 47100 when none is given. nullopt when that text is empty or not a valid host[:port].
+std::optional<HostPort> relayAddress(std::string_view setting, std::string_view builtIn);
 
 // A lookup on a worker thread. The thread is detached and owns its own state, so dropping a Resolver
 // while a slow lookup is still running never blocks.
