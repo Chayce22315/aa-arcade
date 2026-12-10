@@ -133,13 +133,17 @@ public:
     const bots::BotController* bot(int station) const { return bots_[static_cast<std::size_t>(station)].get(); }
 
     // High scores. The platform loads the tables at boot and tells the machine today's local date.
-    // What the live music should do now: calm on attract, building with the humans' fire meters in a
-    // match, full while one of them is on fire.
+    // What the live music should do now (docs/MUSIC.md): the title song on attract; in a match the
+    // layers build with the humans' fire meters, the hot sections play while one of them is on fire and
+    // the SPINDLE layer joins at the SPINDLE rank; boss rounds, the round end screen and the results
+    // have their own songs.
     struct MusicCue {
         audio::MusicScene scene = audio::MusicScene::Off;
         float intensity = 0.0f;
         audio::MusicFlavor flavor = audio::MusicFlavor::Normal; // the mode's colour on the match music
+        bool late = false;                                      // round kLateMusicRound and on: match B
     };
+    static constexpr int kLateMusicRound = 10;
     MusicCue musicCue() const;
 
     // Replays (docs/RULES.md "Replays"): the build id written into new ones, and each mode's record game.
