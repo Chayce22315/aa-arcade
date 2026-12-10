@@ -469,24 +469,30 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     if (serviceOpen_) return {MusicScene::Off, 0.0f};
     switch (state_) {
     case ArcadeState::Attract:
-    case ArcadeState::InsertCoin:
-    case ArcadeState::GameOver: return {settings_.audio.attractSound || state_ == ArcadeState::GameOver ? MusicScene::Attract : MusicScene::Off, 0.0f};
+    case ArcadeState::InsertCoin: return {settings_.audio.attractSound ? MusicScene::Title : MusicScene::Off, 0.0f};
+    case ArcadeState::GameOver:
+    case ArcadeState::Initials: return {MusicScene::Results, 0.0f};
     case ArcadeState::Vote: return {MusicScene::Match, 0.3f};
-    case ArcadeState::Initials: return {MusicScene::Match, 0.2f};
     case ArcadeState::Playing: break;
     }
     const audio::MusicFlavor flavor = musicFlavor(currentMode_);
-    if (!match_ || suspended_ || pausedForDisconnect()) return {MusicScene::Match, 0.0f, flavor};
-    if (match_->phase() == gameplay::MatchPhase::Tally || match_->over()) return {MusicScene::Match, 0.25f, flavor};
+    const bool late = match_ && match_->round() >= kLateMusicRound;
+    if (!match_ || suspended_ || pausedForDisconnect()) return {MusicScene::Match, 0.0f, flavor, late};
+    if (match_->over()) return {MusicScene::Results, 0.0f, flavor, late};
+    if (match_->phase() == gameplay::MatchPhase::Tally) return {MusicScene::Tally, 0.0f, flavor, late};
+    const MusicScene scene = match_->bossRound() ? MusicScene::Boss : MusicScene::Match;
     const std::uint64_t now = match_->tickCount();
     float heat = 0.0f;
+    bool onFire = false;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !match_->stationInRound(s)) continue;
+        if (match_->participant(s) && match_->participant(s)->style.spindle()) return {scene, audio::kSpindleIntensity, flavor, late};
         const gameplay::Playfield& f = match_->field(s);
-        if (f.onFire(now) || (match_->participant(s) && match_->participant(s)->style.spindle())) return {MusicScene::Match, 1.0f, flavor};
+        onFire = onFire || f.onFire(now);
         heat = std::max(heat, static_cast<float>(f.comboFill()));
     }
-    return {MusicScene::Match, 0.4f + 0.38f * heat, flavor};
+    if (onFire) return {scene, audio::kOnFireIntensity, flavor, late};
+    return {scene, 0.4f + 0.38f * heat, flavor, late};
 }
 
 audio::MusicFlavor musicFlavor(gameplay::ModeId mode) {

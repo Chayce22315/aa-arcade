@@ -45,7 +45,7 @@ player colours and **make levels** (the level editor, docs/RULES.md "Level edito
 | keybinds | Select an action (fire, start, left, right per station, then the cabinet keys), then press the new key. Also "keyboard per station" and, per station, the keyboard it listens to (select, then press any key on that keyboard; left resets it to any keyboard). |
 | display test | Square grid, diagonals, the four station circles with moving needles, resolution, renderer, vsync and frame time. |
 | video | Resolution (auto or any mode the monitor reports), fullscreen mode, vsync, reduce flashes, player colours, theme and needles (previewed live; a locked one reads "(locked: classic)"), monitor, frame cap; "apply now" previews it. |
-| sound test | Plays each sound (including the powerup, shield, ignite and burn sounds); shows the audio device or "unavailable (silent)". |
+| sound test | Plays each sound (including the powerup, shield, ignite and burn sounds); the jukebox ("music: ..." rows) plays each song, the match songs at a few intensities, until chosen again or the page is left; shows the audio device or "unavailable (silent)". |
 | volumes | Master, game sounds, coin and menu sounds (heard while changing), attract sound. |
 | game settings | Tries, round time limit, rotation speed, needle speed, ready delay, start round, level seed, powerups on/off and each ring type (shield, skip, slim, mend, heat, purge, swift, gold, ghost) on/off, the fire meter on/off, the combo to catch fire, seconds on fire, the combo chain window, and the round end screen (full / short / off). |
 | coin settings | Free play, credits per coin, credits per player, max credits, vote time, game over time, initials time, exit hold (0 = locked cabinet). |

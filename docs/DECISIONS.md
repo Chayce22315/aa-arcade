@@ -208,12 +208,20 @@ achievement is not earned.
 **"What's new" is shown once per version.** The card's lines are embedded (`data/whats_new.txt`) and the
 version that was shown is kept in `bookkeeping.ini`, where clearing the counters leaves it alone.
 
-**The music is synthesized live.** A step sequencer with five layers (pad, bass, kick and snare, hats,
-lead) renders in the audio callback, so it costs no WAV loops in the executable and reacts the moment a
-player catches fire. The arcade machine only says where the music should head (`musicCue`: a scene and
-an intensity from the humans' fire meters); the synth fades its layers towards that. It is pure code,
-so the tests render it to check it never clips and stays finite. The sound itself is a starting point
-to be tuned by ear.
+**The music is synthesized live.** Songs render in the audio callback, so they cost no WAV loops in the
+executable and react the moment a player catches fire. The arcade machine only says where the music should
+head (`musicCue`: a scene, an intensity from the humans' fire meters, the mode's flavour); the synth
+crossfades to that scene's song and fades its layers towards the intensity. It is pure code, so the tests
+render every song to check it never clips, stays finite and has no DC offset. The mix is tuned by ear.
+
+**Songs are data, the synth is small (1.2.1).** Each song is a `.song` text (docs/MUSIC.md) of sections,
+one chord per bar, and per-instrument step patterns that name chord tones rather than notes where they
+can. Chord tones let one pattern serve many bars, let a mode's chord colour apply everywhere, and let the
+SPINDLE layer be one short file merged into three songs at load time, following their chords and clock.
+The match songs resume after a round end screen instead of starting over, so the music carries the
+match; everything else starts at its top. A soft limiter on the music bus keeps the rare peak below 1
+without touching the normal mix. Voices that take over a sounding voice keep its level and phase, so a
+retriggered bass never clicks.
 
 **Replays record every press, CPUs included.** Re-running the CPUs would make a replay depend on the bot
 script and its random numbers staying the same; recording their presses means the match itself (already
@@ -268,10 +276,9 @@ combo, each ring has its own pickup, the ready pause counts in, and a touch shat
 rank-up and rank-down chirps play only for human stations (and in the demo): four CPUs climbing ranks
 would never stop chirping. The SPINDLE sting plays for everyone; it is rare and it should be heard.
 
-**One music loop, coloured per mode.** Instead of more tracks, the live synth takes a flavour: blitz is
-faster, chaos wobbles, the daily challenge is slower with major chords and a swing. A flavour changes on a
-step boundary so the beat never stumbles, and swing evens out over each pair of steps, so a loop is still
-exactly four bars.
+**The songs are coloured per mode.** Whatever plays takes a flavour: blitz is faster, chaos wobbles, the
+daily challenge is slower with brighter chords and a swing. A flavour changes on a step boundary so the
+beat never stumbles, and swing evens out over each pair of steps, so a bar keeps its length.
 
 **Boss rounds pay double instead of being a separate mode (1.2).** Every 10th round of battle, marathon
 and one shot is harder (fast reversals, more needles in, no rings) and every score in it doubles, so a

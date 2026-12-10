@@ -1,0 +1,53 @@
+; spindle song: tally (the round end screen). A minor like match A, so the hand-off is smooth: the
+; scores count up over a rising bell and a light beat.
+[song]
+name = tally
+bpm = 122
+loop = A B
+
+[instrument pad]
+type = pad
+level = 0.45
+tone = 0.4
+duck = 0.4
+
+[instrument bell]
+type = bell
+level = 0.4
+octave = 1
+tone = 0.5
+
+[instrument sub]
+type = sub
+level = 0.5
+octave = -2
+duck = 0.6
+
+[instrument kick]
+type = kick
+level = 0.7
+
+[instrument hat]
+type = hat
+level = 0.55
+
+[instrument snare]
+type = snare
+level = 0.35
+
+[section A]
+chords = Am F G E
+pad  = x---------------
+bell = 0.1.2.3.4.5.6.7.
+sub  = 0---------------
+kick = X.......X.......
+hat  = ..x...x...x...x.
+
+[section B]
+chords = Am F G E7
+pad  = x---------------
+bell = 0.1.2.3.4.5.6.7. | 0.1.2.3.4.5.6.7. | 0.1.2.3.4.5.6.7. | 7.6.5.4.3.2.1.0.
+sub  = 0---------------
+kick = X.......X.......
+hat  = ..x...x...x...x.
+snare = ....x.......x... | ....x.......x... | ....x.......x... | ....x...x.x.xxxx

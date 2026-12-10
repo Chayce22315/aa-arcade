@@ -68,6 +68,8 @@ public:
     bool isOpen() const { return open_; }
     // The theme being edited (classic while it is locked): the menu is drawn in it, a live preview.
     render::ThemeId previewTheme() const;
+    // The sound test's jukebox: the song it is playing, which overrides the machine's music.
+    std::optional<arcade::ArcadeMachine::MusicCue> jukeboxCue() const;
     void update(const input::TickInput& in, double dt);
     // Same as the back key: leaves a sub page; on the main page moves to "save & exit".
     void back();
@@ -134,6 +136,7 @@ private:
     bool rebuildPending_ = false;
     bool playerMode_ = false; // opened from the phone gear: one page, leaving saves // rebuild the page on the next update (never from inside one of its items)
     double confirmTime_ = 0.0;
+    int jukebox_ = -1; // index into audio::jukeboxTracks(), -1 = off
     double backHeld_ = 0.0;
     std::string notice_;
     double noticeTime_ = 0.0;

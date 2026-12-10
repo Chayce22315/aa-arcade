@@ -55,6 +55,22 @@ TEST_CASE(wav_rejects_malformed_files) {
     CHECK(!audio::parseWav(bad, &err));
 }
 
+TEST_CASE(wav_encodes_16_bit_mono_that_parses_back) {
+    audio::PcmClip clip;
+    clip.sampleRate = 22050;
+    clip.samples = {0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 3.0f, -3.0f, std::nanf("")};
+    const auto bytes = audio::encodeWav(clip);
+    CHECK_EQ(bytes.size(), std::size_t{44 + 2 * 8});
+    std::string err;
+    const auto back = audio::parseWav(bytes, &err);
+    REQUIRE(back.has_value());
+    CHECK_EQ(back->sampleRate, 22050);
+    REQUIRE(back->samples.size() == 8);
+    const float expect[8] = {0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.0f, -1.0f, 0.0f}; // clamped, NaN silent
+    for (std::size_t i = 0; i < 8; ++i) CHECK_NEAR(back->samples[i], expect[i], 1e-4);
+    CHECK_EQ(audio::encodeWav({}).size(), std::size_t{44});
+}
+
 TEST_CASE(wav_every_embedded_sound_parses) {
     for (const auto& info : audio::kSounds) {
         auto bytes = assets::findEmbedded(info.file);

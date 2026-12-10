@@ -1,0 +1,37 @@
+; spindle song: the SPINDLE layer. Not played alone: it is laid over the match and boss songs and
+; follows their chords (chord tones only, so it fits any key). It comes in only at the SPINDLE rank.
+[song]
+name = spindle
+bpm = 120
+loop = L
+
+[instrument shimmer]
+type = bell
+level = 0.5
+octave = 2
+tone = 0.6
+
+[instrument rush]
+type = pluck
+level = 0.5
+octave = 2
+tone = 0.8
+decay = 0.5
+
+[instrument choir]
+type = pad
+level = 0.45
+octave = 1
+tone = 0.7
+
+[instrument sparkle]
+type = sleigh
+level = 0.35
+tone = 0.9
+
+[section L]
+chords = C
+shimmer  = 0..2..4..2..3..4
+rush     = 0123432101234321
+choir    = x---------------
+sparkle  = x.xxx.xxx.xxx.xX

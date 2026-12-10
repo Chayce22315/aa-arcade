@@ -77,6 +77,7 @@ void ServiceMenu::close(bool save) {
         host_.previewVolumes(host_.currentSettings().audio);
     }
     open_ = false;
+    jukebox_ = -1;
     host_.arcadeMachine().setServiceOpen(false);
     log::info("service: menu closed ({})", save ? "saved" : "discarded");
 }
@@ -84,6 +85,17 @@ void ServiceMenu::close(bool save) {
 std::string ServiceMenu::selectedLabel() const {
     if (page_.items().empty()) return {};
     return page_.items()[static_cast<std::size_t>(page_.selected())].label;
+}
+
+std::optional<arcade::ArcadeMachine::MusicCue> ServiceMenu::jukeboxCue() const {
+    const auto tracks = audio::jukeboxTracks();
+    if (!open_ || jukebox_ < 0 || static_cast<std::size_t>(jukebox_) >= tracks.size()) return std::nullopt;
+    const auto& track = tracks[static_cast<std::size_t>(jukebox_)];
+    arcade::ArcadeMachine::MusicCue cue;
+    cue.scene = track.scene;
+    cue.intensity = track.intensity;
+    cue.late = track.late;
+    return cue;
 }
 
 bool ServiceMenu::confirm(const std::string& key) {
@@ -242,6 +254,7 @@ void ServiceMenu::addAppearanceItems(std::vector<MenuItem>& items) {
 render::ThemeId ServiceMenu::previewTheme() const { return host_.arcadeMachine().resolveTheme(edit_.appearance.theme); }
 
 void ServiceMenu::show(PageId id) {
+    if (id != PageId::SoundTest) jukebox_ = -1;
     pageId_ = id;
     pendingConfirm_.clear();
     backHeld_ = 0.0;
@@ -450,6 +463,15 @@ void ServiceMenu::build(PageId id) {
         for (const auto& info : audio::kSounds) {
             const audio::SoundId sound = info.id;
             items.push_back(actionItem(std::string(info.label), [this, sound] { host_.playSound(sound); }));
+        }
+        const auto tracks = audio::jukeboxTracks();
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            const int index = static_cast<int>(i);
+            MenuItem song = actionItem(
+                "music: " + std::string(tracks[i].label), [this, index] { jukebox_ = jukebox_ == index ? -1 : index; },
+                [this, index] { return std::string(jukebox_ == index ? "playing" : ""); });
+            song.separatorBefore = i == 0;
+            items.push_back(std::move(song));
         }
         MenuItem dev;
         dev.label = "device";

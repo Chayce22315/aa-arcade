@@ -1,0 +1,97 @@
+; spindle song: festive (the Christmas event). G major with sleigh bells: an original tune (A, B), then
+; an arrangement of "Deck the Halls" (traditional Welsh, public domain) in D1 and D2.
+[song]
+name = festive
+bpm = 132
+intro = I
+loop = A B D1 D2
+
+[instrument sleigh]
+type = sleigh
+level = 0.55
+
+[instrument bell]
+type = bell
+level = 0.45
+tone = 0.45
+
+[instrument keys]
+type = epiano
+level = 0.4
+tone = 0.4
+
+[instrument pad]
+type = pad
+level = 0.35
+tone = 0.4
+duck = 0.3
+
+[instrument bass]
+type = bass
+level = 0.75
+octave = -1
+tone = 0.35
+duck = 0.3
+
+[instrument kick]
+type = kick
+level = 0.7
+
+[instrument snare]
+type = snare
+level = 0.45
+
+[instrument arp]
+type = pluck
+level = 0.4
+octave = 1
+tone = 0.6
+
+[section I]
+chords = G D7
+sleigh = x.x.x.x.x.x.x.xX
+bell   = x---------------
+pad    = x---------------
+
+[section A]
+chords = G Em C D
+sleigh = x.x.x.x.x.x.x.x.
+keys   = ..x...x...x...x.
+pad    = x---------------
+bass   = 0.3.0.3.0.3.0.3.
+kick   = X...x...x...x...
+snare  = ....x.......x...
+arp    = 0.1.2.4.2.1.2.4.
+bell   = B4 - D5 - G5 - - - F#5 - E5 - D5 - - - | E5 - - - D5 - B4 - G4 - - - . . . . | C5 - E5 - G5 - - - A5 - G5 - E5 - - - | F#5 - - - E5 - D5 - A4 - - - . . . .
+
+[section B]
+chords = C D Bm Em
+sleigh = x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.xxxxxxxX
+keys   = ..x...x...x...x.
+pad    = x---------------
+bass   = 0.3.0.3.0.3.0.3.
+kick   = X...x...x...x...
+snare  = ....x.......x... | ....x.......x... | ....x.......x... | ....x...x.x.xxxx
+arp    = 0.1.2.4.2.1.2.4.
+bell   = E5 - E5 - E5 - - - D5 - C5 - B4 - - - | A4 - B4 - C5 - D5 - . . A4 - D5 - - - | F#5 - - - D5 - B4 - F#4 - - - B4 - - - | G5 - - - F#5 - E5 - D5 - - - E5 - - -
+
+[section D1]
+chords = G G D7 G G G D7 G
+sleigh = x.x.x.x.x.x.x.x.
+keys   = x...x...x...x...
+pad    = x---------------
+bass   = 0...3...0...3...
+kick   = X.......x.......
+snare  = ....x.......x...
+bell   = D5 - - - - - C5 - B4 - - - A4 - - - | G4 - - - A4 - - - B4 - - - G4 - - - | A4 - B4 - C5 - A4 - B4 - - - - - A4 - | G4 - - - F#4 - - - G4 - - - - - - - | D5 - - - - - C5 - B4 - - - A4 - - - | G4 - - - A4 - - - B4 - - - G4 - - - | A4 - B4 - C5 - A4 - B4 - - - - - A4 - | G4 - - - F#4 - - - G4 - - - - - - -
+
+[section D2]
+chords = D G A7 D G Em C G
+sleigh = x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.x.x.x.x. | x.x.x.x.xxxxxxxX
+keys   = x...x...x...x...
+pad    = x---------------
+bass   = 0...3...0...3...
+kick   = X...x...x...x...
+snare  = ....x.......x... | ....x.......x... | ....x.......x... | ....x.......x... | ....x.......x... | ....x.......x... | ....x.......x... | ....x...x.x.xxxx
+arp    = 0.1.2.4.2.1.2.4.
+bell   = A4 - - - - - B4 - C5 - - - A4 - - - | B4 - - - - - C5 - D5 - - - A4 - - - | B4 - C#5 - D5 - - - E5 - F#5 - G5 - - - | F#5 - - - E5 - - - D5 - - - - - - - | D5 - - - - - C5 - B4 - - - A4 - - - | G4 - - - A4 - - - B4 - - - G4 - - - | E5 - E5 - E5 - E5 - D5 - - - - - C5 - | B4 - - - A4 - - - G4 - - - - - - -

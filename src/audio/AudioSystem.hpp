@@ -32,10 +32,12 @@ public:
     void setVolumes(const config::Settings::Audio& volumes);
     void play(SoundId id);
     // Where the live music should head (read by the audio thread on its next buffer).
-    void setMusic(MusicScene scene, float intensity, MusicFlavor flavor = MusicFlavor::Normal) {
+    // late: match B (round 10 and on).
+    void setMusic(MusicScene scene, float intensity, MusicFlavor flavor = MusicFlavor::Normal, bool late = false) {
         musicScene_.store(static_cast<int>(scene));
         musicIntensity_.store(intensity);
         musicFlavor_.store(static_cast<int>(flavor));
+        musicLate_.store(late);
     }
 
     bool available() const { return stream_ != nullptr; }
@@ -66,6 +68,7 @@ private:
     std::atomic<int> musicScene_{static_cast<int>(MusicScene::Off)};
     std::atomic<float> musicIntensity_{0.0f};
     std::atomic<int> musicFlavor_{static_cast<int>(MusicFlavor::Normal)};
+    std::atomic<bool> musicLate_{false};
     MusicSynth synth_{kSampleRate}; // audio thread only
     std::string deviceName_;
     int clipsLoaded_ = 0;

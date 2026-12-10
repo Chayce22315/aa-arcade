@@ -157,6 +157,16 @@ set(SPINDLE_EMBEDDED_FILES
   audio/boss_round.wav
   art/flame.png
   packs/starter.pack
+  music/title.song
+  music/lobby.song
+  music/match_a.song
+  music/match_b.song
+  music/boss.song
+  music/tally.song
+  music/results.song
+  music/practice.song
+  music/festive.song
+  music/spindle.song
   whats_new.txt)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
@@ -176,6 +186,9 @@ add_library(spindle_core STATIC
   src/assets/PngInfo.cpp
   ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   src/audio/Wav.cpp
+  src/audio/Song.cpp
+  src/audio/Instrument.cpp
+  src/audio/SongPlayer.cpp
   src/audio/MusicSynth.cpp
   src/collision/Collision.cpp
   src/scripting/LuaSandbox.cpp
@@ -342,4 +355,12 @@ if(SPINDLE_BUILD_TESTS)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
   add_test(NAME spindle_tests COMMAND spindle_tests)
+
+  # Renders WAV previews of every song (docs/MUSIC.md).
+  add_executable(spindle_music_preview tools/music_preview.cpp)
+  target_link_libraries(spindle_music_preview PRIVATE spindle_core)
+  spindle_set_warnings(spindle_music_preview)
+  if(MINGW)
+    target_link_options(spindle_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
 endif()
