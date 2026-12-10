@@ -308,6 +308,13 @@ void App::handleArcadeEvents() {
         case arcade::ArcadeEventType::SaveHighScores: saveHighScores(); break;
         case arcade::ArcadeEventType::SaveProgress: progressDirty_ = true; break; // once per tick, however many
         case arcade::ArcadeEventType::SaveReplay: saveReplay(e.mode); break;
+        case arcade::ArcadeEventType::SaveAppearance: { // a theme chosen outside the service menu: only that changes
+            settings_.appearance = arcade_->settings().appearance;
+            config::storeSettings(settings_, settingsDoc_);
+            std::string err;
+            if (!config::writeFileAtomic(paths_.settings(), settingsDoc_.serialize(), &err)) log::error("settings: save failed: {}", err);
+            break;
+        }
         case arcade::ArcadeEventType::JoinRefused: audio_.play(audio::SoundId::MenuMove); break;
         default: break;
         }

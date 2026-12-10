@@ -112,3 +112,101 @@ TEST_CASE(progress_round_trips_through_its_ini_and_resets) {
     CHECK(r == Progress{});
     CHECK_EQ(r.earnedCount(), 0);
 }
+
+TEST_CASE(progress_the_1_2_1_achievements_keep_their_keys) {
+    // progress.ini and Game Center read these keys: they never change.
+    CHECK_EQ(arcade::kAchievementCount, std::size_t{20});
+    CHECK_EQ(arcade::achievementInfo(Achievement::LongDistance).key, std::string_view("long_distance"));
+    CHECK_EQ(arcade::achievementInfo(Achievement::PurplePatch).key, std::string_view("purple_patch"));
+    CHECK_EQ(arcade::achievementInfo(Achievement::SnowedIn).key, std::string_view("snowed_in"));
+    CHECK_EQ(arcade::achievementInfo(Achievement::Unwrapped).key, std::string_view("unwrapped"));
+    CHECK_EQ(arcade::achievementInfo(Achievement::DoorOpener).key, std::string_view("door_opener"));
+    CHECK_EQ(arcade::achievementInfo(Achievement::AllWrappedUp).key, std::string_view("all_wrapped_up"));
+    for (std::size_t i = 0; i < arcade::kAchievementCount; ++i) {
+        const auto info = arcade::achievementInfo(static_cast<Achievement>(i));
+        CHECK(!info.key.empty() && !info.name.empty() && !info.blurb.empty());
+        for (std::size_t k = 0; k < i; ++k) CHECK(arcade::achievementInfo(static_cast<Achievement>(k)).key != info.key);
+    }
+}
+
+TEST_CASE(progress_purple_patch_counts_spindle_ranks_over_the_cabinets_life) {
+    Progress p;
+    StationProgress s;
+    s.spindles = 9;
+    CHECK(p.update(s).empty());
+    p.addMatch(s, 0);
+    CHECK_EQ(p.stats().spindles, std::uint64_t{9});
+    CHECK(!p.earned(Achievement::PurplePatch));
+    StationProgress next;
+    next.spindles = 1; // the tenth, live during the next match
+    const auto got = p.update(next);
+    REQUIRE(got.size() == std::size_t{1});
+    CHECK(got[0] == Achievement::PurplePatch);
+    CHECK(p.unlocked(arcade::unlockTheme(render::ThemeId::Spindle)));
+    // The unwired 1.2.1 achievements are never earned by play alone.
+    StationProgress big;
+    big.needles = 5000;
+    big.round = 99;
+    big.score = 1'000'000;
+    big.spindles = 50;
+    p.update(big);
+    p.addMatch(big, 98);
+    for (Achievement a : {Achievement::LongDistance, Achievement::SnowedIn, Achievement::Unwrapped, Achievement::DoorOpener, Achievement::AllWrappedUp})
+        CHECK(!p.earned(a));
+}
+
+TEST_CASE(progress_themes_and_skins_unlock_and_open_for_christmas) {
+    using render::NeedleSkin;
+    using render::ThemeId;
+    Progress p;
+    // Free from the start.
+    for (ThemeId t : {ThemeId::Classic, ThemeId::Midnight, ThemeId::Paper, ThemeId::Sunset, ThemeId::Phosphor}) CHECK(p.themeAvailable(t, false));
+    CHECK(p.skinAvailable(NeedleSkin::Classic, false) && p.skinAvailable(NeedleSkin::Neon, false));
+    // Gated.
+    CHECK(!p.themeAvailable(ThemeId::Spindle, false) && !p.themeAvailable(ThemeId::Festive, false));
+    CHECK(!p.skinAvailable(NeedleSkin::Gold, false) && !p.skinAvailable(NeedleSkin::CandyCane, false));
+    // The Christmas event opens the seasonal ones only, and only while it runs.
+    CHECK(p.themeAvailable(ThemeId::Festive, true) && p.skinAvailable(NeedleSkin::CandyCane, true));
+    CHECK(!p.themeAvailable(ThemeId::Spindle, true) && !p.skinAvailable(NeedleSkin::Gold, true));
+    // Six figures unlocks gold needles; snowed in keeps the seasonal pair for good.
+    StationProgress s;
+    s.score = 100'000;
+    p.update(s);
+    CHECK(p.skinAvailable(NeedleSkin::Gold, false));
+    const auto snowed = p.earn(Achievement::SnowedIn);
+    REQUIRE(snowed.size() == std::size_t{1});
+    CHECK(p.earn(Achievement::SnowedIn).empty()); // once
+    CHECK(p.themeAvailable(ThemeId::Festive, false) && p.skinAvailable(NeedleSkin::CandyCane, false));
+    CHECK_EQ(arcade::unlockText(arcade::achievementInfo(Achievement::SnowedIn)), std::string("festive theme + candy cane needles"));
+    CHECK_EQ(arcade::unlockText(arcade::achievementInfo(Achievement::HotHands)), std::string("blue flames"));
+    CHECK_EQ(arcade::unlockText(arcade::achievementInfo(Achievement::FirstPin)), std::string());
+    // Looks still unlock as before.
+    CHECK(!p.unlocked(arcade::unlockLook(Look::BlueFlames)));
+    CHECK(p.unlocked(arcade::Unlock{}));
+}
+
+TEST_CASE(progress_pickers_cycle_over_available_choices_only) {
+    using render::NeedleSkin;
+    using render::ThemeId;
+    Progress p;
+    CHECK(p.cycleTheme(ThemeId::Classic, 1, false) == ThemeId::Midnight);
+    CHECK(p.cycleTheme(ThemeId::Phosphor, 1, false) == ThemeId::Classic); // festive and spindle are skipped
+    CHECK(p.cycleTheme(ThemeId::Classic, -1, false) == ThemeId::Phosphor);
+    CHECK(p.cycleTheme(ThemeId::Phosphor, 1, true) == ThemeId::Festive);
+    CHECK(p.cycleTheme(ThemeId::Spindle, 1, false) == ThemeId::Classic); // from a locked one
+    CHECK(p.cycleSkin(NeedleSkin::Neon, 1, false) == NeedleSkin::Classic);
+    CHECK(p.cycleSkin(NeedleSkin::Neon, 1, true) == NeedleSkin::CandyCane);
+    CHECK(p.cycleSkin(NeedleSkin::Classic, -1, false) == NeedleSkin::Neon);
+}
+
+TEST_CASE(progress_spindles_round_trip_through_the_ini) {
+    Progress p;
+    StationProgress s;
+    s.spindles = 4;
+    p.addMatch(s, 0);
+    p.earn(Achievement::SnowedIn);
+    const Progress back = Progress::parse(config::IniDocument::parse(p.serialize()));
+    CHECK(back == p);
+    CHECK_EQ(back.stats().spindles, std::uint64_t{4});
+    CHECK(back.earned(Achievement::SnowedIn));
+}

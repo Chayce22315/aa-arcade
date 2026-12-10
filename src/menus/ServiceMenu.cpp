@@ -193,7 +193,7 @@ void ServiceMenu::addLookItems(std::vector<MenuItem>& items, bool unlockedOnly) 
             if (open) return std::string(host_.arcadeMachine().progress().lookOn(look) ? "on" : "off");
             for (std::size_t k = 0; k < arcade::kAchievementCount; ++k) {
                 const auto info = arcade::achievementInfo(static_cast<arcade::Achievement>(k));
-                if (info.unlocks == look) return std::format("locked - {}", info.blurb);
+                if (info.grants(arcade::unlockLook(look))) return std::format("locked - {}", info.blurb);
             }
             return std::string("locked");
         };

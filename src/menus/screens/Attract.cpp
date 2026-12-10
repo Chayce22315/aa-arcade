@@ -225,7 +225,7 @@ void drawAchievementToasts(const ScreenContext& c) {
         const float a = std::min(in, out);
         const auto info = arcade::achievementInfo(t->achievement);
         const std::string name(info.name);
-        const std::string unlock = info.unlocks ? std::format("unlocked: {}", arcade::lookName(*info.unlocks)) : std::string();
+        const std::string unlock = info.grantsAnything() ? std::format("unlocked: {}", arcade::unlockText(info)) : std::string();
         const float w = col.w - px(c, 40), pad = px(c, 10);
         const float labelCap = capPx(c, 14), nameCap = fitCap(name, w - px(c, 24), capPx(c, 24));
         const float unlockCap = unlock.empty() ? 0.0f : fitCap(unlock, w - px(c, 24), capPx(c, 15));

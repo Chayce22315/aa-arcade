@@ -50,7 +50,8 @@ struct ArcadeInput {
     int serviceCredits = 0;
 };
 
-enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay };
+enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay,
+                             SaveAppearance }; // SaveAppearance: settings().appearance changed in the machine; save it
 
 struct ArcadeEvent {
     ArcadeEventType type = ArcadeEventType::Sound;
@@ -154,6 +155,17 @@ public:
     static constexpr double kReplayMaxTime = 75.0;
 
     void setProgress(Progress p) { progress_ = std::move(p); }
+    // The Christmas event: while it runs the seasonal theme and needle skin are open to everyone.
+    void setChristmasActive(bool on) { christmasActive_ = on; }
+    bool christmasActive() const { return christmasActive_; }
+    // What is drawn: the wanted theme or skin, or classic while it is locked (arcade/Progress).
+    render::ThemeId resolveTheme(render::ThemeId wanted) const;
+    render::NeedleSkin resolveSkin(render::NeedleSkin wanted) const;
+    render::ThemeId theme() const { return resolveTheme(settings_.appearance.theme); }
+    render::NeedleSkin needleSkin() const { return resolveSkin(settings_.appearance.needleSkin); }
+    // A theme row outside the service menu (the pause menu): steps to the next available theme,
+    // plays the switch sound and emits SaveAppearance so the platform writes settings.ini.
+    render::ThemeId stepTheme(int dir);
     // The gauntlet's level pack (the built-in starter pack until the operator picks another).
     void setGauntletPack(gameplay::LevelPack pack);
     // Level editor test play (docs/RULES.md "Level editor"): station 1 plays one level alone, from the
@@ -268,6 +280,8 @@ private:
     void maybeKeepReplay();
     std::array<std::optional<Toast>, gameplay::kMaxStations> toasts_{};
     std::array<std::vector<Achievement>, gameplay::kMaxStations> toastQueue_{};
+    std::array<int, gameplay::kMaxStations> spindles_{}; // SPINDLE ranks reached this match (purple patch)
+    bool christmasActive_ = false;
     StationProgress stationProgress(int station) const;
     void earned(int station, const std::vector<Achievement>& list);
     void updateProgress();

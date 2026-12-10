@@ -49,6 +49,26 @@ void ArcadeMachine::applySettings(const config::Settings& settings) {
     updatePause();
 }
 
+render::ThemeId ArcadeMachine::resolveTheme(render::ThemeId wanted) const {
+    return progress_.themeAvailable(wanted, christmasActive_) ? wanted : render::ThemeId::Classic;
+}
+
+render::NeedleSkin ArcadeMachine::resolveSkin(render::NeedleSkin wanted) const {
+    return progress_.skinAvailable(wanted, christmasActive_) ? wanted : render::NeedleSkin::Classic;
+}
+
+render::ThemeId ArcadeMachine::stepTheme(int dir) {
+    const render::ThemeId next = progress_.cycleTheme(theme(), dir, christmasActive_);
+    if (next != settings_.appearance.theme) {
+        settings_.appearance.theme = next;
+        sound(audio::SoundId::ThemeSwitch);
+        ArcadeEvent e;
+        e.type = ArcadeEventType::SaveAppearance;
+        events_.push_back(e);
+    }
+    return next;
+}
+
 double ArcadeMachine::voteTimeLeft() const {
     if (state_ != ArcadeState::Vote || votePhase_ != VotePhase::Voting) return 0.0;
     return vote_.timeLeft();
@@ -275,6 +295,7 @@ void ArcadeMachine::startMatch(gameplay::ModeId mode) {
     log::info("arcade: {} {} match started: {} human(s), {} bot(s), seed {}", gameplay::modeKey(mode), players::gameModeName(lineup_.mode),
               lineup_.humans, lineup_.bots, match_->config().seed);
     matchSeconds_ = 0.0;
+    spindles_.fill(0);
     lastResult_.reset();
     for (auto& e : entries_) e.reset();
     entryPending_.fill(false);
@@ -490,6 +511,7 @@ StationProgress ArcadeMachine::stationProgress(int station) const {
     sp.ignitions = p->ignitions;
     sp.crowns = p->crownsWon;
     sp.rings = p->powerupsClaimed;
+    sp.spindles = spindles_[static_cast<std::size_t>(station)];
     sp.score = p->score;
     sp.finished = match_->over();
     sp.won = sp.finished && match_->winnerStation() == station;
@@ -800,6 +822,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         case gameplay::MatchEventType::SpindleStarted:
             sound(audio::SoundId::Spindle, demo);
             haptic(HapticKind::Crown, e.station, demo);
+            if (!demo && !testPlay_ && human(e.station)) ++spindles_[static_cast<std::size_t>(e.station)];
             break;
         case gameplay::MatchEventType::SpindleEnded: sound(audio::SoundId::SpindleEnd, demo); break;
         case gameplay::MatchEventType::Bounced: sound(audio::SoundId::Shield, demo); break;

@@ -9,8 +9,10 @@
 
 #include "config/IniDocument.hpp"
 #include "gameplay/Modes.hpp"
+#include "render/Theme.hpp"
 
-// The cabinet's lifetime stats, achievements and the looks they unlock (docs/RULES.md "Achievements").
+// The cabinet's lifetime stats, achievements and what they unlock: looks, colour themes and needle
+// skins (docs/RULES.md "Achievements").
 // Cabinet-wide: spindle has no player accounts, so whoever earns one earns it for the machine. Humans
 // only, never in the attract demo. Persisted to progress.ini.
 namespace spindle::arcade {
@@ -30,6 +32,14 @@ enum class Achievement {
     Flawless,        // win a match against someone without losing a try
     Tourist,         // finish a match in every game mode
     ThousandNeedles, // 1,000 needles placed on this cabinet
+    // 1.2.1. Only purple patch is evaluated here; the others are earned through earn() by the
+    // features they belong to (online play, the Christmas event).
+    LongDistance, // finish an online match
+    PurplePatch,  // reach the SPINDLE rank 10 times on this cabinet
+    SnowedIn,     // play a match during the Christmas event
+    Unwrapped,    // open 10 presents
+    DoorOpener,   // clear 5 advent calendar doors
+    AllWrappedUp, // clear all 25 advent calendar doors
     Count
 };
 inline constexpr std::size_t kAchievementCount = static_cast<std::size_t>(Achievement::Count);
@@ -42,15 +52,35 @@ enum class Look {
 };
 inline constexpr std::size_t kLookCount = static_cast<std::size_t>(Look::Count);
 
+// Something an achievement unlocks: a look, a colour theme or a needle skin.
+enum class UnlockKind { None, Look, Theme, Skin };
+struct Unlock {
+    UnlockKind kind = UnlockKind::None;
+    int index = 0; // the Look, render::ThemeId or render::NeedleSkin
+    bool operator==(const Unlock&) const = default;
+};
+constexpr Unlock unlockLook(Look l) { return {UnlockKind::Look, static_cast<int>(l)}; }
+constexpr Unlock unlockTheme(render::ThemeId t) { return {UnlockKind::Theme, static_cast<int>(t)}; }
+constexpr Unlock unlockSkin(render::NeedleSkin s) { return {UnlockKind::Skin, static_cast<int>(s)}; }
+// "blue flames", "spindle theme", "gold needles".
+std::string unlockName(Unlock u);
+
 struct AchievementInfo {
     std::string_view key;   // progress.ini name
     std::string_view name;  // shown in the pop-up and lists
     std::string_view blurb; // how to earn it
-    std::optional<Look> unlocks;
+    std::array<Unlock, 2> unlocks{}; // up to two (snowed in: the festive theme and candy cane needles)
+    bool grants(Unlock u) const { return u.kind != UnlockKind::None && (unlocks[0] == u || unlocks[1] == u); }
+    bool grantsAnything() const { return unlocks[0].kind != UnlockKind::None; }
 };
 AchievementInfo achievementInfo(Achievement a);
+// What an achievement unlocks, for the pop-up and lists ("" when nothing).
+std::string unlockText(const AchievementInfo& info);
 std::string_view lookKey(Look l);
 std::string_view lookName(Look l);
+// Seasonal choices: open to everyone while the Christmas event runs, kept for good through snowed in.
+constexpr bool christmasTheme(render::ThemeId t) { return t == render::ThemeId::Festive; }
+constexpr bool christmasSkin(render::NeedleSkin s) { return s == render::NeedleSkin::CandyCane; }
 
 // One human station's match so far (what the conditions read).
 struct StationProgress {
@@ -61,6 +91,7 @@ struct StationProgress {
     int ignitions = 0;
     int crowns = 0;
     int rings = 0;
+    int spindles = 0; // times this station reached the SPINDLE rank
     std::int64_t score = 0;
     bool finished = false; // the match is over
     bool won = false;      // ...and this station won it outright
@@ -76,6 +107,7 @@ struct LifetimeStats {
     std::uint64_t crowns = 0;
     std::uint64_t rings = 0;
     std::uint64_t highScores = 0; // initials shot into a table
+    std::uint64_t spindles = 0;   // SPINDLE ranks reached by humans
     std::int64_t bestScore = 0;
     int bestRound = 0;
     std::uint32_t modesFinished = 0; // bit per gameplay::ModeId
@@ -90,6 +122,9 @@ public:
     std::vector<Achievement> addMatch(const StationProgress& s, int roundsCleared);
     void countMatch() { ++stats_.matches; } // once per match, however many humans played
     std::vector<Achievement> addHighScore();
+    // Earns an achievement whose condition is checked elsewhere (online play, the Christmas event);
+    // returns it when newly earned.
+    std::vector<Achievement> earn(Achievement a);
 
     bool earned(Achievement a) const { return earned_[static_cast<std::size_t>(a)]; }
     int earnedCount() const;
@@ -97,6 +132,15 @@ public:
     bool lookOn(Look l) const { return unlocked(l) && looks_[static_cast<std::size_t>(l)]; }
     // Turns a look on or off; a look that is still locked stays off.
     void setLook(Look l, bool on);
+    // Earned through an achievement (a choice no achievement grants is free from the start).
+    bool unlocked(Unlock u) const;
+    // Themes and skins the cabinet may use now: free or unlocked, or seasonal while the event runs.
+    bool themeAvailable(render::ThemeId t, bool christmasActive) const;
+    bool skinAvailable(render::NeedleSkin s, bool christmasActive) const;
+    // The pickers' step: the next available choice after `from` in direction dir (wrapping); `from`
+    // itself when nothing else is available. Used by the service menu and the pause menu.
+    render::ThemeId cycleTheme(render::ThemeId from, int dir, bool christmasActive) const;
+    render::NeedleSkin cycleSkin(render::NeedleSkin from, int dir, bool christmasActive) const;
     const LifetimeStats& stats() const { return stats_; }
     // Gauntlet: the most stages anyone got through, per pack (by its file name; 0 = never played).
     int gauntletBest(std::string_view pack) const;
