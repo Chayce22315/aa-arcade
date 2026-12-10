@@ -9,57 +9,57 @@ hot_at = 0.85
 
 [instrument drone]
 type = pad
-level = 0.5
+level = 0.36
 tone = 0.25
 duck = 0.6
 
 [instrument stab]
 type = epiano
-level = 0.45
+level = 0.32
 tone = 0.9
 
 [instrument bass]
 type = bass
-level = 0.9
+level = 0.65
 octave = -1
 tone = 0.7
 duck = 0.25
 
 [instrument sub]
 type = sub
-level = 0.65
+level = 0.47
 octave = -2
 duck = 0.8
 
 [instrument kick]
 type = kick
-level = 1.0
+level = 0.72
 tone = 0.2
 
 [instrument snare]
 type = snare
-level = 0.8
+level = 0.58
 
 [instrument hat]
 type = hat
-level = 0.6
+level = 0.43
 in = 0.3
 
 [instrument ohat]
 type = ohat
-level = 0.5
+level = 0.36
 in = 0.6
 
 [instrument bell]
 type = bell
-level = 0.4
+level = 0.29
 octave = 1
 tone = 0.8
 in = 0.4
 
 [instrument lead]
 type = lead
-level = 0.55
+level = 0.4
 tone = 0.75
 glide = 0.02
 in = 0.55

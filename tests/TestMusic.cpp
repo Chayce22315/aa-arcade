@@ -35,6 +35,11 @@ namespace {
 
 constexpr int kRate = 44100;
 constexpr double kLowRate = 8000.0; // for the song player's timing tests: every number stays small
+#ifdef NDEBUG
+constexpr int kLongRate = kRate; // the long renders, at the game's rate in optimised builds...
+#else
+constexpr int kLongRate = 11025; // ...and quicker in unoptimised ones (the CI debug job)
+#endif
 
 struct Stats {
     float peak = 0.0f;
@@ -56,13 +61,13 @@ Stats measure(const std::vector<float>& buf, std::size_t from = 0) {
     return s;
 }
 
-std::vector<float> renderSynth(MusicSynth& m, double seconds, float gain = 1.0f) {
-    std::vector<float> buf(static_cast<std::size_t>(seconds * kRate), 0.0f);
+std::vector<float> renderSynth(MusicSynth& m, double seconds, float gain = 1.0f, int rate = kRate) {
+    std::vector<float> buf(static_cast<std::size_t>(seconds * rate), 0.0f);
     m.render(buf.data(), static_cast<int>(buf.size()), gain);
     return buf;
 }
 
-Stats renderFor(MusicSynth& m, double seconds, float gain = 1.0f) { return measure(renderSynth(m, seconds, gain)); }
+Stats renderFor(MusicSynth& m, double seconds, float gain = 1.0f, int rate = kRate) { return measure(renderSynth(m, seconds, gain, rate)); }
 
 std::vector<float> play(SongPlayer& p, std::size_t samples) {
     std::vector<float> buf(samples);
@@ -616,9 +621,9 @@ TEST_CASE(music_every_song_renders_thirty_seconds_finite_and_unclipped) {
     for (const Cue c : {Cue{MusicScene::Title, 0.0f, false}, Cue{MusicScene::Lobby, 0.0f, false}, Cue{MusicScene::Match, 1.0f, false},
                         Cue{MusicScene::Match, 1.0f, true}, Cue{MusicScene::Boss, 1.0f, false}, Cue{MusicScene::Tally, 0.0f, false},
                         Cue{MusicScene::Results, 0.0f, false}, Cue{MusicScene::Practice, 0.0f, false}, Cue{MusicScene::Festive, 0.0f, false}}) {
-        MusicSynth m(kRate);
+        MusicSynth m(kLongRate);
         m.setCue(c.scene, c.intensity, c.late);
-        const Stats s = renderFor(m, 30.0);
+        const Stats s = renderFor(m, 30.0, 1.0f, kLongRate);
         CHECK(s.finite);
         CHECK(s.peak < 1.0f);
         CHECK(s.rms > 0.02); // audible
@@ -717,10 +722,10 @@ TEST_CASE(music_crossfades_and_match_songs_pick_up_where_they_left_off) {
 TEST_CASE(music_flavours_stay_finite_unclipped_and_in_time) {
     for (int f = 0; f < audio::kMusicFlavorCount; ++f)
         for (MusicScene scene : {MusicScene::Title, MusicScene::Match}) {
-            MusicSynth m(kRate);
+            MusicSynth m(kLongRate);
             m.setFlavor(static_cast<MusicFlavor>(f));
             m.setCue(scene, 1.0f);
-            const Stats s = renderFor(m, 8.0);
+            const Stats s = renderFor(m, 8.0, 1.0f, kLongRate);
             CHECK(s.finite);
             CHECK(s.peak < 1.0f);
             CHECK(s.rms > 0.02);
@@ -749,7 +754,7 @@ TEST_CASE(music_has_no_jump_at_the_loop_point) {
     // around the loop point is no bigger than the song's biggest anywhere else (a voice cut short or
     // started over there would click).
     constexpr double kRateHere = 11025.0; // a long render, so a low rate
-    constexpr std::size_t kWindow = 220;  // 20 ms each side of the loop point
+    constexpr auto kWindow = static_cast<std::size_t>(kRateHere * 0.02); // 20 ms each side of the loop point
     for (MusicTrack t : kAllTracks) {
         auto song = audio::loadMusicTrack(t);
         REQUIRE(song.has_value());
@@ -784,8 +789,8 @@ TEST_CASE(music_has_no_jump_at_the_loop_point) {
         }
         CHECK(measure(buf).finite);
         CHECK(around <= elsewhere);
-        std::printf("    %s: loop point %.4f, elsewhere %.4f\n", std::string(audio::musicTrackLabel(t)).c_str(), static_cast<double>(around),
-                    static_cast<double>(elsewhere));
+        if (!(around <= elsewhere))
+            test::fail(__FILE__, __LINE__, std::format("{}: {} at the loop point, {} elsewhere", audio::musicTrackLabel(t), around, elsewhere));
     }
 }
 

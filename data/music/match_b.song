@@ -10,19 +10,19 @@ hot_at = 0.85
 
 [instrument pad]
 type = pad
-level = 0.5
+level = 0.43
 tone = 0.45
 duck = 0.55
 
 [instrument keys]
 type = epiano
-level = 0.4
+level = 0.34
 tone = 0.55
 in = 0.1
 
 [instrument bass]
 type = bass
-level = 0.85
+level = 0.73
 octave = -1
 tone = 0.6
 in = 0.12
@@ -30,39 +30,39 @@ duck = 0.3
 
 [instrument sub]
 type = sub
-level = 0.6
+level = 0.52
 octave = -2
 in = 0.28
 duck = 0.75
 
 [instrument kick]
 type = kick
-level = 0.95
+level = 0.82
 in = 0.28
 
 [instrument snare]
 type = snare
-level = 0.7
+level = 0.6
 in = 0.5
 
 [instrument clap]
 type = clap
-level = 0.5
+level = 0.43
 in = 0.65
 
 [instrument hat]
 type = hat
-level = 0.65
+level = 0.56
 in = 0.42
 
 [instrument ohat]
 type = ohat
-level = 0.55
+level = 0.47
 in = 0.72
 
 [instrument arp]
 type = pluck
-level = 0.5
+level = 0.43
 octave = 1
 tone = 0.6
 in = 0.6
@@ -70,7 +70,7 @@ duck = 0.3
 
 [instrument lead]
 type = lead
-level = 0.58
+level = 0.5
 tone = 0.65
 glide = 0.04
 in = 0.8
