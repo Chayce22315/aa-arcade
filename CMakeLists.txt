@@ -206,6 +206,7 @@ add_library(spindle_core STATIC
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
   src/render/Theme.cpp
+  src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
   src/menus/MenuModel.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
@@ -233,6 +234,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Tally.cpp
   src/menus/screens/Initials.cpp
   src/menus/screens/Attract.cpp
+  src/menus/screens/AchievementIcons.cpp
   src/menus/screens/Appearance.cpp
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
@@ -313,6 +315,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
     tests/TestTheme.cpp
+    tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
     tests/TestDailyCode.cpp

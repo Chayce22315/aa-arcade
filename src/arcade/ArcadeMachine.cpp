@@ -543,7 +543,11 @@ void ArcadeMachine::tickToasts(double dt) {
     for (std::size_t i = 0; i < toasts_.size(); ++i) {
         auto& t = toasts_[i];
         if (t) {
+            const double before = kToastSeconds - t->timeLeft;
             t->timeLeft -= dt;
+            const double after = kToastSeconds - t->timeLeft;
+            if (before < kToastFlipAt && after >= kToastFlipAt) sound(audio::SoundId::AchievementFlip);
+            if (before < kToastLandAt && after >= kToastLandAt) sound(audio::SoundId::AchievementLand);
             if (t->timeLeft <= 0.0) t.reset();
         }
         if (!t && !toastQueue_[i].empty()) {

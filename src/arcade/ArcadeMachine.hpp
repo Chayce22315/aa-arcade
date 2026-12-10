@@ -190,7 +190,12 @@ public:
         double timeLeft = 0.0;
     };
     const std::optional<Toast>& toast(int station) const { return toasts_[static_cast<std::size_t>(station)]; }
-    static constexpr double kToastSeconds = 3.5;
+    int toastsQueued(int station) const { return static_cast<int>(toastQueue_[static_cast<std::size_t>(station)].size()); }
+    // The pop-up's animation (menus/AchievementAnim.hpp): its length, and when the medal turns over and
+    // lands on the trophy counter (each with its sound).
+    static constexpr double kToastSeconds = 3.0;
+    static constexpr double kToastFlipAt = 0.35;
+    static constexpr double kToastLandAt = 2.4;
     static constexpr double kStatsTime = 9.0;
 
     void setHighScores(HighScores h) { highScores_ = std::move(h); }

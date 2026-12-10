@@ -60,6 +60,8 @@ public:
     // Every vertex position is mapped p * scale + offset while a transform is pushed; transforms
     // compose. Used to draw a lane's circle smaller, and a lane into a small layer.
     void pushTransform(float scale, Vec2 offset);
+    // The same with separate x and y scales (a medal turning over squashes only x).
+    void pushTransform(float scaleX, float scaleY, Vec2 offset);
     void popTransform();
 
     // Off-screen layers: everything drawn between beginLayer and endLayer goes into a w x h texture
@@ -83,7 +85,8 @@ private:
     void flush();
 
     struct Transform {
-        float scale = 1.0f;
+        float scaleX = 1.0f;
+        float scaleY = 1.0f;
         Vec2 offset{0.0f, 0.0f};
     };
     struct Layer {

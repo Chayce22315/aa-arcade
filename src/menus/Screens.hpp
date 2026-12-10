@@ -33,4 +33,8 @@ void drawNeedle(render::Renderer2D& r, render::NeedleSkin skin, render::Vec2 cen
 // The pickers' live preview: a small turning circle with needles in `skin`, in the current theme.
 void drawAppearancePreview(render::Renderer2D& r, render::NeedleSkin skin, render::Vec2 centre, float radius, double time, bool accentColors);
 
+// An achievement's line-art icon inside a circle of `radius` (screen pixels), in screens/
+// AchievementIcons.cpp: on the pop-up's medal, the stats page, and exported by the self-test.
+void drawAchievementIcon(render::Renderer2D& r, arcade::Achievement a, render::Vec2 centre, float radius, render::Color col);
+
 } // namespace spindle::menus
