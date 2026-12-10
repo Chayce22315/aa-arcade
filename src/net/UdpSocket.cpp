@@ -165,7 +165,7 @@ bool UdpSocket::setup(int family) {
     family_ = family;
 #if defined(_WIN32)
     u_long on = 1;
-    ioctlsocket(s, FIONBIO, &on);
+    ioctlsocket(s, static_cast<long>(FIONBIO), &on); // the macro is unsigned, the parameter signed
     // Without this a port-unreachable reply to an earlier send fails the next recvfrom.
     constexpr DWORD kSioUdpConnReset = 0x9800000Cu; // SIO_UDP_CONNRESET: _WSAIOW(IOC_VENDOR, 12)
     BOOL reset = FALSE;
