@@ -1,0 +1,9 @@
+# Used by BuildKit for server/relay/Dockerfile: keep the build context to the relay's sources.
+*
+!CMakeLists.txt
+!CMakePresets.json
+!cmake/
+!third_party/
+!data/
+!src/
+!server/

@@ -1,0 +1,45 @@
+# Example systemd unit for spindle_relay (docs/ONLINE.md "Hosting a relay").
+# Install the binary as /usr/local/bin/spindle_relay, copy this file to
+# /etc/systemd/system/spindle-relay.service, then:
+#   systemctl daemon-reload && systemctl enable --now spindle-relay
+#   journalctl -u spindle-relay        # the stats lines (counts only)
+
+[Unit]
+Description=spindle online relay
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/spindle_relay --port 47100
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+# The relay needs nothing but a UDP port above 1024.
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

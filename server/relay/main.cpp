@@ -2,6 +2,8 @@
 //
 //   spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms N] [--stats-seconds N]
 //
+// SPINDLE_RELAY_BIND in the environment sets the default for --bind (containers set it there).
+//
 // It keeps rooms in memory only and logs counts, never addresses, room codes or payloads.
 
 #include <chrono>
@@ -65,7 +67,7 @@ bool number(const char* text, long lo, long hi, long& out) {
 int usage(int code) {
     std::fputs("usage: spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms N] [--stats-seconds N]\n"
                "  --bind  the local address to listen on: :: (default, IPv6 and IPv4), 0.0.0.0, or a host name\n"
-               "          such as fly-global-services\n",
+               "          such as fly-global-services; SPINDLE_RELAY_BIND sets the default\n",
                code == 0 ? stdout : stderr);
     return code;
 }
@@ -85,6 +87,10 @@ std::string statsLine(const relay::RelayRooms& rooms) {
 
 int main(int argc, char** argv) {
     Options opt;
+#if defined(_MSC_VER)
+#pragma warning(suppress : 4996)
+#endif
+    if (const char* bind = std::getenv("SPINDLE_RELAY_BIND"); bind && *bind) opt.bind = bind;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         long v = 0;
@@ -115,7 +121,17 @@ int main(int argc, char** argv) {
     }
     local.port = opt.port;
     net::UdpSocket socket;
-    if (!socket.bind(local, dualStack)) {
+    bool listening = socket.bind(local, dualStack);
+    if (!listening && dualStack) {
+        // No IPv6 here (Docker's default network, for one): IPv4 alone.
+        log(std::format("no IPv6 ({}), listening on IPv4 only", socket.error()));
+        opt.bind = "0.0.0.0";
+        local = net::Endpoint{};
+        local.kind = net::Endpoint::Kind::Ipv4;
+        local.port = opt.port;
+        listening = socket.bind(local, false);
+    }
+    if (!listening) {
         log(std::format("cannot listen on {} port {}: {}", opt.bind, opt.port, socket.error()));
         return 1;
     }
