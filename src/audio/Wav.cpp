@@ -1,5 +1,7 @@
 #include "audio/Wav.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -91,6 +93,39 @@ std::optional<PcmClip> parseWav(std::span<const unsigned char> b, std::string* e
         clip.samples[f] = sum / static_cast<float>(channels);
     }
     return clip;
+}
+
+std::vector<unsigned char> encodeWav(const PcmClip& clip) {
+    std::vector<unsigned char> b;
+    const std::size_t dataBytes = clip.samples.size() * 2;
+    b.reserve(44 + dataBytes);
+    auto put32 = [&](std::uint32_t v) {
+        for (int i = 0; i < 4; ++i) b.push_back(static_cast<unsigned char>(v >> (8 * i)));
+    };
+    auto put16 = [&](std::uint16_t v) {
+        b.push_back(static_cast<unsigned char>(v));
+        b.push_back(static_cast<unsigned char>(v >> 8));
+    };
+    auto tag = [&](const char* t) { b.insert(b.end(), t, t + 4); };
+    const auto rate = static_cast<std::uint32_t>(std::max(1, clip.sampleRate));
+    tag("RIFF");
+    put32(static_cast<std::uint32_t>(36 + dataBytes));
+    tag("WAVE");
+    tag("fmt ");
+    put32(16);
+    put16(1); // PCM
+    put16(1); // mono
+    put32(rate);
+    put32(rate * 2);
+    put16(2);
+    put16(16);
+    tag("data");
+    put32(static_cast<std::uint32_t>(dataBytes));
+    for (float v : clip.samples) {
+        const float c = std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : 0.0f;
+        put16(static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(c * 32767.0f))));
+    }
+    return b;
 }
 
 } // namespace spindle::audio

@@ -338,4 +338,12 @@ if(SPINDLE_BUILD_TESTS)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
   add_test(NAME spindle_tests COMMAND spindle_tests)
+
+  # Renders WAV previews of every song (docs/MUSIC.md).
+  add_executable(spindle_music_preview tools/music_preview.cpp)
+  target_link_libraries(spindle_music_preview PRIVATE spindle_core)
+  spindle_set_warnings(spindle_music_preview)
+  if(MINGW)
+    target_link_options(spindle_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
 endif()
