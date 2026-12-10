@@ -11,7 +11,7 @@ The pieces, all in `src/audio/` and all pure code (the tests render them without
 | `Song` | the song data model and its parser (`parseSong`), chords, chord colours, the overlay merge |
 | `Instrument` | one instrument: a fixed pool of voices rendered sample by sample |
 | `SongPlayer` | plays one song: steps through its sections, triggers patterns on the chords, follows the intensity |
-| `MusicSynth` | one player per song, the crossfade between them, the mode flavours, a limiter on the music bus |
+| `MusicSynth` | one player per song, the crossfade between them, the mode flavours, a DC blocker and a soft limiter on the music bus |
 | `AudioSystem` (platform) | calls the synth from the SDL audio callback with the latest cue |
 
 Everything a voice needs is allocated when the songs load, so the audio thread never allocates.
