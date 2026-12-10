@@ -194,6 +194,8 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
             drawPowerupIcon(c.r, ring.pickup.kind, onCircle(ring.pickup.angle), px(c, static_cast<float>(geom::kBallRadius) * 1.05f),
                             fg.withAlpha(0.9f));
 
+    if (s == 0 && c.arcade.practicing() && c.arcade.practice().aimGuide) drawAimGuide(c, m, centre, angle, px(c, ball), needle);
+
     const auto& attached = f.attached();
     const bool blind = m.mutator() == gameplay::Mutator::Blind && m.phase() == gameplay::MatchPhase::Playing;
     for (std::size_t i = 0; i < attached.size(); ++i) {
@@ -428,9 +430,11 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     }
     // The ready pause: the circle gives a little beat on each count of the 3-2-1.
     const double countStep = std::max(0.1, m.config().readyDelay) / 3.0;
+    // Back from the pause menu: the same beat on each count of the resume 3-2-1.
+    const bool resuming = !demo && c.arcade.resuming();
     const float beat = m.phase() == gameplay::MatchPhase::Ready
                            ? 1.0f - easeOut(static_cast<float>(std::fmod(m.phaseTime(), countStep) / countStep))
-                           : 0.0f;
+                           : resuming ? 1.0f - easeOut(static_cast<float>(c.arcade.resumeFraction())) : 0.0f;
     {
         // The circle is drawn a little smaller (the style meter needs the left strip).
         const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
@@ -468,6 +472,8 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
         drawStationStatus(c, s, "clear", colors::kWhite);
     } else if (f.status() == gameplay::FieldStatus::Failed) {
         drawStationStatus(c, s, f.failReason() == gameplay::FailReason::Timeout ? "time" : "miss", kMissRed);
+    } else if (resuming) {
+        drawStationStatus(c, s, std::to_string(c.arcade.resumeCount()), colors::kWhite, 34.0f * (1.0f + 0.45f * beat));
     } else if (m.phase() == gameplay::MatchPhase::Ready) {
         if (m.junkFor(s) > 0) {
             drawStationStatus(c, s, std::format("+{} junk", m.junkFor(s)), kJunk, 24);

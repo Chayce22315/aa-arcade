@@ -1,6 +1,8 @@
 #pragma once
 
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "audio/SoundId.hpp"
@@ -11,6 +13,16 @@ namespace spindle::arcade {
 
 // Where a tap landed on a menu row: the label, or the left or right half of the value.
 enum class RowTap { Label, ValueLeft, ValueRight };
+
+// Where a touch menu's rows were drawn in the last frame (screen pixels), for taps.
+struct MenuRowHit {
+    float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+    float valueX = 0.0f; // the value column starts here (its left half steps down)
+    int index = 0;
+};
+using MenuHits = std::vector<MenuRowHit>;
+// The row under a tap (screen pixels) and which part of it was hit.
+std::optional<std::pair<int, RowTap>> hitRow(const MenuHits& hits, float x, float y);
 
 // One tap on a touch menu (pause, practice setup): the row becomes the selection, an action row runs
 // at once, a value row steps (down from its value's left half, up from anywhere else). Returns whether

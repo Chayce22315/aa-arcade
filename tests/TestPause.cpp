@@ -234,6 +234,24 @@ TEST_CASE(practice_menu_edits_the_setup) {
     CHECK(none.setup().source == arcade::PracticeSource::Round);
 }
 
+TEST_CASE(menu_row_hits_find_the_row_and_the_part_tapped) {
+    // Two rows: an action row with no value, then a value row whose value column starts at x 200.
+    const arcade::MenuHits hits{{0.0f, 0.0f, 400.0f, 50.0f, 400.0f, 0}, {0.0f, 50.0f, 400.0f, 100.0f, 200.0f, 1}};
+    CHECK(!arcade::hitRow(hits, 10.0f, 120.0f));  // below every row
+    CHECK(!arcade::hitRow(hits, 410.0f, 20.0f));  // right of the card
+    CHECK(!arcade::hitRow({}, 10.0f, 10.0f));
+    auto a = arcade::hitRow(hits, 390.0f, 25.0f);
+    REQUIRE(a.has_value());
+    CHECK_EQ(a->first, 0);
+    CHECK(a->second == RowTap::Label); // no value column: the whole row is the label
+    auto b = arcade::hitRow(hits, 100.0f, 75.0f);
+    REQUIRE(b.has_value());
+    CHECK_EQ(b->first, 1);
+    CHECK(b->second == RowTap::Label);
+    CHECK(arcade::hitRow(hits, 250.0f, 75.0f)->second == RowTap::ValueLeft);  // left half of 200..400
+    CHECK(arcade::hitRow(hits, 350.0f, 75.0f)->second == RowTap::ValueRight);
+}
+
 TEST_CASE(arcade_pause_is_for_solo_or_free_play) {
     gameplay::LevelScript levels;
     // A coin game with one player: pause, but no free restart.

@@ -6,6 +6,15 @@ namespace spindle::arcade {
 
 using menus::MenuItem;
 
+std::optional<std::pair<int, RowTap>> hitRow(const MenuHits& hits, float x, float y) {
+    for (const MenuRowHit& h : hits) {
+        if (x < h.x0 || x > h.x1 || y < h.y0 || y > h.y1) continue;
+        if (x < h.valueX) return std::pair{h.index, RowTap::Label};
+        return std::pair{h.index, x < (h.valueX + h.x1) * 0.5f ? RowTap::ValueLeft : RowTap::ValueRight};
+    }
+    return std::nullopt;
+}
+
 bool tapMenuRow(menus::MenuPage& page, int row, RowTap where, bool& moved) {
     moved = false;
     const int n = static_cast<int>(page.items().size());

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/PauseMenu.hpp"
+#include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
@@ -20,5 +22,15 @@ struct ScreenContext {
 
 // Draws the whole cabinet screen for the current arcade state (everything procedural).
 void drawArcade(const ScreenContext& ctx);
+
+// Where a touch menu's rows were drawn in the last frame, for taps (arcade/PauseMenu.hpp).
+using MenuRowHit = arcade::MenuRowHit;
+using MenuHits = arcade::MenuHits;
+using arcade::hitRow;
+
+// The pause menu over the frozen match: the frame frosted behind a card of rows (screens/Pause.cpp).
+void drawPaused(const ScreenContext& ctx, const arcade::PauseMenu& menu, MenuHits& hits);
+// Practice mode's setup screen (screens/Practice.cpp).
+void drawPracticeSetup(const ScreenContext& ctx, const arcade::PracticeMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

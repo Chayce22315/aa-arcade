@@ -237,6 +237,8 @@ add_library(spindle_platform STATIC
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
+  src/menus/screens/Pause.cpp
+  src/menus/screens/Practice.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp)
