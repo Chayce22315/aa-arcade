@@ -63,6 +63,8 @@ public:
     void openPlayerOptions();
     bool playerOptions() const { return playerMode_; }
     bool isOpen() const { return open_; }
+    // The theme being edited (classic while it is locked): the menu is drawn in it, a live preview.
+    render::ThemeId previewTheme() const;
     void update(const input::TickInput& in, double dt);
     // Same as the back key: leaves a sub page; on the main page moves to "save & exit".
     void back();
@@ -85,6 +87,7 @@ private:
     void show(PageId id);
     void addFeedbackItems(std::vector<MenuItem>& items);
     void addLookItems(std::vector<MenuItem>& items, bool unlockedOnly);
+    void addAppearanceItems(std::vector<MenuItem>& items);
     std::string codeDraft_ = std::string(12, '0'); // the daily code being checked
     int codePos_ = 0;
     void build(PageId id);

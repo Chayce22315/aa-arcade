@@ -233,6 +233,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Tally.cpp
   src/menus/screens/Initials.cpp
   src/menus/screens/Attract.cpp
+  src/menus/screens/Appearance.cpp
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp

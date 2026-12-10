@@ -10,6 +10,7 @@
 #include "engine/Log.hpp"
 #include "gameplay/Powerups.hpp"
 #include "input/Keybinds.hpp"
+#include "menus/Screens.hpp"
 
 namespace spindle::menus {
 namespace {
@@ -206,6 +207,40 @@ void ServiceMenu::addLookItems(std::vector<MenuItem>& items, bool unlockedOnly) 
     }
 }
 
+// The theme and needle skin pickers step over the choices available now (arcade/Progress). The menu is
+// drawn in the theme being picked, beside a small turning circle in the skin (see draw).
+void ServiceMenu::addAppearanceItems(std::vector<MenuItem>& items) {
+    MenuItem theme;
+    theme.label = "theme";
+    theme.separatorBefore = true;
+    theme.value = [this] {
+        const render::ThemeId t = edit_.appearance.theme;
+        if (host_.arcadeMachine().resolveTheme(t) == t) return std::string(render::themeName(t));
+        return std::format("{} (locked: classic)", render::themeName(t));
+    };
+    theme.adjust = [this](int d) {
+        const auto& m = host_.arcadeMachine();
+        const render::ThemeId next = m.progress().cycleTheme(m.resolveTheme(edit_.appearance.theme), d, m.christmasActive());
+        if (next != edit_.appearance.theme) host_.playSound(audio::SoundId::ThemeSwitch);
+        edit_.appearance.theme = next;
+    };
+    items.push_back(std::move(theme));
+    MenuItem skin;
+    skin.label = "needles";
+    skin.value = [this] {
+        const render::NeedleSkin k = edit_.appearance.needleSkin;
+        if (host_.arcadeMachine().resolveSkin(k) == k) return std::string(render::needleSkinName(k));
+        return std::format("{} (locked: classic)", render::needleSkinName(k));
+    };
+    skin.adjust = [this](int d) {
+        const auto& m = host_.arcadeMachine();
+        edit_.appearance.needleSkin = m.progress().cycleSkin(m.resolveSkin(edit_.appearance.needleSkin), d, m.christmasActive());
+    };
+    items.push_back(std::move(skin));
+}
+
+render::ThemeId ServiceMenu::previewTheme() const { return host_.arcadeMachine().resolveTheme(edit_.appearance.theme); }
+
 void ServiceMenu::show(PageId id) {
     pageId_ = id;
     pendingConfirm_.clear();
@@ -359,6 +394,7 @@ void ServiceMenu::build(PageId id) {
         items.push_back(preview(intItem("music", edit_.audio.musicVolume, 0, 100, 5, "%")));
         addFeedbackItems(items);
         addLookItems(items, true);
+        addAppearanceItems(items);
         MenuItem flashes = boolItem("reduce flashes", edit_.accessibility.reduceFlashes);
         flashes.separatorBefore = true;
         items.push_back(std::move(flashes));
@@ -398,6 +434,7 @@ void ServiceMenu::build(PageId id) {
         items.push_back(boolItem("vsync", edit_.display.vsync));
         items.push_back(boolItem("reduce flashes", edit_.accessibility.reduceFlashes));
         items.push_back(boolItem("player colours", edit_.accessibility.accentColors));
+        addAppearanceItems(items);
         items.push_back(intItem("monitor", edit_.display.displayIndex, 0, std::max(0, host_.display().displayCount() - 1)));
         MenuItem fps;
         fps.label = "frame cap (vsync off)";
@@ -728,7 +765,7 @@ void ServiceMenu::back() {
         for (std::size_t i = 0; i < page_.items().size(); ++i)
             if (page_.items()[i].label == "save & exit") page_.select(static_cast<int>(i));
     }
-    host_.playSound(audio::SoundId::MenuMove);
+    host_.playSound(audio::SoundId::MenuBack);
 }
 
 void ServiceMenu::handleTap(float nx, float ny) {
@@ -838,7 +875,7 @@ void ServiceMenu::update(const input::TickInput& in, double dt) {
             for (std::size_t i = 0; i < page_.items().size(); ++i)
                 if (page_.items()[i].label == "save & exit") page_.select(static_cast<int>(i));
         }
-        host_.playSound(audio::SoundId::MenuMove);
+        host_.playSound(audio::SoundId::MenuBack);
         return;
     }
     if (pressed(input::Action::MenuUp)) {
@@ -912,6 +949,10 @@ void ServiceMenu::draw(render::Renderer2D& r, const render::ScreenLayout& l, dou
             rowHits_.push_back({y - 10 * u, y - 10 * u + rowH, i});
             y += rowH;
         }
+        const std::string sel = selectedLabel();
+        if (sel == "theme" || sel == "needles") // the pickers' live preview, right of the title
+            drawAppearancePreview(r, host_.arcadeMachine().resolveSkin(edit_.appearance.needleSkin), {touch ? x1 - 280 * u : x1 - 60 * u, l.area.y + 100 * u},
+                                  48 * u, time, edit_.accessibility.accentColors);
     }
 
     // Footer: help, notices and cabinet health.
