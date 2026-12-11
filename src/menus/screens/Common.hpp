@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -142,5 +143,15 @@ float drawMenuRows(const ScreenContext& c, const MenuPage& page, float x, float 
 // Practice.cpp: where a needle thrown now would stick, on station 1's circle (centre on screen, the
 // circle's drawn rotation angle).
 void drawAimGuide(const ScreenContext& c, const gameplay::Match& m, Vec2 centre, double angle, float ballPx, float needlePx);
+// Online.cpp: online play's pages (the menu, a code or name, connecting; the room), what an online
+// match adds (emotes, the phone emote button), the results' rows, the banner; and on the lanes of an
+// online match, the label ("you", a name, a CPU's level) and the ping dot by the header.
+void drawOnlineMenu(const ScreenContext& c);
+void drawOnlineLobby(const ScreenContext& c);
+void drawOnlineMatch(const ScreenContext& c);
+void drawOnlineResults(const ScreenContext& c);
+void drawOnlineBanner(const ScreenContext& c);
+std::optional<std::string> onlineLaneLabel(const ScreenContext& c, int s);
+void drawOnlineLaneMarks(const ScreenContext& c, int s);
 
 } // namespace spindle::menus::screens

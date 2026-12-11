@@ -10,6 +10,82 @@ once, predicts the others (no press), and replays from the last agreed tick when
 arrives. The match is deterministic (fixed 240 Hz ticks, integer-seeded randomness, Lua bots with a
 seeded PCG32), so the same presses give the same match everywhere.
 
+## Playing online
+
+Online is always free play, whatever the cabinet's coin settings, and every device brings one player.
+
+**Getting there.** From the attract or insert coin screen:
+
+- desktops: `O` (`[Keys.System] online`, docs/SETTINGS.md)
+- a gamepad: back (select), except where back is the coin button of a cabinet that takes coins
+  (`[Input] gamepad_coin` with free play off)
+- phones and tablets: **play online**, the first row of the gear menu
+
+The online menu has *host a room*, *join a room*, *your name* and *back*. Its music is the lobby's.
+
+**Your name** is what the others see on your seat and lane: A-Z and 0-9, up to 8. Empty shows your
+seat (P1 - P4). It is kept in `[Online] name`.
+
+**Hosting.** *host a room* asks the relay for a room and shows its six-letter code, big. *copy code*
+puts it on the clipboard; on a phone *share code* opens the share sheet. The host's seat rows set the
+empty seats: open, or a CPU (easy, normal, hard, expert) that the host's device plays.
+
+**Joining.** *join a room*, then the host's code:
+
+- desktops: type it (ctrl+V pastes), or turn the wheel with left / right and press enter on a letter
+- phones: a keypad of the 20 letters codes use (`BCDFGHJKLMNPQRSTVWXZ`), with paste and del
+
+With six letters the cursor waits on *join*. Back erases a letter, and on an empty code leaves.
+
+**The lobby** lists the four seats with names, ping bars (3 under 90 ms, 2 under 180 ms, else 1),
+a check mark for ready and each player's vote. Every device votes for its own player (*vote*: left /
+right picks a mode, select casts it and marks you ready). The modes are the cabinet's enabled ones
+except gauntlet (it needs a level pack); teams only with four players. When the host picks *start*
+(two players or more; the row counts the votes), the most voted mode plays, a tie going to the host's
+random pick.
+
+**In the match** your lane says "you"; the others show their names and a ping dot after "Pn", and CPU
+seats show their level. Four emotes, "gg", "nice!", "oof" and ":3", pop over the sender's lane on
+every device:
+
+- desktops: between rounds the four show under your lane; left / right choose and `O` says it
+- phones: the speech bubble button left of the pause button, at any time
+
+An online match never stops for one device. The pause key, a phone's pause button or Android's back
+open the menu over the running match: *back to the game* closes it, *leave room* (it asks first)
+leaves the room while the others play on.
+
+**After the match** the results stay up with the room's code. The host picks *rematch* (the same mode
+again, a new seed) or *back to the room* (both wait 3 s so nobody skips the results by accident);
+everyone can *leave room*. The lobby keeps its code.
+
+**Leaving.** A player who leaves a match is knocked out at the same tick on every device ("P3 left").
+When the host leaves, the room closes and everyone goes back to the online menu ("the host left").
+There is no host migration and no joining a match already running.
+
+**What counts.** An online match that ends normally updates the cabinet's stats and achievements
+(finishing one earns *long distance*) and Game Center, where only this device's player counts. It
+never writes the local high score tables or a replay. A match that ends out of sync, or that you
+leave, counts for nothing.
+
+**What the screen says when it can't:**
+
+| Message | Why |
+|---|---|
+| online isn't set up in this build | no `[Online] server` and no relay built in (`SPINDLE_RELAY_ADDRESS`) |
+| the online server "..." isn't an address | `[Online] server` is not `host`, `host:port` or `[ipv6]:port` |
+| can't reach the online server - check the connection | the relay's name did not resolve, no answer to the room request for 5 s, or the relay silent for 10 s |
+| no room with that code | a typo, or the room has closed |
+| that room is full | four players already |
+| that room is in a match - try again after it | no joining mid-match |
+| that room plays a different version of spindle | the host runs another build |
+| too many tries - wait a moment | the relay's join and create limits |
+| the online server is full - try again soon | the relay holds its maximum of rooms |
+| this version of spindle can't use that server - update it | a newer relay protocol |
+| lost the host | nothing from the host for 15 s |
+| your connection dropped - you left the match | this device was silent for 10 s and the host dropped it |
+| out of sync - this match doesn't count | the devices' states differed (a bug; the match ends there) |
+
 ## Pieces
 
 | Piece | Where | What it does |
@@ -19,6 +95,7 @@ seeded PCG32), so the same presses give the same match everywhere.
 | `spindle_relay` | `server/relay/main.cpp` | the relay server: `RelayRooms` on a UDP socket |
 | `spindle_net_e2e` | `server/relay/NetE2e.cpp` | plays a match between 2-4 players in one process through a running relay on real sockets and checks every device's state hash against an offline replay |
 | `net_protocol_fuzz` | `fuzz/net_protocol_fuzz.cpp` | libFuzzer harness for every decoder and the relay's room logic |
+| `spindle_online` (SDL-free library) | `src/arcade/OnlinePlay.*`, `src/arcade/OnlineLinks.*` | the game's side: the online pages and their rows, code and name entry, the lobby, running the linked match into `ArcadeMachine`, emotes, results and messages; `UdpLink` to a real relay and `LoopbackLink` (an `InProcessRelay` and a scripted second device on a `SimNetwork`) |
 
 ## How a session runs
 
@@ -186,6 +263,13 @@ without reading them.
   a `SimNetwork` with an `InProcessRelay`: a lobby and two matches with a CPU seat, latency up to
   100 ms a hop with 20 % loss, reordering and duplicates, a vanished player, time sync, refusals and
   an unreachable relay.
+- `spindle_tests` also plays the game's side (`tests/TestOnlinePlay.cpp`): the menus, code entry, a
+  wrong code, hosting with a CPU seat, the vote, a match and a rematch against a `LoopbackLink` friend
+  at 80 ms with 5 % loss (both devices' hashes equal), what it counts, and a guest whose host leaves.
+- The game's self-test (`spindle --selftest DIR`) opens the online menu with `O`, sets a name, tries a
+  code no room has, hosts a room the loopback friend joins, adds a CPU, votes, plays the match with
+  an emote and the live menu, checks both devices' final hashes, and writes `41_online_menu`,
+  `42_code_entry`, `43_online_lobby` and `44_online_match` (with phone-shaped copies on desktops).
 - Real sockets: `spindle_relay --port 47123 --bind 127.0.0.1` and then
   `spindle_net_e2e --relay 127.0.0.1:47123 --players 4`. It prints every device's final tick and hash
   and `PASS` when they all equal the offline replay of the host's confirmed presses.

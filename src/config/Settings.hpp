@@ -127,6 +127,7 @@ struct Settings {
         std::string menuSelect = "Return";
         std::string menuBack = "Backspace";
         std::string pause = "P";
+        std::string online = "O";
         bool operator==(const SystemKeys&) const = default;
     } systemKeys;
 
@@ -169,6 +170,7 @@ struct Settings {
 
     struct Online {
         std::string server; // the relay, "host" or "host:port"; empty = the one built in (docs/ONLINE.md)
+        std::string name;   // this device's player in rooms: A-Z and 0-9, up to 8; empty = P1..P4 by seat
         bool operator==(const Online&) const = default;
     } online;
 

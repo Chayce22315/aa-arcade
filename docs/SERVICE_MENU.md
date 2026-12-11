@@ -33,7 +33,7 @@ The same gesture works on any touch screen, including a touch monitor on a Windo
 ## Player options (phones)
 
 On a phone or tablet a gear sits in the top-right corner of the attract and insert-coin screens. Tapping
-it opens a single **options** page for players: volume, game sounds, menu sounds, theme and needles (with a live preview), reduce flashes,
+it opens a single **options** page for players: **play online** first (docs/ONLINE.md "Playing online"), then volume, game sounds, menu sounds, theme and needles (with a live preview), reduce flashes,
 player colours, **practice** (on free play, from the title: docs/RULES.md "Practice"), **advent calendar** (during
 the Christmas event, on free play, from the title: docs/RULES.md "Christmas") and **make levels**
 (the level editor, docs/RULES.md "Level editor"). Leaving it (done, back, or the back button) saves. It never shows the operator pages.

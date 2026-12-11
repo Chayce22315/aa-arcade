@@ -374,3 +374,31 @@ festive theme on screen. Themes and skins are new in 1.2.1, so no earlier settin
 look: an upgraded cabinet starts unpicked and dresses up for Christmas, the friendlier default for an
 arcade that nobody configures. A hand-edited `theme` without `looks_picked = 1` is drawn festive during
 the event; the setting's comment says so.
+
+## Online play (1.2.1)
+
+**One human per device.** A room has four seats, and each device fills one of them (the host can add
+CPUs). Several people on one cabinet joining a room as several seats would need a second input path
+for guests' stations, a per-device seat count in the protocol and a way to tell their names apart,
+for a case online play is not for: players in one room play the cabinet locally. One human per device
+also makes the counting rules simple: the other devices' players are `SeatKind::Remote` (a human, but
+not this device's), so achievements, stats and Game Center credit exactly one local player.
+
+**Online matches never write the local high score tables or replays.** The tables are the cabinet's:
+who stood at this machine and how they did. An online match mixes players who were never here, lags
+and drops can knock players out, and the tables' initials entry would stall a room that wants its
+rematch. Replays have the same problem and one more: a replay is one device's view of presses that
+came from four. Stats and achievements do count (they are about this device's player), and finishing
+an online match has its own achievement, *long distance*.
+
+**No host migration.** When the host leaves, the room closes and everyone is told "the host left".
+The host holds the roster, runs the CPU seats and settles drops; moving that mid-match would mean
+agreeing on a new host over the same lossy links the match runs on, re-sending CPU state and replaying
+the drop history, for a rare case that a rematch in a new room handles in a few seconds. Joining a
+match already running is refused for a similar reason: a newcomer would have to be given the whole
+match so far.
+
+**The vote happens in the lobby.** The cabinet's vote screen is a timed, shared screen for players
+standing together. Online, each device sets its vote on the lobby's *vote* row (which also marks it
+ready), the roster shows everyone's, and the host's *start* counts them, a tie going to the host's
+random pick. Nobody waits for a countdown, and the host can still start before everyone has voted.

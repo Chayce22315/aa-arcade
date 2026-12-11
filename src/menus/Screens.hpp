@@ -1,13 +1,36 @@
 #pragma once
 
+#include <optional>
+#include <vector>
+
 #include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/OnlinePlay.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
 namespace spindle::menus {
+
+// Where online play's pages drew their rows and keypad keys in the last frame (screen pixels), for taps.
+struct OnlineHits {
+    arcade::MenuHits rows;
+    struct Key {
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+        int index = 0;
+    };
+    std::vector<Key> keys;
+    void clear() {
+        rows.clear();
+        keys.clear();
+    }
+    std::optional<int> keyAt(float x, float y) const {
+        for (const Key& k : keys)
+            if (x >= k.x0 && x < k.x1 && y >= k.y0 && y < k.y1) return k.index;
+        return std::nullopt;
+    }
+};
 
 struct ScreenContext {
     render::Renderer2D& r;
@@ -19,6 +42,8 @@ struct ScreenContext {
     double exitHoldLimit = 0.0;
     SDL_Texture* flame = nullptr; // data/art/flame.png; null if it failed to load
     bool touchUi = false;         // phones and tablets: "tap" prompts instead of buttons
+    const arcade::OnlinePlay* online = nullptr; // online play: its pages, and the names on the lanes
+    OnlineHits* onlineHits = nullptr;           // filled by the online pages for taps
 };
 
 // Draws the whole cabinet screen for the current arcade state (everything procedural).

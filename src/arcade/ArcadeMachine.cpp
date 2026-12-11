@@ -25,6 +25,8 @@ const char* arcadeStateName(ArcadeState s) {
     case ArcadeState::Playing: return "playing";
     case ArcadeState::Initials: return "initials";
     case ArcadeState::GameOver: return "game over";
+    case ArcadeState::OnlineMenu: return "online menu";
+    case ArcadeState::OnlineLobby: return "online lobby";
     }
     return "attract";
 }
@@ -103,7 +105,8 @@ double ArcadeMachine::gameOverTimeLeft() const {
 bool ArcadeMachine::stationWaitingForReconnect(int station) const {
     if (station < 0 || station >= gameplay::kMaxStations) return false;
     const auto i = static_cast<std::size_t>(station);
-    return disconnected_[i] && state_ == ArcadeState::Playing && lineup_.seats[i] == players::SeatKind::Human;
+    // An online match never waits for anyone (the other devices would stall): the player just stops firing.
+    return disconnected_[i] && state_ == ArcadeState::Playing && !linked_ && lineup_.seats[i] == players::SeatKind::Human;
 }
 
 bool ArcadeMachine::pausedForDisconnect() const {
@@ -267,6 +270,7 @@ std::vector<ArcadeEvent> ArcadeMachine::takeEvents() {
 void ArcadeMachine::enter(ArcadeState s) {
     state_ = s;
     stateTime_ = 0.0;
+    linked_ = nullptr; // a linked match starts and ends without enter(); any other screen leaves it
     if (s != ArcadeState::Playing) {
         suspended_ = false;
         resumeLeft_ = 0.0;
@@ -279,12 +283,13 @@ void ArcadeMachine::enter(ArcadeState s) {
         match_.reset();
         for (auto& b : bots_) b.reset();
     }
-    if (s == ArcadeState::Attract || s == ArcadeState::InsertCoin || s == ArcadeState::Vote) {
+    const bool online = s == ArcadeState::OnlineMenu || s == ArcadeState::OnlineLobby;
+    if (s == ArcadeState::Attract || s == ArcadeState::InsertCoin || s == ArcadeState::Vote || online) {
         for (auto& e : entries_) e.reset();
         entryPending_.fill(false);
         entryChecked_.fill(false);
     }
-    if (s == ArcadeState::Attract || s == ArcadeState::Vote || s == ArcadeState::InsertCoin) {
+    if (s == ArcadeState::Attract || s == ArcadeState::Vote || s == ArcadeState::InsertCoin || online) {
         joined_.fill(false);
         disconnected_.fill(false);
     }
@@ -669,6 +674,25 @@ void ArcadeMachine::finishTestPlay(bool aborted) {
     enter(ArcadeState::Attract);
 }
 
+MatchResult ArcadeMachine::resultOf(const gameplay::Match& m) const {
+    MatchResult r;
+    r.mode = lineup_.mode;
+    r.lineup = lineup_;
+    r.winner = m.winnerStation();
+    r.standings = m.standings();
+    r.finalRound = m.round();
+    for (int s = 0; s < gameplay::kMaxStations; ++s)
+        if (const auto& p = m.participant(s)) {
+            r.roundsCleared[static_cast<std::size_t>(s)] = p->roundsCleared;
+            r.scores[static_cast<std::size_t>(s)] = p->score;
+            r.points[static_cast<std::size_t>(s)] = m.modePoints(s);
+        }
+    r.gameMode = currentMode_;
+    r.winningTeam = m.winningTeam();
+    r.date = matchDate_;
+    return r;
+}
+
 void ArcadeMachine::endMatch() {
     // Test play and practice never reach the results, the tables, the progress or MatchEnded.
     if (session_ == SoloSession::TestPlay) {
@@ -683,21 +707,7 @@ void ArcadeMachine::endMatch() {
         adventMatchOver();
         return;
     }
-    MatchResult r;
-    r.mode = lineup_.mode;
-    r.lineup = lineup_;
-    r.winner = match_->winnerStation();
-    r.standings = match_->standings();
-    r.finalRound = match_->round();
-    for (int s = 0; s < gameplay::kMaxStations; ++s)
-        if (const auto& p = match_->participant(s)) {
-            r.roundsCleared[static_cast<std::size_t>(s)] = p->roundsCleared;
-            r.scores[static_cast<std::size_t>(s)] = p->score;
-            r.points[static_cast<std::size_t>(s)] = match_->modePoints(s);
-        }
-    r.gameMode = currentMode_;
-    r.winningTeam = match_->winningTeam();
-    r.date = matchDate_;
+    MatchResult r = resultOf(*match_);
     if (r.winner >= 0) {
         const bool bot = lineup_.seats[static_cast<std::size_t>(r.winner)] == players::SeatKind::Bot;
         bookkeeping_.addWinner({r.winner, bot, r.finalRound});
@@ -737,6 +747,70 @@ void ArcadeMachine::endMatch() {
     state_ = anyEntering ? ArcadeState::Initials : ArcadeState::GameOver;
     stateTime_ = 0.0;
     entriesDoneTime_ = 0.0;
+}
+
+// ------------------------------------------------------------------ online play
+
+bool ArcadeMachine::enterOnline() {
+    if (state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) return false;
+    enter(ArcadeState::OnlineMenu);
+    return true;
+}
+
+void ArcadeMachine::showOnlineMenu() { enter(ArcadeState::OnlineMenu); }
+
+void ArcadeMachine::showOnlineLobby() { enter(ArcadeState::OnlineLobby); }
+
+void ArcadeMachine::leaveOnline() {
+    if (inOnline()) enter(ArcadeState::Attract);
+}
+
+void ArcadeMachine::beginLinkedMatch(const gameplay::Match& view, gameplay::ModeId mode, const players::Lineup& lineup) {
+    enter(ArcadeState::Playing); // clears what the last screen left (entries, the machine's own match)
+    linked_ = &view;
+    currentMode_ = mode;
+    lineup_ = lineup;
+    matchDate_ = std::string(highScores_.today());
+    matchSeconds_ = 0.0;
+    spindles_.fill(0);
+    lastResult_.reset();
+    entryTop_.fill(false);
+    countSaid_ = 0;
+    tallyTicks_ = 0;
+    tallyDone_ = false;
+    tallyCrown_ = false;
+    log::info("arcade: online {} match started: {} player(s), {} CPU(s), seed {}", gameplay::modeKey(mode), view.participantCount(), lineup.bots,
+              view.config().seed);
+    events_.push_back({ArcadeEventType::MatchStarted, audio::SoundId::RoundStart, -1});
+}
+
+void ArcadeMachine::linkedEvents(const std::vector<gameplay::MatchEvent>& events) {
+    if (!linked_ || state_ != ArcadeState::Playing) return;
+    if (!linked_->paused() && !linked_->over()) matchSeconds_ += gameplay::geom::kTickSeconds;
+    tallySounds(*linked_, false);
+    countSounds(*linked_, false);
+    for (const gameplay::MatchEvent& e : events) matchFeedback(*linked_, e, false, false);
+}
+
+void ArcadeMachine::finishLinkedMatch(bool completed) {
+    if (!linked_ || state_ != ArcadeState::Playing) return;
+    MatchResult r = resultOf(*linked_);
+    if (completed && lineup_.humans > 0) {
+        progress_.countMatch();
+        for (int s = 0; s < gameplay::kMaxStations; ++s) {
+            if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !linked_->participant(s)) continue;
+            const StationProgress sp = stationProgress(s);
+            earned(s, progress_.update(sp));
+            earned(s, progress_.addMatch(sp, linked_->participant(s)->roundsCleared));
+            awardAchievement(s, Achievement::LongDistance);
+        }
+        events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, -1});
+    }
+    log::info("arcade: online match over after round {}{}", r.finalRound, completed ? "" : " (not counted)");
+    lastResult_ = std::move(r);
+    if (completed) events_.push_back({ArcadeEventType::MatchEnded, audio::SoundId::Winner, -1});
+    state_ = ArcadeState::GameOver; // linked_ stays: the results show the match the room played
+    stateTime_ = 0.0;
 }
 
 bool ArcadeMachine::setReplay(Replay r) {
@@ -793,22 +867,25 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     case ArcadeState::GameOver:
     case ArcadeState::Initials: return {MusicScene::Results, 0.0f};
     case ArcadeState::Vote: return {MusicScene::Match, 0.3f};
+    case ArcadeState::OnlineMenu:
+    case ArcadeState::OnlineLobby: return {MusicScene::Lobby, 0.0f};
     case ArcadeState::Playing: break;
     }
     const audio::MusicFlavor flavor = musicFlavor(currentMode_);
-    const bool late = match_ && match_->round() >= kLateMusicRound;
+    const gameplay::Match* cur = match(); // the machine's own match, or the linked online one
+    const bool late = cur && cur->round() >= kLateMusicRound;
     // Practice has its own calm track; paused or counting back in, the track drops to its quietest layers.
-    const MusicScene scene = practicing() ? MusicScene::Practice : match_ && match_->bossRound() ? MusicScene::Boss : MusicScene::Match;
-    if (!match_ || suspended_ || resuming() || pausedForDisconnect()) return {practicing() ? scene : MusicScene::Match, 0.0f, flavor, late};
-    if (match_->over()) return {MusicScene::Results, 0.0f, flavor, late};
-    if (match_->phase() == gameplay::MatchPhase::Tally) return {MusicScene::Tally, 0.0f, flavor, late};
-    const std::uint64_t now = match_->tickCount();
+    const MusicScene scene = practicing() ? MusicScene::Practice : cur && cur->bossRound() ? MusicScene::Boss : MusicScene::Match;
+    if (!cur || suspended_ || resuming() || pausedForDisconnect()) return {practicing() ? scene : MusicScene::Match, 0.0f, flavor, late};
+    if (cur->over()) return {MusicScene::Results, 0.0f, flavor, late};
+    if (cur->phase() == gameplay::MatchPhase::Tally) return {MusicScene::Tally, 0.0f, flavor, late};
+    const std::uint64_t now = cur->tickCount();
     float heat = 0.0f;
     bool onFire = false;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
-        if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !match_->stationInRound(s)) continue;
-        if (match_->participant(s) && match_->participant(s)->style.spindle()) return {scene, audio::kSpindleIntensity, flavor, late};
-        const gameplay::Playfield& f = match_->field(s);
+        if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !cur->stationInRound(s)) continue;
+        if (cur->participant(s) && cur->participant(s)->style.spindle()) return {scene, audio::kSpindleIntensity, flavor, late};
+        const gameplay::Playfield& f = cur->field(s);
         onFire = onFire || f.onFire(now);
         heat = std::max(heat, static_cast<float>(f.comboFill()));
     }
@@ -829,10 +906,12 @@ audio::MusicFlavor musicFlavor(gameplay::ModeId mode) {
 
 StationProgress ArcadeMachine::stationProgress(int station) const {
     StationProgress sp;
-    const auto& p = match_->participant(station);
+    const gameplay::Match* cur = match(); // the machine's own match, or the linked online one
+    if (!cur) return sp;
+    const auto& p = cur->participant(station);
     if (!p) return sp;
     sp.mode = currentMode_;
-    sp.round = p->eliminated ? p->eliminatedRound : match_->round();
+    sp.round = p->eliminated ? p->eliminatedRound : cur->round();
     sp.needles = p->totalPlaced;
     sp.closeCalls = p->closeCalls;
     sp.ignitions = p->ignitions;
@@ -840,12 +919,12 @@ StationProgress ArcadeMachine::stationProgress(int station) const {
     sp.rings = p->powerupsClaimed;
     sp.spindles = spindles_[static_cast<std::size_t>(station)];
     sp.score = p->score;
-    sp.finished = match_->over();
-    sp.won = sp.finished && match_->winnerStation() == station;
+    sp.finished = cur->over();
+    sp.won = sp.finished && cur->winnerStation() == station;
     int players = 0;
-    for (int s = 0; s < gameplay::kMaxStations; ++s) players += match_->participant(s) ? 1 : 0;
+    for (int s = 0; s < gameplay::kMaxStations; ++s) players += cur->participant(s) ? 1 : 0;
     const gameplay::ModeRules rules = gameplay::modeRules(currentMode_);
-    sp.flawless = sp.won && players >= 2 && rules.knockouts && !rules.teams && p->tries >= match_->config().tries;
+    sp.flawless = sp.won && players >= 2 && rules.knockouts && !rules.teams && p->tries >= cur->config().tries;
     return sp;
 }
 
@@ -1064,15 +1143,15 @@ bool ArcadeMachine::nextAttractTable() {
 
 // The round end screen's sounds, on the core's timeline: a rising tick per digit, a chord when the
 // number is in, the crown fanfare when it changes hands.
-void ArcadeMachine::tallySounds(bool demo) {
-    if (match_->phase() != gameplay::MatchPhase::Tally) {
+void ArcadeMachine::tallySounds(const gameplay::Match& m, bool demo) {
+    if (m.phase() != gameplay::MatchPhase::Tally) {
         tallyTicks_ = 0;
         tallyDone_ = false;
         tallyCrown_ = false;
         return;
     }
-    const auto& t = match_->tallyTiming();
-    const double e = match_->phaseTime();
+    const auto& t = m.tallyTiming();
+    const double e = m.phaseTime();
     if (t.perDigit > 0.0) {
         int landed = 0;
         for (int k = 0; k < t.digits; ++k)
@@ -1088,8 +1167,8 @@ void ArcadeMachine::tallySounds(bool demo) {
             sound(audio::SoundId::TallyDone, demo);
         }
     }
-    const int holder = match_->crownHolder();
-    if (!tallyCrown_ && e >= t.crownStart() && holder >= 0 && holder != match_->crownBefore()) {
+    const int holder = m.crownHolder();
+    if (!tallyCrown_ && e >= t.crownStart() && holder >= 0 && holder != m.crownBefore()) {
         tallyCrown_ = true;
         sound(audio::SoundId::Crown, demo);
         haptic(HapticKind::Crown, holder, demo);
@@ -1114,88 +1193,96 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
     match_->tick(fire);
     if (!match_->paused() && !demo && !solo) matchSeconds_ += gameplay::geom::kTickSeconds;
     if (!demo && !solo) updateProgress();
-    tallySounds(demo);
+    tallySounds(*match_, demo);
+    countSounds(*match_, demo);
+    for (const gameplay::MatchEvent& e : match_->takeEvents()) {
+        if (!demo && session_ == SoloSession::Practice) practiceEvent(e);
+        matchFeedback(*match_, e, demo, solo);
+    }
+}
+
+void ArcadeMachine::countSounds(const gameplay::Match& m, bool demo) {
     // The ready pause's 3-2-1, counted out loud once per number (the "go" comes with RoundStarted).
-    if (const int n = match_->readyCount(); n != countSaid_) {
+    if (const int n = m.readyCount(); n != countSaid_) {
         constexpr audio::SoundId kCount[] = {audio::SoundId::Count1, audio::SoundId::Count2, audio::SoundId::Count3};
         if (n > 0) sound(kCount[n - 1], demo);
         countSaid_ = n;
     }
+}
+
+void ArcadeMachine::matchFeedback(const gameplay::Match& m, const gameplay::MatchEvent& e, bool demo, bool solo) {
     // Rank sounds only for the humans' own lanes (four CPUs climbing would never stop chirping).
     const auto human = [&](int s) { return s >= 0 && s < gameplay::kMaxStations && lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human; };
-    for (const gameplay::MatchEvent& e : match_->takeEvents()) {
-        if (!demo && session_ == SoloSession::Practice) practiceEvent(e);
-        switch (e.type) {
-        case gameplay::MatchEventType::RoundStarted:
-            for (auto& b : bots_)
-                if (b) b->beginRound(match_->mutator() == gameplay::Mutator::Blind);
-            sound(audio::SoundId::CountGo, demo);
-            break;
-        case gameplay::MatchEventType::NeedlePlaced:
-            sound(needleSound(match_->field(e.station), match_->tickCount()), demo);
-            haptic(HapticKind::Tick, e.station, demo);
-            break;
-        case gameplay::MatchEventType::NeedleLaunched: {
-            // A fire needle whooshes, a ghost needle woos (the launch just happened, so it is the last in flight).
-            const gameplay::Playfield& f = match_->field(e.station);
-            if (!f.flying().empty() && f.flying().back().fire) sound(audio::SoundId::FireWhoosh, demo);
-            else if (!f.flying().empty() && f.flying().back().ghost) sound(audio::SoundId::GhostWoo, demo);
-            break;
+    switch (e.type) {
+    case gameplay::MatchEventType::RoundStarted:
+        for (auto& b : bots_)
+            if (b) b->beginRound(m.mutator() == gameplay::Mutator::Blind);
+        sound(audio::SoundId::CountGo, demo);
+        break;
+    case gameplay::MatchEventType::NeedlePlaced:
+        sound(needleSound(m.field(e.station), m.tickCount()), demo);
+        haptic(HapticKind::Tick, e.station, demo);
+        break;
+    case gameplay::MatchEventType::NeedleLaunched: {
+        // A fire needle whooshes, a ghost needle woos (the launch just happened, so it is the last in flight).
+        const gameplay::Playfield& f = m.field(e.station);
+        if (!f.flying().empty() && f.flying().back().fire) sound(audio::SoundId::FireWhoosh, demo);
+        else if (!f.flying().empty() && f.flying().back().ghost) sound(audio::SoundId::GhostWoo, demo);
+        break;
+    }
+    case gameplay::MatchEventType::CloseCall:
+        sound(audio::SoundId::CloseCall, demo);
+        haptic(HapticKind::CloseCall, e.station, demo);
+        break;
+    case gameplay::MatchEventType::RankUp:
+        if (human(e.station) || demo) sound(audio::SoundId::RankUp, demo);
+        break;
+    case gameplay::MatchEventType::RankDown:
+        if (human(e.station) || demo) sound(audio::SoundId::RankDown, demo);
+        break;
+    case gameplay::MatchEventType::SpindleStarted:
+        sound(audio::SoundId::Spindle, demo);
+        haptic(HapticKind::Crown, e.station, demo);
+        if (!demo && !solo && human(e.station)) ++spindles_[static_cast<std::size_t>(e.station)];
+        break;
+    case gameplay::MatchEventType::SpindleEnded: sound(audio::SoundId::SpindleEnd, demo); break;
+    case gameplay::MatchEventType::Bounced: sound(audio::SoundId::Shield, demo); break;
+    case gameplay::MatchEventType::StationFailed:
+        sound(audio::SoundId::Fail, demo);
+        if (e.value == 0) sound(audio::SoundId::Shatter, demo); // a touch, not the round timer
+        haptic(HapticKind::Fail, e.station, demo);
+        break;
+    case gameplay::MatchEventType::StationCleared:
+        sound(audio::SoundId::Clear, demo);
+        haptic(HapticKind::Clear, e.station, demo);
+        break;
+    case gameplay::MatchEventType::SuddenDeath: sound(audio::SoundId::Drumroll, demo); break;
+    case gameplay::MatchEventType::BossRound: sound(audio::SoundId::BossRound, demo); break;
+    case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
+    case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
+    case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;
+    case gameplay::MatchEventType::PresentOpened:
+        sound(audio::SoundId::RingPresent, demo);
+        haptic(HapticKind::Tick, e.station, demo);
+        // Presents count toward 'unwrapped' for humans in a game or an advent door, while the event runs.
+        if (!demo && christmasActive_ && human(e.station) && (session_ == SoloSession::None || session_ == SoloSession::Advent)) {
+            earned(e.station, progress_.addPresents(1));
+            events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, e.station});
         }
-        case gameplay::MatchEventType::CloseCall:
-            sound(audio::SoundId::CloseCall, demo);
-            haptic(HapticKind::CloseCall, e.station, demo);
-            break;
-        case gameplay::MatchEventType::RankUp:
-            if (human(e.station) || demo) sound(audio::SoundId::RankUp, demo);
-            break;
-        case gameplay::MatchEventType::RankDown:
-            if (human(e.station) || demo) sound(audio::SoundId::RankDown, demo);
-            break;
-        case gameplay::MatchEventType::SpindleStarted:
-            sound(audio::SoundId::Spindle, demo);
-            haptic(HapticKind::Crown, e.station, demo);
-            if (!demo && !solo && human(e.station)) ++spindles_[static_cast<std::size_t>(e.station)];
-            break;
-        case gameplay::MatchEventType::SpindleEnded: sound(audio::SoundId::SpindleEnd, demo); break;
-        case gameplay::MatchEventType::Bounced: sound(audio::SoundId::Shield, demo); break;
-        case gameplay::MatchEventType::StationFailed:
-            sound(audio::SoundId::Fail, demo);
-            if (e.value == 0) sound(audio::SoundId::Shatter, demo); // a touch, not the round timer
-            haptic(HapticKind::Fail, e.station, demo);
-            break;
-        case gameplay::MatchEventType::StationCleared:
-            sound(audio::SoundId::Clear, demo);
-            haptic(HapticKind::Clear, e.station, demo);
-            break;
-        case gameplay::MatchEventType::SuddenDeath: sound(audio::SoundId::Drumroll, demo); break;
-        case gameplay::MatchEventType::BossRound: sound(audio::SoundId::BossRound, demo); break;
-        case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
-        case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
-        case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;
-        case gameplay::MatchEventType::PresentOpened:
-            sound(audio::SoundId::RingPresent, demo);
-            haptic(HapticKind::Tick, e.station, demo);
-            // Presents count toward 'unwrapped' for humans in a game or an advent door, while the event runs.
-            if (!demo && christmasActive_ && human(e.station) && (session_ == SoloSession::None || session_ == SoloSession::Advent)) {
-                earned(e.station, progress_.addPresents(1));
-                events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, e.station});
-            }
-            break;
-        case gameplay::MatchEventType::ShieldBroke: sound(audio::SoundId::Shield, demo); break;
-        case gameplay::MatchEventType::Ignited:
-            sound(audio::SoundId::Ignite, demo);
-            haptic(HapticKind::Fire, e.station, demo);
-            break;
-        case gameplay::MatchEventType::Burned: sound(audio::SoundId::Burn, demo); break;
-        case gameplay::MatchEventType::Eliminated:
-            // A knocked-out player may have a high score: they shoot their initials once this round's
-            // end screen is over, in their own column, while the others play on.
-            if (!demo && !solo && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
-                entryPending_[static_cast<std::size_t>(e.station)] = true;
-            break;
-        default: break;
-        }
+        break;
+    case gameplay::MatchEventType::ShieldBroke: sound(audio::SoundId::Shield, demo); break;
+    case gameplay::MatchEventType::Ignited:
+        sound(audio::SoundId::Ignite, demo);
+        haptic(HapticKind::Fire, e.station, demo);
+        break;
+    case gameplay::MatchEventType::Burned: sound(audio::SoundId::Burn, demo); break;
+    case gameplay::MatchEventType::Eliminated:
+        // A knocked-out player may have a high score: they shoot their initials once this round's
+        // end screen is over, in their own column, while the others play on.
+        if (!demo && !solo && !linked_ && e.station >= 0 && lineup_.seats[static_cast<std::size_t>(e.station)] == players::SeatKind::Human)
+            entryPending_[static_cast<std::size_t>(e.station)] = true;
+        break;
+    default: break;
     }
 }
 
@@ -1254,8 +1341,11 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
                 if (input.stations[static_cast<std::size_t>(s)].startPressed && !joined_[static_cast<std::size_t>(s)]) tryJoin(s);
         break;
     }
+    case ArcadeState::OnlineMenu:
+    case ArcadeState::OnlineLobby: break; // arcade/OnlinePlay has the controls
     case ArcadeState::InsertCoin:
     case ArcadeState::GameOver: {
+        if (linked_) break; // an online match's results wait for the room (rematch or leave)
         for (int s = 0; s < gameplay::kMaxStations; ++s) {
             if (!input.stations[static_cast<std::size_t>(s)].startPressed) continue;
             if (state_ == ArcadeState::Vote && joined_[static_cast<std::size_t>(s)]) continue;
@@ -1270,6 +1360,7 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
     }
     case ArcadeState::Vote: tickVote(input, dt); break;
     case ArcadeState::Playing: {
+        if (linked_) break;    // the online session runs the match (arcade/OnlinePlay)
         if (suspended_) break; // the pause menu has the controls
         if (resumeLeft_ > 0.0) {
             tickResume(dt);

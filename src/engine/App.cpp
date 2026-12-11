@@ -12,6 +12,8 @@
 #include "engine/Log.hpp"
 #include "engine/Platform.hpp"
 #include "engine/SelfTest.hpp"
+#include "engine/Share.hpp"
+#include "input/TouchZones.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/LevelPack.hpp"
 #include "menus/Screens.hpp"
@@ -87,7 +89,8 @@ bool App::touchUi() const { return platform::kMobile; }
 
 input::TouchContext App::touchContext() const {
     input::TouchContext c;
-    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen() || adventMenu_.isOpen()) {
+    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen() || adventMenu_.isOpen() ||
+        (online_ && online_->takesMenuInput())) {
         c.screen = input::TouchScreen::Ignore;
         return c;
     }
@@ -105,6 +108,13 @@ input::TouchContext App::touchContext() const {
         }
         c.pause = touchUi() && arcade_->pauseAllowed() && !arcade_->suspended() && !arcade_->resuming() &&
                   std::count(c.humans.begin(), c.humans.end(), true) == 1;
+        // An online match: the corner opens the live menu, and the emote button sits beside it.
+        const bool online = arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing;
+        if (online && touchUi()) {
+            c.pause = true;
+            c.emote = true;
+            c.emoteOpen = online_->phoneEmotesOpen();
+        }
     } else {
         c.screen = input::TouchScreen::Lobby;
         c.gear = touchUi() && (arcade_->state() == arcade::ArcadeState::Attract || arcade_->state() == arcade::ArcadeState::InsertCoin);
@@ -195,6 +205,10 @@ void App::pumpEvents() {
                     adventMenu_.back();
                 } else if (pause_.isOpen()) {
                     pause_.back();
+                } else if (online_ && online_->takesMenuInput()) {
+                    online_->back();
+                } else if (arcade_ && arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing) {
+                    openPauseMenu(true); // online: the live menu, the match runs on
                 } else if (arcade_ && arcade_->state() == arcade::ArcadeState::Playing && arcade_->pauseAllowed()) {
                     arcade_->requestPause(); // the menu opens on the next tick
                 } else if (editor_ && editor_->isOpen()) {
@@ -205,6 +219,23 @@ void App::pumpEvents() {
                     requestQuit(0);
                 }
                 break;
+            }
+            // Online: typing a room code or a name (letters and digits; ctrl+V pastes). The keys go to the
+            // page, not to the stations bound to them.
+            if (online_ && service_ && !service_->isOpen() && !pause_.isOpen() && !adventMenu_.isOpen() &&
+                (online_->page() == arcade::OnlinePage::Code || online_->page() == arcade::OnlinePage::Name)) {
+                const SDL_Keycode k = e.key.key;
+                if (k == SDLK_V && (e.key.mod & SDL_KMOD_CTRL) != 0) {
+                    if (char* text = SDL_GetClipboardText()) {
+                        online_->paste(text);
+                        SDL_free(text);
+                    }
+                    break;
+                }
+                if ((k >= SDLK_A && k <= SDLK_Z) || (k >= SDLK_0 && k <= SDLK_9)) {
+                    online_->typeChar(static_cast<char>(k));
+                    break;
+                }
             }
             // Desktop: E on the attract screen opens the level editor while free play is on.
             if (e.key.scancode == SDL_SCANCODE_E && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() && service_ && !service_->isOpen() &&
@@ -283,6 +314,7 @@ void App::tick(std::uint64_t tickEndNs) {
     for (int s : in.stationsLost) arcade_->stationDisconnected(s);
     for (int s : in.stationsRestored) arcade_->stationReconnected(s);
 
+    int onlinePresses = 0; // this device's fire presses for an online match (none while a menu has the buttons)
     if (service_->isOpen()) {
         service_->update(in, dt);
     } else {
@@ -300,8 +332,39 @@ void App::tick(std::uint64_t tickEndNs) {
         } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Options)]) {
             service_->openPlayerOptions();
             audio_.play(audio::SoundId::MenuSelect);
+        } else if (online_->takesMenuInput()) {
+            updateOnline(in);
         } else {
-            if (in.systemPressed[static_cast<std::size_t>(input::Action::Pause)]) arcade_->requestPause();
+            const bool online = arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing;
+            const bool onlineKey = in.systemPressed[static_cast<std::size_t>(input::Action::Online)];
+            if (in.systemPressed[static_cast<std::size_t>(input::Action::Pause)]) {
+                if (online)
+                    openPauseMenu(true);
+                else
+                    arcade_->requestPause();
+            }
+            if (online) {
+                // Between rounds the stations' left / right pick an emote and the online key says it;
+                // phones have the emote button (taps beside the corner never fire).
+                if (online_->emotesBetweenRounds()) {
+                    for (const auto& st : in.stationPressed) {
+                        if (st[static_cast<std::size_t>(input::Action::Left)]) online_->moveEmote(-1);
+                        if (st[static_cast<std::size_t>(input::Action::Right)]) online_->moveEmote(1);
+                    }
+                    if (onlineKey) online_->sendChosenEmote();
+                }
+                if (touchUi())
+                    for (const auto& [tx, ty] : in.taps) {
+                        if (input::inEmoteButton(tx, ty))
+                            online_->togglePhoneEmotes();
+                        else if (const auto i = online_->phoneEmotesOpen() ? input::emoteChoiceAt(tx, ty) : std::nullopt)
+                            online_->sendEmote(arcade::kEmoteOrder[static_cast<std::size_t>(*i)]);
+                    }
+                for (const auto& st : in.arcade.stations) onlinePresses += st.firePresses;
+            } else if (onlineKey && !editor_->isOpen() &&
+                       (arcade_->state() == arcade::ArcadeState::Attract || arcade_->state() == arcade::ArcadeState::InsertCoin)) {
+                openOnline();
+            }
             // Test play from the editor: back or exit stops it; its result returns to the editor.
             if (editor_->testPlaying() && (in.systemPressed[static_cast<std::size_t>(input::Action::MenuBack)] ||
                                            in.systemPressed[static_cast<std::size_t>(input::Action::Exit)]))
@@ -312,7 +375,9 @@ void App::tick(std::uint64_t tickEndNs) {
             if (auto r = arcade_->takeTestPlayResult()) editor_->testPlayDone(*r);
         // A paused match (the pause key, a station's start, the app going to the background) shows the menu.
         if (!pause_.isOpen() && arcade_->suspended()) openPauseMenu();
-        if (pause_.isOpen() && !arcade_->suspended()) closePauseMenu();
+        if (pause_.isOpen() && !pause_.context().live && !arcade_->suspended()) closePauseMenu();
+        // The live menu over an online match closes when the match does (or the room went away).
+        if (pause_.isOpen() && pause_.context().live && !(arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing)) closePauseMenu();
         // Practice that ended (a run is over, or the player left it) comes back to its setup screen.
         if (arcade_->takePracticeEnded()) {
             if (lastPractice_.style == arcade::PracticeStyle::Drill) lastPractice_.round = arcade_->practice().round;
@@ -323,6 +388,9 @@ void App::tick(std::uint64_t tickEndNs) {
         // A door of the advent calendar is over (or was left): the calendar comes back on that door.
         if (auto r = arcade_->takeAdventEnded()) adventMenu_.open(arcade_->adventDoorsOpen(), r->door);
     }
+    // The network and an online match run every tick, whatever menu is open.
+    online_->tick((tickEndNs != 0 ? tickEndNs : SDL_GetTicksNS()) / 1000, onlinePresses);
+    handleOnlineEvents();
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
     updateGameServices();
@@ -413,6 +481,9 @@ void App::drawFrame(double subTick) {
     } else {
         menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, subTick, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
                                 textures_.flame(), touchUi()};
+        ctx.online = online_.get();
+        ctx.onlineHits = &onlineHits_;
+        onlineHits_.clear();
         if (practiceMenu_.isOpen())
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
         else if (adventMenu_.isOpen())
@@ -431,7 +502,7 @@ void App::render() {
     frameMs_ = static_cast<double>(now - lastFrameNs_) / 1e6;
     lastFrameNs_ = now;
     // A paused match stands still: no extrapolating its rotation past the last tick.
-    const bool frozen = selftest_ || pause_.isOpen() || (arcade_ && (arcade_->suspended() || arcade_->resuming()));
+    const bool frozen = selftest_ || (pause_.isOpen() && !pause_.context().live) || (arcade_ && (arcade_->suspended() || arcade_->resuming()));
     drawFrame(frozen ? 0.0 : static_cast<double>(now > simTimeNs_ ? now - simTimeNs_ : 0) / 1e9);
     SDL_RenderPresent(display_.renderer());
 }
@@ -470,6 +541,7 @@ void App::commitSettings(const config::Settings& s) {
     audio_.setVolumes(settings_.audio);
     haptics_.configure(settings_.feedback);
     arcade_->applySettings(settings_);
+    online_->configure(onlineSetup());
     loadGauntletPack();
     log::setLevel(static_cast<log::Level>(static_cast<int>(settings_.system.logLevel)));
     if (displayChanged) previewDisplay(settings_.display);
@@ -639,11 +711,86 @@ void App::updatePracticeMenu(const input::TickInput& in, double dt) {
     }
 }
 
-void App::openPauseMenu() {
+// ---- online play: the room pages take the menu keys, taps and a station's buttons.
+arcade::OnlineSetup App::onlineSetup() const {
+    arcade::OnlineSetup s;
+    s.build = arcade_->replayBuild();
+    s.relaySetting = settings_.online.server;
+    s.builtInRelay = std::string(kBuiltInRelay);
+    s.name = settings_.online.name;
+    s.share = platform::shareAvailable();
+    s.touch = touchUi();
+    return s;
+}
+
+void App::openOnline() {
+    if (online_->open()) audio_.play(audio::SoundId::MenuSelect);
+}
+
+void App::updateOnline(const input::TickInput& in) {
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps) {
+        const float x = tx * layout_.width;
+        const float y = ty * layout_.height;
+        if (const auto key = onlineHits_.keyAt(x, y))
+            online_->pressKey(*key);
+        else if (const auto hit = menus::hitRow(onlineHits_.rows, x, y))
+            online_->tapRow(hit->first, hit->second);
+    }
+    const bool keypad = online_->page() == arcade::OnlinePage::Code || online_->page() == arcade::OnlinePage::Name;
+    if (pressed(input::Action::MenuUp)) online_->move(-1);
+    if (pressed(input::Action::MenuDown)) online_->move(1);
+    if (pressed(input::Action::MenuLeft)) online_->adjust(-1);
+    if (pressed(input::Action::MenuRight)) online_->adjust(1);
+    if (pressed(input::Action::MenuSelect)) online_->select();
+    if (pressed(input::Action::MenuBack)) online_->back();
+    // A station's buttons: left / right choose (turn the wheel), fire picks, start does the same.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) keypad ? online_->adjust(-1) : online_->move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) keypad ? online_->adjust(1) : online_->move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) online_->select();
+        if (st[static_cast<std::size_t>(input::Action::Start)]) online_->select();
+    }
+    // Coins still count on the online pages (online is free play: they wait for the next local game).
+    arcade::ArcadeInput coinsOnly;
+    coinsOnly.coins = in.arcade.coins;
+    coinsOnly.serviceCredits = in.arcade.serviceCredits;
+    arcade_->tick(coinsOnly);
+}
+
+void App::handleOnlineEvents() {
+    for (const arcade::OnlineEvent& e : online_->takeEvents()) {
+        switch (e.type) {
+        case arcade::OnlineEventType::Sound: audio_.play(e.sound); break;
+        case arcade::OnlineEventType::SaveName: {
+            config::Settings s = settings_;
+            s.online.name = e.text;
+            commitSettings(s);
+            break;
+        }
+        case arcade::OnlineEventType::Copy:
+            if (!SDL_SetClipboardText(e.text.c_str())) log::warn("online: cannot copy the room code: {}", SDL_GetError());
+            break;
+        case arcade::OnlineEventType::Share:
+            if (!platform::shareText(e.text) && !SDL_SetClipboardText(e.text.c_str())) log::warn("online: cannot share the room code: {}", SDL_GetError());
+            break;
+        case arcade::OnlineEventType::Paste:
+            if (char* text = SDL_GetClipboardText()) {
+                online_->paste(text);
+                SDL_free(text);
+            }
+            break;
+        }
+    }
+}
+
+void App::openPauseMenu(bool live) {
     arcade::PauseContext c;
-    c.canRestart = arcade_->canRestart();
-    c.practice = arcade_->practicing();
-    c.testPlay = arcade_->testPlaying();
+    c.live = live;
+    c.canRestart = !live && arcade_->canRestart();
+    c.practice = !live && arcade_->practicing();
+    c.testPlay = !live && arcade_->testPlaying();
     c.touch = touchUi();
     c.phoneVibrates = phoneVibrates();
     for (std::size_t i = 0; i < render::kThemeCount; ++i) {
@@ -707,11 +854,16 @@ void App::updatePauseMenu(const input::TickInput& in, double dt) {
             closePauseMenu();
             arcade_->restartMatch();
             return;
-        case arcade::PauseEventType::Quit:
+        case arcade::PauseEventType::Quit: {
+            const bool live = pause_.context().live;
             audio_.play(e.sound);
             closePauseMenu();
-            arcade_->quitMatch();
+            if (live)
+                online_->leaveRoom(); // leaving the room: the others play on
+            else
+                arcade_->quitMatch();
             return;
+        }
         case arcade::PauseEventType::PreviousRound:
         case arcade::PauseEventType::NextRound:
             audio_.play(e.sound);
@@ -736,8 +888,9 @@ void App::updatePauseMenu(const input::TickInput& in, double dt) {
         }
     }
     if (resume && pause_.isOpen()) {
+        const bool live = pause_.context().live;
         closePauseMenu();
-        arcade_->resume();
+        if (!live) arcade_->resume(); // an online match never stopped
         audio_.play(audio::SoundId::PauseClose);
     }
 }

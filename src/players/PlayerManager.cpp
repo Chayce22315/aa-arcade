@@ -8,7 +8,7 @@ std::vector<gameplay::ParticipantSpec> Lineup::participants() const {
     std::vector<gameplay::ParticipantSpec> out;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const SeatKind k = seats[static_cast<std::size_t>(s)];
-        if (k == SeatKind::Human) out.push_back({s, gameplay::ParticipantKind::Human});
+        if (k == SeatKind::Human || k == SeatKind::Remote) out.push_back({s, gameplay::ParticipantKind::Human});
         if (k == SeatKind::Bot) out.push_back({s, gameplay::ParticipantKind::Bot});
     }
     return out;

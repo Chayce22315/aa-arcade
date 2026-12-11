@@ -31,8 +31,9 @@
 namespace spindle::arcade {
 
 // Vote: players join and vote for a game mode. Initials: after the last round end screen, players who
-// made a high score table shoot their initials.
-enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver };
+// made a high score table shoot their initials. OnlineMenu and OnlineLobby: online play's menu (host,
+// join, name) and a room's line-up (docs/ONLINE.md); its matches play in Playing, its results in GameOver.
+enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver, OnlineMenu, OnlineLobby };
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
 // Holidays: the Christmas card, after the title while the event runs.
@@ -137,7 +138,8 @@ public:
     Bookkeeping& bookkeeping() { return bookkeeping_; }
     const config::Settings& settings() const { return settings_; }
 
-    const gameplay::Match* match() const { return match_.get(); }
+    // The match being played or shown: the machine's own, or an online match it is linked to.
+    const gameplay::Match* match() const { return linked_ ? linked_ : match_.get(); }
     gameplay::Match* matchForTest() { return match_.get(); } // the self-test's hooks
     const players::Lineup& lineup() const { return lineup_; }
     const std::array<bool, gameplay::kMaxStations>& joined() const { return joined_; }
@@ -288,6 +290,28 @@ public:
 
     std::vector<ArcadeEvent> takeEvents();
 
+    // ---- online play (docs/ONLINE.md). arcade/OnlinePlay runs the room and the network; the machine
+    // shows its screens and plays its matches like any other, but an online match is never paused, never
+    // goes to the high score tables or replays, and only this device's player (the Human seat; the other
+    // devices' players are Remote) earns progress.
+    bool enterOnline();    // from the attract or insert coin screen: the online menu
+    void showOnlineMenu(); // the online menu again (left a room, or it closed)
+    void showOnlineLobby(); // a room's line-up (joined, or back after a match)
+    void leaveOnline();    // back to the attract screen
+    bool inOnline() const { return state_ == ArcadeState::OnlineMenu || state_ == ArcadeState::OnlineLobby || linked_ != nullptr; }
+    // Plays a match an online session runs: `view` is the session's present (it must outlive the link,
+    // which ends with the next online screen). Every device in the room plays the same match.
+    void beginLinkedMatch(const gameplay::Match& view, gameplay::ModeId mode, const players::Lineup& lineup);
+    // The session's presentation events (each once, in order): sounds and haptics.
+    void linkedEvents(const std::vector<gameplay::MatchEvent>& events);
+    // The linked match is over: to its results. Completed (it finished with every device's input in)
+    // counts for progress and the long distance achievement and reports MatchEnded; out of sync or
+    // abandoned keeps nothing.
+    void finishLinkedMatch(bool completed);
+    bool linked() const { return linked_ != nullptr; }
+    // The match settings this cabinet would play `mode` with (an online host's are everyone's).
+    gameplay::MatchConfig configFor(gameplay::ModeId mode) { return matchConfig(false, mode); }
+
     // Durations (seconds), exposed for screens and tests.
     static constexpr double kTitleTime = 7.0;
     static constexpr double kHowToTime = 8.0;
@@ -316,7 +340,10 @@ private:
     void tryJoin(int station);
     void startEntry(int station);
     void tickEntries(const ArcadeInput& input, double dt);
-    void tallySounds(bool demo);
+    void tallySounds(const gameplay::Match& m, bool demo);
+    void countSounds(const gameplay::Match& m, bool demo);
+    void matchFeedback(const gameplay::Match& m, const gameplay::MatchEvent& e, bool demo, bool solo);
+    MatchResult resultOf(const gameplay::Match& m) const;
     void updatePause();
     void sound(audio::SoundId id, bool demo = false);
     void haptic(HapticKind kind, int station, bool demo = false); // humans only, never in the demo
@@ -343,6 +370,7 @@ private:
     std::array<bool, gameplay::kMaxStations> disconnected_{};
     players::Lineup lineup_;
     std::unique_ptr<gameplay::Match> match_;
+    const gameplay::Match* linked_ = nullptr; // an online session's match (arcade/OnlinePlay)
     std::array<std::unique_ptr<bots::BotController>, gameplay::kMaxStations> bots_{};
     std::optional<MatchResult> lastResult_;
     HighScores highScores_;

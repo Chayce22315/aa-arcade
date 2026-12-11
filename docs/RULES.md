@@ -346,6 +346,8 @@ The pause menu stops the match where it is.
 - **Quitting** keeps nothing of the game but its play time in the bookkeeping: no results, high
   scores, replays, achievements or standings. Test play goes back to the editor, practice to its setup.
 - Coins inserted while the game is paused still count.
+- **Online** nothing pauses: the same menu opens over the running match (docs/RULES.md "Online"), with
+  *back to the game*, *options*, *how to play* and *leave room* (asks first; the others play on).
 
 ## Practice
 
@@ -370,6 +372,25 @@ A free game for learning rounds: no credit is used and nothing is counted.
   motion; *end practice* goes back to the setup.
 - Nothing is recorded: no bookkeeping, high scores, replays, achievements, standings or Game Center
   scores.
+
+## Online
+
+Up to four players, each on their own device, play one match in a room with a six-letter code
+(docs/ONLINE.md "Playing online"). It is always free play.
+
+- **Getting there:** `O` on the attract or insert coin screen, a gamepad's back button on free play,
+  or **play online** in a phone's gear menu. Host a room and share its code, or join one with a code.
+- **The match:** the modes are the cabinet's (no gauntlet; teams with four players), chosen by vote:
+  every device votes for its own player and the host's random pick breaks a tie. The host can fill
+  empty seats with CPUs. Your lane says "you".
+- **Emotes:** "gg", "nice!", "oof" and ":3", between rounds on a desktop (left / right, then `O`) or
+  from the bubble button on a phone. They pop over your lane on every device.
+- **No pausing:** the pause key opens a menu over the running match; *leave room* leaves it.
+- **Leaving:** a player who leaves is knocked out ("P3 left"). If the host leaves, the room ends.
+  Nobody joins a match already running.
+- **What counts:** stats, achievements (finishing an online match earns *long distance*) and Game
+  Center, for this device's player. Online matches never go into the local high score tables or the
+  replays.
 
 ## High scores
 

@@ -74,6 +74,9 @@ enum class SoundId {
     PauseClose,
     RingPresent, // Christmas: a present opens
     Sleigh,      // Christmas: the holidays card and the advent calendar
+    RoomJoin, // 1.2.1: online rooms (someone sits down, someone leaves) and an emote popping up
+    RoomLeave,
+    Emote,
     Count
 };
 enum class SoundCategory { Sfx, Ui };
@@ -153,6 +156,9 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::PauseClose, "audio/pause_close.wav", SoundCategory::Ui, "resume"},
     {SoundId::RingPresent, "audio/ring_present.wav", SoundCategory::Sfx, "ring: present"},
     {SoundId::Sleigh, "audio/sleigh.wav", SoundCategory::Ui, "sleigh bells"},
+    {SoundId::RoomJoin, "audio/room_join.wav", SoundCategory::Ui, "room: join"},
+    {SoundId::RoomLeave, "audio/room_leave.wav", SoundCategory::Ui, "room: leave"},
+    {SoundId::Emote, "audio/emote.wav", SoundCategory::Ui, "emote"},
 }};
 
 } // namespace spindle::audio
