@@ -342,3 +342,35 @@ A gameplay change that is meant to change the game regenerates the golden file (
 the diff shows which ticks moved. Android arm64 hardware is not in CI; the iOS simulator covers arm64
 clang code generation.
 
+
+## Christmas event (1.2.1)
+**Events follow the local date.** The Christmas window (1 December to 6 January) and the advent doors
+(door N on N December) are read from the cabinet's own local date, the same date the daily tables use,
+not from a server or UTC. spindle runs offline, so there is nothing else to ask, and a door that opens at
+local midnight is what players expect from a calendar on the wall. The date is read once a second, so
+the event starts, ends and opens doors on a running cabinet without a restart. `[Events] christmas`
+forces it on or off for operators, and for tests: the unit tests and the self-test pin it (off for
+everything else, on through a test hook in the Christmas steps), so a December CI run plays exactly
+what a July one does. Two machines that disagree about the date (or force the event differently) can
+play different matches from one daily code, since the event adds presents to the rings; online play
+does not have that problem, because the room plays the host's `christmas` flag (sent with the match
+setup, like a replay).
+
+**Determinism is untouched without the event.** The event is a field of the match config. Presents
+draw their contents from a random stream of their own (seeded from the match seed and the round), the
+level script draws its rings exactly as before when presents are not among the kinds, the state hash
+adds a ring's contents only for presents, and a replay writes `christmas = 1` only when it is on. So
+every match, replay and fingerprint without the event is bit-for-bit what it was, and
+`data/determinism/golden.txt` did not change.
+
+**The event dresses only an unpicked cabinet.** The festive theme and candy cane needles are the event's
+look, but a player's own choice wins. Settings could not tell "classic because nobody chose" from "classic
+because someone chose it", so the video settings gained `[Display] looks_picked`: 0 until a theme or
+needle skin is picked in any picker (service menu, gear options, pause menu), then 1 for good. While it
+is 0 and the event runs, the cabinet draws festive with candy canes; the stored theme and skin are not
+changed, so when the event ends the cabinet goes back to them by itself. Picking during the event
+starts from what is drawn and keeps the other look as drawn, so changing only the needles keeps the
+festive theme on screen. Themes and skins are new in 1.2.1, so no earlier settings.ini holds a chosen
+look: an upgraded cabinet starts unpicked and dresses up for Christmas, the friendlier default for an
+arcade that nobody configures. A hand-edited `theme` without `looks_picked = 1` is drawn festive during
+the event; the setting's comment says so.
