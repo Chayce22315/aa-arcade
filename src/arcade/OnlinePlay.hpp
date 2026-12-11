@@ -247,7 +247,6 @@ private:
     std::string entry_;
     std::vector<KeypadKey> keys_;
     int keyCursor_ = 0;
-    OnlinePage keypadReturn_ = OnlinePage::Menu;
 
     std::unique_ptr<OnlineLink> link_;
     std::unique_ptr<net::OnlineClient> client_;
