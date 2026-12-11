@@ -66,22 +66,27 @@ void drawArcade(const ScreenContext& c) {
         if (const gameplay::Match* m = a.match()) drawMatch(c, *m, false);
         if (a.practicing()) drawPracticePanel(c);
         if (a.pausedForDisconnect()) drawDisconnectOverlay(c); // the pause menu draws itself (App)
+        if (a.linked()) drawOnlineMatch(c);
         break;
     case arcade::ArcadeState::Initials:
         dividers(c);
         drawInitialsState(c);
         break;
-    case arcade::ArcadeState::GameOver: drawGameOver(c); break;
-    case arcade::ArcadeState::OnlineMenu:
-    case arcade::ArcadeState::OnlineLobby: break;
+    case arcade::ArcadeState::GameOver:
+        drawGameOver(c);
+        if (a.linked()) drawOnlineResults(c);
+        break;
+    case arcade::ArcadeState::OnlineMenu: drawOnlineMenu(c); break;
+    case arcade::ArcadeState::OnlineLobby: drawOnlineLobby(c); break;
     }
     drawAchievementToasts(c);
     creditLine(c);
     exitHint(c);
     if (c.touchUi) {
         if (a.state() == arcade::ArcadeState::Attract || a.state() == arcade::ArcadeState::InsertCoin) cornerButton(c, true);
-        if (soloPauseAvailable(a)) cornerButton(c, false);
+        if (soloPauseAvailable(a) || (a.linked() && a.state() == arcade::ArcadeState::Playing)) cornerButton(c, false); // online: the live menu
     }
+    if (a.inOnline()) drawOnlineBanner(c);
     // Every new screen opens with a quick iris out of black.
     const double since = a.state() == arcade::ArcadeState::Attract ? a.pageTime() : a.stateTime();
     if (since < kIrisSeconds) drawIris(c, static_cast<float>(since / kIrisSeconds));

@@ -326,16 +326,20 @@ add_library(spindle_platform STATIC
   src/menus/screens/StyleHud.cpp
   src/menus/screens/Pause.cpp
   src/menus/screens/Practice.cpp
+  src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
+  src/engine/Share.cpp
   src/engine/GameServices.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core spindle_online SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
-  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm)
-  set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
+  # The room code's share sheet comes from UIKit too (docs/ONLINE.md "Playing online").
+  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm)
+  set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm
+                              PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
   target_link_libraries(spindle_platform PUBLIC "-framework UIKit" "-framework GameKit")
 endif()
 if(WIN32)

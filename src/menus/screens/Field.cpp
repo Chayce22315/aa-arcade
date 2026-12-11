@@ -408,8 +408,10 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     look.rainbow = !out && m.crownHolder() == s && !tally;
     const bots::BotController* brain = bot ? c.arcade.bot(s) : nullptr;
     std::string kind = bot ? (brain ? brain->brain().name() : std::string("cpu")) : "player";
+    if (const auto online = onlineLaneLabel(c, s)) kind = *online; // "you", a name, a CPU's level
     if (p->team >= 0) kind += std::format("  team {}", p->team + 1);
     drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite);
+    drawOnlineLaneMarks(c, s);
     if (m.mode().knockouts || m.mode().teams) drawTries(c, s, *p, m.maxTries(), now);
     drawModeCounts(c, m, s);
     if (tally && m.tallied(s)) {

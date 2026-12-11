@@ -393,6 +393,14 @@ void ServiceMenu::build(PageId id) {
     }
     case PageId::PlayerOptions: {
         title = "options";
+        // Online is free play on every cabinet: offered from the title and the insert coin screen.
+        const auto st = host_.arcadeMachine().state();
+        const bool online = st == arcade::ArcadeState::Attract || st == arcade::ArcadeState::InsertCoin;
+        if (online)
+            items.push_back(actionItem("play online", [this] {
+                close(true);
+                host_.openOnline();
+            }));
         auto preview = [this](MenuItem m) {
             auto inner = m.adjust;
             m.adjust = [this, inner](int d) {
@@ -403,6 +411,7 @@ void ServiceMenu::build(PageId id) {
             return m;
         };
         items.push_back(preview(intItem("volume", edit_.audio.masterVolume, 0, 100, 5, "%")));
+        if (online) items.back().separatorBefore = true;
         items.push_back(preview(intItem("game sounds", edit_.audio.sfxVolume, 0, 100, 5, "%")));
         items.push_back(preview(intItem("menu sounds", edit_.audio.uiVolume, 0, 100, 5, "%")));
         items.push_back(preview(intItem("music", edit_.audio.musicVolume, 0, 100, 5, "%")));

@@ -53,6 +53,8 @@ public:
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
     virtual double frameMilliseconds() const = 0;
     // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
+    // Online play's menu (docs/ONLINE.md "Playing online"), from the player options on the title.
+    virtual void openOnline() {}
     virtual bool gameCenterAvailable() const { return false; }
     virtual void showGameCenter() {}
 };
