@@ -1218,7 +1218,7 @@ void SelfTest::build() {
     // phone or a simulator the window is the screen and cannot be resized.
     const auto phoneShot = [&](const std::string& name) { // [&]: nothing is used on a phone
         if constexpr (!platform::kMobile) {
-            constexpr int kPhoneW = 1200, kPhoneH = 540;
+            static constexpr int kPhoneW = 1200, kPhoneH = 540; // static: MSVC makes lambdas capture a local constexpr
             auto before = std::make_shared<std::pair<int, int>>(0, 0);
             // The layout is in pixels (a high-density screen doubles them): compare shapes, not sizes.
             const auto shaped = [this](int w, int h) {
