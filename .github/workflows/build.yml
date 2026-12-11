@@ -5,6 +5,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The online relay built into every build as its default (docs/ONLINE.md "Hosting a relay"): set the
+# repository variable SPINDLE_RELAY_ADDRESS (host or host:port) once the relay runs. Unset, the builds
+# ship without one and players type a server into settings.ini.
+env:
+  SPINDLE_RELAY_ADDRESS: ${{ vars.SPINDLE_RELAY_ADDRESS }}
+
 jobs:
   windows-msvc:
     name: Windows x64 (MSVC)
@@ -14,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure
-        run: cmake --preset msvc-x64-release
+        run: cmake --preset msvc-x64-release "-DSPINDLE_RELAY_ADDRESS=$env:SPINDLE_RELAY_ADDRESS"
 
       - name: Build
         run: cmake --build --preset msvc-x64-release --parallel
@@ -97,7 +103,7 @@ jobs:
             libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
             libudev-dev libdbus-1-dev
       - name: Configure
-        run: cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release "-DSPINDLE_RELAY_ADDRESS=$SPINDLE_RELAY_ADDRESS"
       - name: Build
         run: cmake --build build/linux --parallel
       - name: Unit tests
@@ -173,7 +179,7 @@ jobs:
           SPINDLE_KEYSTORE_PASSWORD: ${{ secrets.SPINDLE_KEYSTORE_PASSWORD }}
           SPINDLE_KEY_ALIAS: ${{ secrets.SPINDLE_KEY_ALIAS }}
           SPINDLE_KEY_PASSWORD: ${{ secrets.SPINDLE_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease -Pspindle.ndkVersion="$SPINDLE_NDK" -Pspindle.cmakeVersion="$SPINDLE_CMAKE"
+        run: ./gradlew --no-daemon assembleRelease -Pspindle.ndkVersion="$SPINDLE_NDK" -Pspindle.cmakeVersion="$SPINDLE_CMAKE" -Pspindle.relayAddress="$SPINDLE_RELAY_ADDRESS"
       - name: Build the debug APK for the emulator (x86_64)
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug -Pspindle.ndkVersion="$SPINDLE_NDK" -Pspindle.cmakeVersion="$SPINDLE_CMAKE" -Pspindle.abis=x86_64
@@ -235,6 +241,7 @@ jobs:
           cmake -S . -B build/ios -G Xcode
           -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.4
+          "-DSPINDLE_RELAY_ADDRESS=$SPINDLE_RELAY_ADDRESS"
       - name: Build
         run: |
           # xcodebuild is very chatty: keep the full log as an artifact and show only the problems here.

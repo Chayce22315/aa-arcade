@@ -139,9 +139,11 @@ read-only system.
 
 - Players: `[Online] server = relay.example.org` (or `host:port`) in `settings.ini`
   (docs/SETTINGS.md). Empty uses the relay built into the game.
-- Builds: `-DSPINDLE_RELAY_ADDRESS=relay.example.org` bakes the default in. The release workflow can
-  take it from a GitHub repository variable named `SPINDLE_RELAY_ADDRESS` (Settings, Secrets and
-  variables, Actions, Variables) and pass `-DSPINDLE_RELAY_ADDRESS=${{ vars.SPINDLE_RELAY_ADDRESS }}`.
+- Builds: `-DSPINDLE_RELAY_ADDRESS=relay.example.org` bakes the default in (Android:
+  `-Pspindle.relayAddress=relay.example.org`). CI reads it from the GitHub repository variable
+  `SPINDLE_RELAY_ADDRESS` (Settings, Secrets and variables, Actions, Variables) for the Windows, Linux,
+  Android and iOS builds, so the release files carry it once the variable is set. Unset, the builds
+  ship without a relay.
   It is an address, not a secret. Without either, online play has no relay to use.
 
 ### Limits and abuse rules
