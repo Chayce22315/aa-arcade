@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -26,6 +27,18 @@ inline constexpr Color kFire{1.0f, 0.56f, 0.14f, 1.0f};
 inline constexpr Color kFireHot{1.0f, 0.86f, 0.5f, 1.0f};
 inline constexpr Color kMissRed{1.0f, 0.45f, 0.45f, 1.0f};
 inline constexpr Color kGold{1.0f, 0.82f, 0.3f, 1.0f};
+// Christmas (docs/RULES.md "Christmas").
+inline constexpr Color kSantaRed{0.86f, 0.13f, 0.17f, 1.0f};
+inline constexpr Color kPresentRed{0.8f, 0.14f, 0.2f, 1.0f};
+inline constexpr Color kHollyGreen{0.16f, 0.62f, 0.3f, 1.0f};
+// Snow (the festive theme's backdrop, and the event's snow over any other theme).
+inline constexpr int kSnowFlakes = 70;
+inline constexpr float kSnowSpeed = 26.0f;    // reference pixels a second, before each flake's own factor
+inline constexpr float kSnowSway = 14.0f;     // reference pixels side to side
+inline constexpr float kSnowMinRadius = 1.2f; // reference pixels
+inline constexpr float kSnowMaxRadius = 3.4f;
+inline constexpr float kSnowMinAlpha = 0.12f;
+inline constexpr float kSnowMaxAlpha = 0.32f;
 
 // ------------------------------------------------------------------ basics
 bool blink(double t, double period = 1.0);
@@ -83,8 +96,14 @@ Color fireHotColor(const ScreenContext& c);
 void decorativeCircle(const ScreenContext& c, Vec2 centre, float scale, double t);
 void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col);
 void drawStationStatus(const ScreenContext& c, int s, std::string_view text, Color col, float cap = 30);
-// A stroke-drawn crown; `base` is the middle of its band, `size` its width in screen pixels.
+// A stroke-drawn crown; `base` is the middle of its band, `size` its width in screen pixels. During the
+// Christmas event it wears a Santa hat.
 void drawCrown(const ScreenContext& c, Vec2 base, float size, Color col);
+void drawSantaHat(const ScreenContext& c, Vec2 brim, float width, float alpha);
+// Falling snow over the whole screen: `flakes` of them, col's alpha scaling each flake's own.
+void drawSnow(render::Renderer2D& r, const render::ScreenLayout& l, double time, int flakes, Color col);
+// Christmas: a wreath of holly around a circle (the core of a Christmas match), with ornaments.
+void drawWreath(const ScreenContext& c, Vec2 centre, float radius, float alpha);
 Vec2 crownSpot(const ScreenContext& c, int s); // where a station's crown sits, next to its header
 // A game mode's mark, drawn with lines inside a circle of `radius` (screen pixels).
 void drawModeIcon(const ScreenContext& c, gameplay::ModeId mode, Vec2 centre, float radius, Color col);
@@ -113,6 +132,8 @@ void drawGameOver(const ScreenContext& c);
 void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the new screen
 void drawDisconnectOverlay(const ScreenContext& c);
 void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle
+void drawHolidays(const ScreenContext& c);                                          // Advent.cpp: the attract loop's Christmas card
+void drawAdventPanel(const ScreenContext& c);                                       // Advent.cpp: the door being played, beside the circle
 // Pause.cpp: a card (dark glass, a thin rim, an accent line along the top), and a touch menu's rows in
 // it, sliding in `slide` seconds after the page appeared. Fills hits; returns the y under the last row.
 void drawCard(const ScreenContext& c, const Rect& r, Color accent);
@@ -122,5 +143,15 @@ float drawMenuRows(const ScreenContext& c, const MenuPage& page, float x, float 
 // Practice.cpp: where a needle thrown now would stick, on station 1's circle (centre on screen, the
 // circle's drawn rotation angle).
 void drawAimGuide(const ScreenContext& c, const gameplay::Match& m, Vec2 centre, double angle, float ballPx, float needlePx);
+// Online.cpp: online play's pages (the menu, a code or name, connecting; the room), what an online
+// match adds (emotes, the phone emote button), the results' rows, the banner; and on the lanes of an
+// online match, the label ("you", a name, a CPU's level) and the ping dot by the header.
+void drawOnlineMenu(const ScreenContext& c);
+void drawOnlineLobby(const ScreenContext& c);
+void drawOnlineMatch(const ScreenContext& c);
+void drawOnlineResults(const ScreenContext& c);
+void drawOnlineBanner(const ScreenContext& c);
+std::optional<std::string> onlineLaneLabel(const ScreenContext& c, int s);
+void drawOnlineLaneMarks(const ScreenContext& c, int s);
 
 } // namespace spindle::menus::screens

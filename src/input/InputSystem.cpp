@@ -74,6 +74,7 @@ int InputSystem::configure(const config::Settings& settings) {
     bind(k.menuSelect, dk.menuSelect, Action::MenuSelect, -1, "menu select");
     bind(k.menuBack, dk.menuBack, Action::MenuBack, -1, "menu back");
     bind(k.pause, dk.pause, Action::Pause, -1, "pause");
+    bind(k.online, dk.online, Action::Online, -1, "online");
 
     fireButtons_ = parseButtons(settings.input.gamepadFire, defaults.input.gamepadFire, "gamepad_fire", issues);
     startButtons_ = parseButtons(settings.input.gamepadStart, defaults.input.gamepadStart, "gamepad_start", issues);
@@ -184,6 +185,9 @@ void InputSystem::onGamepadButton(const SDL_GamepadButtonEvent& b) {
     default: break;
     }
     if (nav != Action::Count) push(b.timestamp, nav, -1, b.down);
+    // Back / select opens online play on the attract screen, unless it is the coin button of a coin
+    // cabinet (on free play a coin means nothing, so it can do both).
+    if (button == SDL_GAMEPAD_BUTTON_BACK && (settings_.arcade.freePlay || !contains(coinButtons_, button))) push(b.timestamp, Action::Online, -1, b.down);
     // The d-pad also picks letters and modes for the pad's own station.
     if (d->station >= 0 && button == SDL_GAMEPAD_BUTTON_DPAD_LEFT) push(b.timestamp, Action::Left, d->station, b.down);
     if (d->station >= 0 && button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) push(b.timestamp, Action::Right, d->station, b.down);

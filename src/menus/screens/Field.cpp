@@ -319,6 +319,8 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
         for (float side : {-1.0f, 1.0f}) c.r.fillRect({centre.x + side * px(c, ball * 2.0f) - px(c, 2.5f), y - px(c, ball), px(c, 5.0f), px(c, ball * 2.0f)}, fg.withAlpha(0.7f));
     }
     if (left > 0 && f.twinArmed()) c.r.ring({centre.x, centre.y - px(c, L)}, px(c, ball), px(c, 1.6f), fg.withAlpha(0.55f));
+    // Christmas: a holly wreath with ornaments around the core of a Christmas match.
+    if (m.config().christmas) drawWreath(c, centre, core + px(c, 6.0f), 1.0f);
     // Gold: a gold halo around the core that shrinks away with the time left.
     if (f.gold(now)) {
         const double goldLeft = ticksToSeconds(now, f.goldUntilTick());
@@ -408,8 +410,10 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     look.rainbow = !out && m.crownHolder() == s && !tally;
     const bots::BotController* brain = bot ? c.arcade.bot(s) : nullptr;
     std::string kind = bot ? (brain ? brain->brain().name() : std::string("cpu")) : "player";
+    if (const auto online = onlineLaneLabel(c, s)) kind = *online; // "you", a name, a CPU's level
     if (p->team >= 0) kind += std::format("  team {}", p->team + 1);
     drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite);
+    drawOnlineLaneMarks(c, s);
     if (m.mode().knockouts || m.mode().teams) drawTries(c, s, *p, m.maxTries(), now);
     drawModeCounts(c, m, s);
     if (tally && m.tallied(s)) {
@@ -485,7 +489,8 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
         drawStationStatus(c, s, "on fire!", fireColor(c), 28);
     } else if (f.lastClaim() && now >= f.lastClaimTick() &&
                static_cast<double>(now - f.lastClaimTick()) * geom::kTickSeconds < 0.9) {
-        drawStationStatus(c, s, powerupLabel(*f.lastClaim()), colors::kWhite, 26);
+        const std::string label = powerupLabel(*f.lastClaim());
+        drawStationStatus(c, s, f.lastClaimWasPresent() ? "present: " + label : label, colors::kWhite, 26);
     }
     // A close call pops up next to the circle (no numbers: scores stay hidden till the round ends).
     if (p->closeCallTick > 0 && now >= p->closeCallTick && f.status() == gameplay::FieldStatus::Playing) {

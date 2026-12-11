@@ -47,12 +47,17 @@ public:
     virtual void openLevelEditor() = 0;
     // Practice mode's setup screen (docs/RULES.md "Practice").
     virtual void openPractice() = 0;
+    // The Christmas advent calendar (docs/RULES.md "Christmas"): whether it can open now, and opening it.
+    virtual bool adventAvailable() const { return false; }
+    virtual void openAdvent() {}
     virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
     virtual double frameMilliseconds() const = 0;
     // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
+    // Online play's menu (docs/ONLINE.md "Playing online"), from the player options on the title.
+    virtual void openOnline() {}
     virtual bool gameCenterAvailable() const { return false; }
     virtual void showGameCenter() {}
 };

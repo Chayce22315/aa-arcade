@@ -7,6 +7,7 @@
 #include <string>
 
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/OnlinePlay.hpp"
 #include "assets/ControllerDb.hpp"
 #include "audio/AudioSystem.hpp"
 #include "config/IniDocument.hpp"
@@ -74,6 +75,9 @@ public:
     void requestShutdown() override { requestQuit(0); }
     void openLevelEditor() override;
     void openPractice() override;
+    void openAdvent() override;
+    bool adventAvailable() const override;
+    void openOnline() override;
     std::vector<std::string> packFiles() const override;
     std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
@@ -87,6 +91,11 @@ public:
     menus::LevelEditorScreen& levelEditor() { return *editor_; }
     arcade::PauseMenu& pauseMenu() { return pause_; }
     arcade::PracticeMenu& practiceMenu() { return practiceMenu_; }
+    arcade::AdventMenu& adventMenu() { return adventMenu_; }
+    // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
+    // when it changes. `date` replaces today's date (the self-test).
+    void updateEvents(std::optional<std::string> date = std::nullopt);
+    arcade::OnlinePlay& onlinePlay() { return *online_; }
     const Paths& paths() const { return paths_; }
     std::uint64_t tickCount() const { return ticks_; }
     void requestQuit(int code);
@@ -111,12 +120,18 @@ private:
     void drawFrame(double subTick);
     // The pause menu over a paused match, and the practice setup screen (docs/RULES.md "Pause", "Practice").
     void updatePauseMenu(const input::TickInput& in, double dt);
-    void openPauseMenu();
+    void openPauseMenu(bool live = false); // live: over an online match, which runs on
     void closePauseMenu();
     void updatePracticeMenu(const input::TickInput& in, double dt);
     void startPracticeFromMenu();
+    // The Christmas advent calendar (docs/RULES.md "Christmas").
+    void updateAdventMenu(const input::TickInput& in, double dt);
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
+    // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
+    void updateOnline(const input::TickInput& in);
+    void handleOnlineEvents();
+    arcade::OnlineSetup onlineSetup() const;
     bool stationUsesPhone(int station) const; // a touch player on this phone (not a gamepad)
     void updateLayout();
     void handleLifecycle(const SDL_Event& e);
@@ -145,6 +160,7 @@ private:
     audio::AudioSystem audio_;
     Haptics haptics_; // after input_: closed before the devices it rumbles go away
     std::unique_ptr<arcade::ArcadeMachine> arcade_;
+    std::unique_ptr<arcade::OnlinePlay> online_; // after arcade_: let go of its linked match first
     std::unique_ptr<menus::ServiceMenu> service_;
     std::unique_ptr<menus::LevelEditorScreen> editor_;
     std::unique_ptr<SelfTest> selftest_;
@@ -157,7 +173,12 @@ private:
     arcade::PracticeMenu practiceMenu_;
     menus::MenuHits pauseHits_;    // where the last frame drew the menus' rows, for taps
     menus::MenuHits practiceHits_;
+    menus::OnlineHits onlineHits_;
     arcade::PracticeSetup lastPractice_; // the setup screen opens on what was practised last
+    arcade::AdventMenu adventMenu_;
+    menus::MenuHits adventHits_;
+    std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
+    int eventDoors_ = -1;
 
     bool running_ = false;
     int exitCode_ = 0;

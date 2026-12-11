@@ -15,14 +15,6 @@ using render::Vec2;
 
 namespace {
 
-// Snow (festive): flakes drift down over the gradient, slow enough to never distract.
-constexpr int kSnowFlakes = 70;
-constexpr float kSnowSpeed = 26.0f;       // reference pixels a second, before each flake's own factor
-constexpr float kSnowSway = 14.0f;        // reference pixels side to side
-constexpr float kSnowMinRadius = 1.2f;    // reference pixels
-constexpr float kSnowMaxRadius = 3.4f;
-constexpr float kSnowMinAlpha = 0.12f;
-constexpr float kSnowMaxAlpha = 0.32f;
 // Phosphor: one dark line every few output pixels.
 constexpr float kScanlineAlpha = 0.2f;
 constexpr float kScanlinesPer1080 = 360.0f;
@@ -42,25 +34,14 @@ Vec2 lerpV(Vec2 a, Vec2 b, float t) { return {a.x + (b.x - a.x) * t, a.y + (b.y 
 
 } // namespace
 
-void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& l, double time) {
+void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& l, double time, bool eventSnow) {
     const render::Theme& t = r.theme();
-    if (t.backdrop == render::Backdrop::Flat) return;
+    const bool snow = t.backdrop == render::Backdrop::Snow || eventSnow;
+    if (t.backdrop == render::Backdrop::Flat && !snow) return;
     r.setRemap(false);
-    r.gradientRect({0.0f, 0.0f, l.width, l.height}, t.backdropTop, t.backdropBottom);
-    if (t.backdrop == render::Backdrop::Snow) {
-        const float s = l.scale;
-        const float span = l.height + 20.0f * s;
-        for (int i = 0; i < kSnowFlakes; ++i) {
-            const float speed = kSnowSpeed * (0.5f + screens::effectNoise(0x5E0, i));
-            const float y0 = screens::effectNoise(0x5E1, i) * span;
-            const float y = std::fmod(y0 + static_cast<float>(time) * speed * s, span) - 10.0f * s;
-            const float x = screens::effectNoise(0x5E2, i) * l.width +
-                            kSnowSway * s * std::sin(static_cast<float>(time) * (0.6f + screens::effectNoise(0x5E3, i)) + static_cast<float>(i));
-            const float k = screens::effectNoise(0x5E4, i);
-            r.fillCircle({x, y}, (kSnowMinRadius + (kSnowMaxRadius - kSnowMinRadius) * k) * s,
-                         t.fg.withAlpha(kSnowMinAlpha + (kSnowMaxAlpha - kSnowMinAlpha) * k));
-        }
-    }
+    if (t.backdrop != render::Backdrop::Flat) r.gradientRect({0.0f, 0.0f, l.width, l.height}, t.backdropTop, t.backdropBottom);
+    // The festive theme's snow, or the Christmas event's over any other theme (a little lighter there).
+    if (snow) screens::drawSnow(r, l, time, t.backdrop == render::Backdrop::Snow ? screens::kSnowFlakes : screens::kSnowFlakes * 3 / 4, t.fg);
     r.setRemap(true);
 }
 

@@ -1,0 +1,145 @@
+; spindle level pack: the Christmas advent calendar (original level design for spindle)
+; Door N opens on N December (docs/RULES.md "Christmas"). Angles in degrees (0 = right of the circle,
+; clockwise), speeds in degrees per second, times in seconds. Presents open into one of the rings the
+; operator enabled.
+name = advent
+
+[level]                     ; 1: first snow
+needles = 4
+spin = 60/0/30
+
+[level]                     ; 2: mittens
+needles = 5
+pins = 0, 180
+spin = -70/0/30
+
+[level]                     ; 3: a present under the tree
+needles = 5
+pins = 90, 270
+spin = 80/0/30
+rings = 0 present
+
+[level]                     ; 4: jingle
+needles = 6
+pins = 0, 120, 240
+spin = 90/0.5/2; 120/0.5/1
+
+[level]                     ; 5: sleigh ride
+needles = 6
+pins = 45, 225
+spin = -100/0/30
+rings = 135 present
+
+[level]                     ; 6: snowballs
+needles = 7
+pins = 0, 90, 180, 270
+spin = 110/0/30
+
+[level]                     ; 7: icicles
+needles = 7
+pins = 30, 150, 270
+spin = 100/0.4/2; -100/0.4/2
+
+[level]                     ; 8: gingerbread
+needles = 7
+pins = 0, 72, 144, 216, 288
+spin = 120/0/30
+rings = 36 present, 180 gold
+
+[level]                     ; 9: tinsel
+needles = 8
+pins = 10, 100, 190, 280
+spin = 150/1/0.6; 70/1/0.4
+start = 70
+
+[level]                     ; 10: carols
+needles = 8
+pins = 0, 60, 120, 180, 240, 300
+spin = -130/0/30
+rings = 90 present
+
+[level]                     ; 11: frost
+needles = 8
+pins = 0, 40, 80, 180, 220, 260
+spin = 130/0.3/1.5; 0/0.25/0.4; -130/0.3/1.5
+
+[level]                     ; 12: stockings on the mantel
+needles = 9
+pins = 0, 45, 90, 135, 180, 225, 270, 315
+spin = 120/0/30
+rings = 22.5 present, 202.5 shield
+
+[level]                     ; 13: down the chimney
+needles = 9
+pins = 30, 150, 270
+spin = 160/0.25/1; -160/0.25/1
+
+[level]                     ; 14: holly
+needles = 9
+pins = 0, 30, 60, 180, 210, 240
+spin = 150/0.6/2; 200/0.8/1
+rings = 120 present, 300 present
+
+[level]                     ; 15: reindeer games
+needles = 10
+pins = 15, 75, 135, 195, 255, 315
+spin = -170/0/30
+rings = 45 magnet, 225 present
+
+[level]                     ; 16: blizzard
+needles = 10
+pins = 0, 30, 60, 90, 180, 210, 240, 270
+spin = 170/0.25/1; -170/0.25/1
+
+[level]                     ; 17: wrapping paper
+needles = 10
+pins = 0, 25, 50, 75, 100, 200, 225, 250
+spin = 180/0/30
+rings = 150 present
+
+[level]                     ; 18: the nutcracker
+needles = 11
+pins = 0, 45, 90, 135, 180, 225, 270, 315
+spin = 120/0.3/1; 0/0.25/0.3; -200/0.4/0.8; 90/0.3/1.2
+rings = 22.5 present
+
+[level]                     ; 19: under the mistletoe
+needles = 11
+pins = 0, 20, 40, 60, 80, 180, 200, 220, 240, 260
+spin = 190/0.3/1.2; -190/0.3/1.2
+rings = 130 present, 310 gold
+
+[level]                     ; 20: snow globe
+needles = 12
+pins = 0, 36, 72, 108, 144, 180, 216, 252, 288, 324
+spin = 200/1/0.5; 80/1/0.5
+start = 80
+
+[level]                     ; 21: the north wind
+needles = 12
+pins = 0, 30, 60, 90, 120, 150, 240, 270
+spin = -210/0.3/1; 0/0.2/0.3; 210/0.3/1
+rings = 195 present
+
+[level]                     ; 22: candle light
+needles = 13
+pins = 0, 24, 48, 72, 96, 180, 204, 228, 252, 276
+spin = 210/0.25/0.9; -210/0.25/0.9
+rings = 138 twin, 318 present
+
+[level]                     ; 23: midnight
+needles = 13
+pins = 0, 24, 48, 72, 96, 120, 180, 204, 228, 252, 276, 300
+spin = 220/0.3/0.8; -160/0.3/0.6; 0/0.2/0.25
+
+[level]                     ; 24: christmas eve
+needles = 14
+pins = 0, 24, 48, 72, 96, 120, 180, 204, 228, 252, 276, 300
+spin = 230/0.25/0.8; -230/0.25/0.8; 0/0.2/0.3
+rings = 150 present, 330 present
+
+[level]                     ; 25: christmas day
+needles = 14
+pins = 0, 24, 48, 72, 96, 120, 180, 204, 228, 252, 276, 300
+spin = 240/0.2/0.7; -120/0.2/0.4; 240/0.2/0.5; -240/0.25/0.7; 0/0.2/0.25
+rings = 150 present, 330 gold

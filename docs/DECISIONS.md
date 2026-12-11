@@ -342,3 +342,70 @@ A gameplay change that is meant to change the game regenerates the golden file (
 the diff shows which ticks moved. Android arm64 hardware is not in CI; the iOS simulator covers arm64
 clang code generation.
 
+
+## Christmas event (1.2.1)
+**Events follow the local date.** The Christmas window (1 December to 6 January) and the advent doors
+(door N on N December) are read from the cabinet's own local date, the same date the daily tables use,
+not from a server or UTC. spindle runs offline, so there is nothing else to ask, and a door that opens at
+local midnight is what players expect from a calendar on the wall. The date is read once a second, so
+the event starts, ends and opens doors on a running cabinet without a restart. `[Events] christmas`
+forces it on or off for operators, and for tests: the unit tests and the self-test pin it (off for
+everything else, on through a test hook in the Christmas steps), so a December CI run plays exactly
+what a July one does. Two machines that disagree about the date (or force the event differently) can
+play different matches from one daily code, since the event adds presents to the rings; online play
+does not have that problem, because the room plays the host's `christmas` flag (sent with the match
+setup, like a replay).
+
+**Determinism is untouched without the event.** The event is a field of the match config. Presents
+draw their contents from a random stream of their own (seeded from the match seed and the round), the
+level script draws its rings exactly as before when presents are not among the kinds, the state hash
+adds a ring's contents only for presents, and a replay writes `christmas = 1` only when it is on. So
+every match, replay and fingerprint without the event is bit-for-bit what it was, and
+`data/determinism/golden.txt` did not change.
+
+**The event dresses only an unpicked cabinet.** The festive theme and candy cane needles are the event's
+look, but a player's own choice wins. Settings could not tell "classic because nobody chose" from "classic
+because someone chose it", so the video settings gained `[Display] looks_picked`: 0 until a theme or
+needle skin is picked in any picker (service menu, gear options, pause menu), then 1 for good. While it
+is 0 and the event runs, the cabinet draws festive with candy canes; the stored theme and skin are not
+changed, so when the event ends the cabinet goes back to them by itself. Picking during the event
+starts from what is drawn and keeps the other look as drawn, so changing only the needles keeps the
+festive theme on screen. Themes and skins are new in 1.2.1, so no earlier settings.ini holds a chosen
+look: an upgraded cabinet starts unpicked and dresses up for Christmas, the friendlier default for an
+arcade that nobody configures. A hand-edited `theme` without `looks_picked = 1` is drawn festive during
+the event; the setting's comment says so.
+
+**The app icon is festive for the whole 1.2.1 release, not by date.** Swapping icons at run time
+would show iOS's "you have changed the icon" alert in the middle of play, and on some Android
+launchers switching an activity alias removes the home-screen shortcut. A store release is the clean
+switch: 1.2.1 ships the festive icon (pine night, a Santa hat, the wreath, candy-cane needles and
+peppermints, echoing the event's looks in the game), and the next release sets `APP_ICON` back
+to `classic`.
+
+## Online play (1.2.1)
+
+**One human per device.** A room has four seats, and each device fills one of them (the host can add
+CPUs). Several people on one cabinet joining a room as several seats would need a second input path
+for guests' stations, a per-device seat count in the protocol and a way to tell their names apart,
+for a case online play is not for: players in one room play the cabinet locally. One human per device
+also makes the counting rules simple: the other devices' players are `SeatKind::Remote` (a human, but
+not this device's), so achievements, stats and Game Center credit exactly one local player.
+
+**Online matches never write the local high score tables or replays.** The tables are the cabinet's:
+who stood at this machine and how they did. An online match mixes players who were never here, lags
+and drops can knock players out, and the tables' initials entry would stall a room that wants its
+rematch. Replays have the same problem and one more: a replay is one device's view of presses that
+came from four. Stats and achievements do count (they are about this device's player), and finishing
+an online match has its own achievement, *long distance*.
+
+**No host migration.** When the host leaves, the room closes and everyone is told "the host left".
+The host holds the roster, runs the CPU seats and settles drops; moving that mid-match would mean
+agreeing on a new host over the same lossy links the match runs on, re-sending CPU state and replaying
+the drop history, for a rare case that a rematch in a new room handles in a few seconds. Joining a
+match already running is refused for a similar reason: a newcomer would have to be given the whole
+match so far.
+
+**The vote happens in the lobby.** The cabinet's vote screen is a timed, shared screen for players
+standing together. Online, each device sets its vote on the lobby's *vote* row (which also marks it
+ready), the roster shows everyone's, and the host's *start* counts them, a tie going to the host's
+random pick. Nobody waits for a countdown, and the host can still start before everyone has voted.

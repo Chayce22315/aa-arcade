@@ -1,0 +1,51 @@
+#include "engine/Share.hpp"
+
+#include <SDL3/SDL.h>
+
+#include "engine/Log.hpp"
+#include "engine/Platform.hpp"
+
+#if defined(SDL_PLATFORM_ANDROID)
+#include <jni.h>
+#endif
+
+namespace spindle::platform {
+
+#if defined(SDL_PLATFORM_ANDROID)
+
+bool shareAvailable() { return true; }
+
+// io.itch.chayce22315.spindle.ShareHelper.shareText(Activity, String): an ACTION_SEND chooser.
+bool shareText(const std::string& text) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) {
+        log::warn("share: no Android activity");
+        return false;
+    }
+    bool ok = false;
+    jclass helper = env->FindClass("io/itch/chayce22315/spindle/ShareHelper");
+    if (helper) {
+        jmethodID share = env->GetStaticMethodID(helper, "shareText", "(Landroid/app/Activity;Ljava/lang/String;)V");
+        if (share) {
+            jstring jtext = env->NewStringUTF(text.c_str());
+            env->CallStaticVoidMethod(helper, share, activity, jtext);
+            env->DeleteLocalRef(jtext);
+            ok = !env->ExceptionCheck();
+        }
+        env->DeleteLocalRef(helper);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(activity);
+    if (!ok) log::warn("share: the Android share sheet could not be shown");
+    return ok;
+}
+
+#elif !defined(SDL_PLATFORM_IOS)
+
+bool shareAvailable() { return false; }
+bool shareText(const std::string&) { return false; }
+
+#endif
+
+} // namespace spindle::platform

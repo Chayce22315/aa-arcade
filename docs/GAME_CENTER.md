@@ -18,8 +18,8 @@ fire-and-forget, so nothing ever waits on it.
     on this device is reported again, so achievements earned before signing in still arrive
 - **Leaderboards:**
   - when a match ends, its score goes to that mode's leaderboard, but only if **exactly one human**
-    played on this device (a solo game, or later an online match, where each device has one
-    player)
+    played on this device (a solo game, or an online match, where each device has one player:
+    the other devices' players are remote seats and never count here)
   - a shared cabinet game with two or more humans has nobody to credit, so nothing is sent
   - CPU-only games, the attract demo, editor test play and practice never send a score
 - **Dashboard:** the gear's options page shows a **game center** row while signed in, which opens

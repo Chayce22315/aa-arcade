@@ -1,9 +1,11 @@
 # Shown once on the attract screen after an update (the first lines that are not comments, at most 10).
-a style meter beside every lane: your score live, a rank from D to SSS, and a log of what scored
-reach SPINDLE: six seconds untouchable at x3, and your lane goes pixelated and purple
-round-end safe: gold, shields, ghosts and your combo chain wait for you between rounds
-three new modes: one shot, bounty (first to 20,000) and gauntlet (a pack of levels in order)
-boss rounds every 10th round of battle, marathon and one shot - every score counts double
-new rings: magnet (slides your needle to the middle of its gap) and twin (one more, opposite)
-make your own levels in the level editor, test play them, and play them in the gauntlet
-sparks, shards, confetti and embers; 33 new sounds; the music changes with the mode
+online: host a room, send the 6-letter code to a friend, and they join your lobby
+online rooms: up to four devices, CPUs for empty seats, emotes and rematches
+a new pause menu: the match frozen behind frosted glass, options, and a 3-2-1 back in
+practice mode: any round or pack level, an aim guide, slow motion and a stats panel
+seven themes and four needle skins - pick them in the options or the pause menu
+new music: ten songs, a track for boss rounds, practice and the lobby, and a jukebox
+achievements land as a medal with their own icon; six new ones, twenty in all
+christmas until 6 january: snow, presents in the rings and a 25-door advent calendar
+game center on iphone and ipad: achievements and a leaderboard for every mode
+fixes: pack and replay names stay as saved, replays keep their mode's target score

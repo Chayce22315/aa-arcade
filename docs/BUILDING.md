@@ -178,7 +178,7 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 | Tool | Purpose |
 |---|---|
 | `gen_sfx.py` | regenerates `data/audio/*.wav` from the recipes; `--check` verifies the committed files |
-| `gen_art.py` | regenerates `data/art/flame.png` (the fire meter's flame) and the app icons for Android and iOS; `--check` verifies the committed files |
+| `gen_art.py` | regenerates `data/art/flame.png` (the fire meter's flame) and the app icons for Android and iOS (`APP_ICON` picks classic or festive); `--check` verifies the committed files |
 | `run_selftest.py` | runs and collects the self-test (see above) |
 | `validate_settings.py --exe spindle settings.ini` | checks a settings file against the game's schema |
 | `level_report.py --exe spindle` | generates rounds through the real level script and checks the curve |
@@ -198,6 +198,10 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 - **Music**: edit `data/music/*.song` (docs/MUSIC.md), rebuild (they are embedded), then listen with
   `spindle_music_preview` or the service menu's jukebox; `spindle_tests music` checks every song loads.
 - **The flame image**: edit `tools/gen_art.py`, run it, commit `data/art/flame.png`, rebuild.
+- **The app icon**: `APP_ICON` at the top of the icon section of `tools/gen_art.py` is `festive` for
+  1.2.1; set it to `classic` after the season, run the script and commit the icons (classic gives back
+  the 1.2.0 files byte for byte). Android's adaptive icon takes all three layers (background,
+  foreground, monochrome for themed icons) from the script.
 - **Title**: `src/engine/Branding.hpp` and the CMake project name.
 
 ## Continuous integration

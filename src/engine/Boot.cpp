@@ -234,6 +234,8 @@ bool App::bootArcade() {
     const std::uint64_t entropy = (static_cast<std::uint64_t>(rd()) << 32) ^ rd() ^ SDL_GetTicksNS();
     arcade_ = std::make_unique<arcade::ArcadeMachine>(
         settings_, *levels_, [this](config::Difficulty d, std::uint64_t seed) { return makeBot(d, seed); }, std::move(bk), entropy);
+    online_ = std::make_unique<arcade::OnlinePlay>(
+        *arcade_, *levels_, [this](config::Difficulty d, std::uint64_t seed) { return makeBot(d, seed); }, entropy ^ 0x6f6e6c696e65ULL);
     if (auto text = config::readFile(paths_.highscores())) {
         arcade_->setHighScores(arcade::HighScores::parse(config::IniDocument::parse(*text), arcade::ArcadeMachine::kScoreTables));
         log::info("high scores: loaded");
@@ -258,6 +260,7 @@ bool App::bootArcade() {
         }
         log::info("replays: {} record game(s) to show", loaded);
     }
+    online_->configure(onlineSetup()); // after the replay build: rooms match on it
     loadGauntletPack();
     if (auto text = config::readFile(paths_.progress())) {
         arcade_->setProgress(arcade::Progress::parse(config::IniDocument::parse(*text)));

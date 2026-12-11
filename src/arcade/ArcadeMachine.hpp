@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -10,6 +11,7 @@
 
 #include "arcade/Bookkeeping.hpp"
 #include "arcade/Credits.hpp"
+#include "arcade/Events.hpp"
 #include "arcade/Haptics.hpp"
 #include "arcade/HighScores.hpp"
 #include "audio/MusicSynth.hpp"
@@ -29,13 +31,16 @@
 namespace spindle::arcade {
 
 // Vote: players join and vote for a game mode. Initials: after the last round end screen, players who
-// made a high score table shoot their initials.
-enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver };
+// made a high score table shoot their initials. OnlineMenu and OnlineLobby: online play's menu (host,
+// join, name) and a room's line-up (docs/ONLINE.md); its matches play in Playing, its results in GameOver.
+enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver, OnlineMenu, OnlineLobby };
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
-enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats };
-// A one-player match outside the coin game: the level editor's test play, or practice mode.
-enum class SoloSession { None, TestPlay, Practice };
+// Holidays: the Christmas card, after the title while the event runs.
+enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats, Holidays };
+// A one-player match outside the coin game: the level editor's test play, practice mode, or a door of
+// the Christmas advent calendar.
+enum class SoloSession { None, TestPlay, Practice, Advent };
 
 struct StationButtons {
     int firePresses = 0;
@@ -133,7 +138,8 @@ public:
     Bookkeeping& bookkeeping() { return bookkeeping_; }
     const config::Settings& settings() const { return settings_; }
 
-    const gameplay::Match* match() const { return match_.get(); }
+    // The match being played or shown: the machine's own, or an online match it is linked to.
+    const gameplay::Match* match() const { return linked_ ? linked_ : match_.get(); }
     gameplay::Match* matchForTest() { return match_.get(); } // the self-test's hooks
     const players::Lineup& lineup() const { return lineup_; }
     const std::array<bool, gameplay::kMaxStations>& joined() const { return joined_; }
@@ -180,14 +186,21 @@ public:
     static constexpr double kReplayMaxTime = 75.0;
 
     void setProgress(Progress p) { progress_ = std::move(p); }
-    // The Christmas event: while it runs the seasonal theme and needle skin are open to everyone.
+    // The Christmas event (docs/RULES.md "Christmas"): while it runs the seasonal theme and needle skin
+    // are open to everyone, new matches carry presents and the advent calendar opens. The app sets it
+    // from [Events] and the local date (arcade/Events.hpp).
     void setChristmasActive(bool on) { christmasActive_ = on; }
     bool christmasActive() const { return christmasActive_; }
     // What is drawn: the wanted theme or skin, or classic while it is locked (arcade/Progress).
     render::ThemeId resolveTheme(render::ThemeId wanted) const;
     render::NeedleSkin resolveSkin(render::NeedleSkin wanted) const;
-    render::ThemeId theme() const { return resolveTheme(settings_.appearance.theme); }
-    render::NeedleSkin needleSkin() const { return resolveSkin(settings_.appearance.needleSkin); }
+    // What a set of looks draws as now: while the event runs and nobody has picked a look yet
+    // (appearance.picked), festive with candy cane needles; otherwise resolveTheme / resolveSkin.
+    render::ThemeId drawnTheme(const config::Settings::Appearance& a) const;
+    render::NeedleSkin drawnSkin(const config::Settings::Appearance& a) const;
+    bool eventLooks(const config::Settings::Appearance& a) const { return christmasActive_ && !a.picked; }
+    render::ThemeId theme() const { return drawnTheme(settings_.appearance); }
+    render::NeedleSkin needleSkin() const { return drawnSkin(settings_.appearance); }
     // A theme row outside the service menu (the pause menu): steps to the next available theme,
     // plays the switch sound and emits SaveAppearance so the platform writes settings.ini.
     render::ThemeId stepTheme(int dir);
@@ -220,6 +233,26 @@ public:
     const PracticeStats& practiceSessionStats() const { return practiceSession_; }
     // True once after practice ended (a run is over, or the player left): the app shows the setup again.
     bool takePracticeEnded();
+    // The advent calendar (docs/RULES.md "Christmas"): how many doors are open today (the app sets it
+    // from the date; none while the event is off). A door is played alone at station 1 with
+    // christmas::kAdventTries tries, from the attract screen only; its result goes into progress and
+    // waits to be taken (the app shows the calendar again).
+    void setAdventDoorsOpen(int n) { adventDoors_ = std::clamp(n, 0, christmas::kDoors); }
+    int adventDoorsOpen() const { return christmasActive_ && adventPack_ ? std::min(adventDoors_, static_cast<int>(adventPack_->levels.size())) : 0; }
+    bool startAdvent(int door);
+    bool adventPlaying() const { return session_ == SoloSession::Advent; }
+    int adventDoor() const { return advent_.door; }
+    int adventTriesLeft() const { return advent_.triesLeft; }
+    std::int64_t adventBest() const { return advent_.best; } // this visit's best try so far
+    struct AdventResult {
+        int door = 0;
+        bool cleared = false;   // this visit cleared it
+        std::int64_t score = 0; // this visit's best attempt
+        bool played = false;    // at least one attempt finished (false: left before the first ended)
+    };
+    std::optional<AdventResult> takeAdventEnded();
+    // Toasts keep turning while a screen outside the attract loop is up (the advent calendar).
+    void tickToasts(double dt);
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
     // The achievement a station just earned, shown in its column for a few seconds.
@@ -238,6 +271,7 @@ public:
     static constexpr double kToastFlipAt = 0.35;
     static constexpr double kToastLandAt = 2.4;
     static constexpr double kStatsTime = 9.0;
+    static constexpr double kHolidaysTime = 7.0;
 
     void setHighScores(HighScores h) { highScores_ = std::move(h); }
     const HighScores& highScores() const { return highScores_; }
@@ -255,6 +289,28 @@ public:
                                                                                      "bounty", "gauntlet"};
 
     std::vector<ArcadeEvent> takeEvents();
+
+    // ---- online play (docs/ONLINE.md). arcade/OnlinePlay runs the room and the network; the machine
+    // shows its screens and plays its matches like any other, but an online match is never paused, never
+    // goes to the high score tables or replays, and only this device's player (the Human seat; the other
+    // devices' players are Remote) earns progress.
+    bool enterOnline();    // from the attract or insert coin screen: the online menu
+    void showOnlineMenu(); // the online menu again (left a room, or it closed)
+    void showOnlineLobby(); // a room's line-up (joined, or back after a match)
+    void leaveOnline();    // back to the attract screen
+    bool inOnline() const { return state_ == ArcadeState::OnlineMenu || state_ == ArcadeState::OnlineLobby || linked_ != nullptr; }
+    // Plays a match an online session runs: `view` is the session's present (it must outlive the link,
+    // which ends with the next online screen). Every device in the room plays the same match.
+    void beginLinkedMatch(const gameplay::Match& view, gameplay::ModeId mode, const players::Lineup& lineup);
+    // The session's presentation events (each once, in order): sounds and haptics.
+    void linkedEvents(const std::vector<gameplay::MatchEvent>& events);
+    // The linked match is over: to its results. Completed (it finished with every device's input in)
+    // counts for progress and the long distance achievement and reports MatchEnded; out of sync or
+    // abandoned keeps nothing.
+    void finishLinkedMatch(bool completed);
+    bool linked() const { return linked_ != nullptr; }
+    // The match settings this cabinet would play `mode` with (an online host's are everyone's).
+    gameplay::MatchConfig configFor(gameplay::ModeId mode) { return matchConfig(false, mode); }
 
     // Durations (seconds), exposed for screens and tests.
     static constexpr double kTitleTime = 7.0;
@@ -284,7 +340,10 @@ private:
     void tryJoin(int station);
     void startEntry(int station);
     void tickEntries(const ArcadeInput& input, double dt);
-    void tallySounds(bool demo);
+    void tallySounds(const gameplay::Match& m, bool demo);
+    void countSounds(const gameplay::Match& m, bool demo);
+    void matchFeedback(const gameplay::Match& m, const gameplay::MatchEvent& e, bool demo, bool solo);
+    MatchResult resultOf(const gameplay::Match& m) const;
     void updatePause();
     void sound(audio::SoundId id, bool demo = false);
     void haptic(HapticKind kind, int station, bool demo = false); // humans only, never in the demo
@@ -311,6 +370,7 @@ private:
     std::array<bool, gameplay::kMaxStations> disconnected_{};
     players::Lineup lineup_;
     std::unique_ptr<gameplay::Match> match_;
+    const gameplay::Match* linked_ = nullptr; // an online session's match (arcade/OnlinePlay)
     std::array<std::unique_ptr<bots::BotController>, gameplay::kMaxStations> bots_{};
     std::optional<MatchResult> lastResult_;
     HighScores highScores_;
@@ -331,7 +391,6 @@ private:
     StationProgress stationProgress(int station) const;
     void earned(int station, const std::vector<Achievement>& list);
     void updateProgress();
-    void tickToasts(double dt);
     std::array<std::optional<InitialsEntry>, gameplay::kMaxStations> entries_{};
     std::array<bool, gameplay::kMaxStations> entryPending_{}; // knocked out: entry starts when the round end screen is over
     std::array<bool, gameplay::kMaxStations> entryChecked_{}; // this match's score was already offered to the tables
@@ -369,6 +428,20 @@ private:
     void practiceMatchOver();
     void finishPractice();
     void practiceEvent(const gameplay::MatchEvent& e);
+    std::optional<gameplay::LevelPack> adventPack_; // the calendar's 25 doors (data/packs/advent.pack)
+    int adventDoors_ = 0;
+    struct AdventVisit {
+        int door = 0;
+        int triesLeft = 0;
+        std::int64_t best = 0;
+        bool cleared = false;
+        bool played = false;
+    } advent_;
+    std::uint32_t adventSeed_ = 1;
+    std::optional<AdventResult> adventEnded_;
+    void beginAdventAttempt();
+    void adventMatchOver();
+    void finishAdvent();
     bool suspended_ = false;
     double resumeLeft_ = 0.0;
     int resumeSaid_ = 0;

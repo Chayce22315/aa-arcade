@@ -199,10 +199,14 @@ void Playfield::claimAt(double relAngle, std::uint64_t tick) {
         if (ps.claimed || collision::angularDistance(relAngle, ps.pickup.angle) > claimAngle_) continue;
         ps.claimed = true;
         ++claimed_;
-        lastClaim_ = ps.pickup.kind;
+        const bool present = ps.pickup.kind == PowerupKind::Present;
+        const PowerupKind kind = present ? ps.contents : ps.pickup.kind;
+        lastClaim_ = kind;
         lastClaimTick_ = tick;
-        newClaims_.push_back(ps.pickup.kind);
-        switch (ps.pickup.kind) {
+        lastClaimPresent_ = present;
+        newClaims_.push_back(kind);
+        if (present) newPresents_.push_back(kind);
+        switch (kind) {
         case PowerupKind::Shield: shield_ = true; break;
         case PowerupKind::Skip: queue_ = std::max(0, queue_ - 1); break;
         case PowerupKind::Slim:
@@ -236,6 +240,7 @@ void Playfield::claimAt(double relAngle, std::uint64_t tick) {
         case PowerupKind::Ghost: ghost_ = true; break;
         case PowerupKind::Magnet: magnet_ = true; break;
         case PowerupKind::Twin: twin_ = true; break;
+        case PowerupKind::Present: break; // contents are never a present (the match draws enabled rings)
         }
         return; // rings are spaced so one needle can take at most one
     }
@@ -309,6 +314,21 @@ std::vector<PowerupKind> Playfield::takeClaims() {
     std::vector<PowerupKind> out;
     out.swap(newClaims_);
     return out;
+}
+
+std::vector<PowerupKind> Playfield::takePresents() {
+    std::vector<PowerupKind> out;
+    out.swap(newPresents_);
+    return out;
+}
+
+void Playfield::fillPresents(const std::vector<PowerupKind>& contents) {
+    std::size_t next = 0;
+    for (PickupState& ps : pickups_) {
+        if (ps.pickup.kind != PowerupKind::Present) continue;
+        if (next >= contents.size()) break;
+        ps.contents = contents[next++];
+    }
 }
 
 int Playfield::takeBounces() {

@@ -492,6 +492,54 @@ def pause_close() -> list[float]:
     swish = filtered_noise(337, 0.14, lambda t: 1500 + 24000 * t, 0.22, attack=0.03, release=0.06)
     return mix(a, at(0.06, b), swish)
 
+
+def jingle(seed: int, base: float) -> list[float]:
+    # one shake of sleigh bells: a few inharmonic high partials over a short metallic hiss
+    bells = [tone(lambda t, f=base * r: f, 0.16, ((1, 0.5), (2.76, 0.2), (5.4, 0.08)), attack=0.0008, release=0.06, decay=0.045)
+             for r in (1.0, 1.19, 1.47)]
+    hiss = filtered_noise(seed, 0.06, lambda t: 9000.0, 0.3, attack=0.0005, release=0.03)
+    return mix(*bells, hiss)
+
+
+def ring_present() -> list[float]:
+    # Christmas: a present ring opens: a paper rustle, a bell shake and a rising two-note chime
+    rustle = filtered_noise(347, 0.16, lambda t: 2500 + 3000 * math.sin(t * 90), 0.45, attack=0.01, release=0.05)
+    chime = lambda f, d: tone(lambda t: f, d, ((1, 0.7), (2, 0.2), (3, 0.08)), attack=0.002, release=0.12, decay=0.15)
+    return mix(rustle, at(0.1, jingle(349, 2350.0)), at(0.12, chime(1046.5, 0.25)), at(0.2, chime(1568.0, 0.35)))
+
+
+def sleigh() -> list[float]:
+    # Christmas: sleigh bells passing by, swelling in and fading out
+    shakes = []
+    for i in range(12):
+        when = 0.075 * i
+        level = math.sin(math.pi * (i + 0.5) / 12)
+        shakes.append(at(when, [v * level for v in jingle(353 + i, 2200.0 + 90 * (i % 3))]))
+    return mix(*shakes)
+
+
+def room_join() -> list[float]:
+    # someone sits down in the room: three quick rising notes, bright and friendly
+    a = tone(lambda t: 587.33, 0.09, ((1, 0.8), (2, 0.2)), attack=0.003, release=0.04, decay=0.07)
+    b = tone(lambda t: 739.99, 0.09, ((1, 0.8), (2, 0.2)), attack=0.003, release=0.04, decay=0.07)
+    c = tone(lambda t: 880.0, 0.2, ((1, 0.8), (2, 0.2), (3, 0.06)), attack=0.003, release=0.1, decay=0.13)
+    return mix(a, at(0.07, b), at(0.14, c))
+
+
+def room_leave() -> list[float]:
+    # someone gets up: two soft falling notes, a little hollow
+    a = tone(lambda t: 698.46, 0.12, ((1, 0.7), (3, 0.1)), attack=0.004, release=0.05, decay=0.09)
+    b = tone(lambda t: 523.25 - 40.0 * t, 0.26, ((1, 0.7), (3, 0.1)), attack=0.004, release=0.12, decay=0.16)
+    return mix(a, at(0.09, b))
+
+
+def emote() -> list[float]:
+    # an emote pops up over a lane: a short bubbly blip with a tiny upward bend
+    blip = tone(lambda t: 1046.5 + 2600.0 * t, 0.07, ((1, 0.75), (2, 0.18)), attack=0.002, release=0.03, decay=0.05)
+    pop = tone(lambda t: 1568.0, 0.1, ((1, 0.5),), attack=0.002, release=0.05, decay=0.06)
+    return mix(blip, at(0.05, pop))
+
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -555,6 +603,11 @@ RECIPES = {
     # 1.2.1
     "pause_open": pause_open,
     "pause_close": pause_close,
+    "ring_present": ring_present,
+    "sleigh": sleigh,
+    "room_join": room_join,
+    "room_leave": room_leave,
+    "emote": emote,
 }
 
 

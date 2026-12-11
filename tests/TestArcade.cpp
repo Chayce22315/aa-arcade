@@ -542,6 +542,7 @@ TEST_CASE(arcade_a_locked_theme_or_skin_is_drawn_classic_until_it_opens) {
     config::Settings s = testSettings();
     s.appearance.theme = render::ThemeId::Festive;
     s.appearance.needleSkin = render::NeedleSkin::Gold;
+    s.appearance.picked = true; // chosen looks (unpicked ones dress up for Christmas: TestEvents)
     ArcadeMachine m(s, levels, factory(), {}, 5);
     CHECK(m.theme() == render::ThemeId::Classic);
     CHECK(m.needleSkin() == render::NeedleSkin::Classic);

@@ -44,6 +44,7 @@ constexpr Choice<render::NeedleSkin> kNeedleSkinChoices[] = {{"classic", render:
                                                              {"neon", render::NeedleSkin::Neon},
                                                              {"candy_cane", render::NeedleSkin::CandyCane},
                                                              {"gold", render::NeedleSkin::Gold}};
+constexpr Choice<EventSwitch> kEventChoices[] = {{"auto", EventSwitch::Auto}, {"on", EventSwitch::On}, {"off", EventSwitch::Off}};
 constexpr Choice<LogLevelSetting> kLogLevelChoices[] = {{"error", LogLevelSetting::Error},
                                                         {"warn", LogLevelSetting::Warn},
                                                         {"info", LogLevelSetting::Info},
@@ -95,6 +96,8 @@ void visitAll(Settings& s, V& v) {
              "colour theme; festive needs the Christmas event or 'snowed in', spindle needs 'purple patch' (locked = classic)");
     v.choice("needle_skin", s.appearance.needleSkin, choices(kNeedleSkinChoices),
              "how needles look; candy_cane needs the Christmas event or 'snowed in', gold needs 'six figures' (locked = classic)");
+    v.boolean("looks_picked", s.appearance.picked,
+              "1 once a theme or needle skin was picked in a menu; while 0 the Christmas event shows festive and candy_cane");
 
     v.section("Audio", "Volumes are percentages.");
     v.integer("master_volume", s.audio.masterVolume, 0, 100, "overall volume");
@@ -146,6 +149,9 @@ void visitAll(Settings& s, V& v) {
     v.boolean("accent_colors", s.accessibility.accentColors, "1 = each station gets its own colour (P1 cyan, P2 pink, P3 green, P4 orange)");
     v.boolean("reduce_flashes", s.accessibility.reduceFlashes, "1 = softer fail flashes and no shaking");
 
+    v.section("Events", "Special events. auto follows this device's local date; on and off force them.");
+    v.choice("christmas", s.events.christmas, choices(kEventChoices), "auto (1 December to 6 January), on or off");
+
     v.section("Modes", "Game modes players can vote for (1 = on). With every mode off, battle stays on.");
     for (std::size_t m = 0; m < gameplay::kModeCount; ++m)
         v.boolean(std::string(gameplay::modeKey(gameplay::kAllModes[m])), s.modes.enabled[m], std::string(gameplay::modeBlurb(gameplay::kAllModes[m])));
@@ -171,6 +177,7 @@ void visitAll(Settings& s, V& v) {
     v.text("menu_select", s.systemKeys.menuSelect, false, "");
     v.text("menu_back", s.systemKeys.menuBack, false, "");
     v.text("pause", s.systemKeys.pause, false, "opens the pause menu (solo, practice, free play)");
+    v.text("online", s.systemKeys.online, false, "opens online play from the attract screen");
 
     v.section("Input", "Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftshoulder, ...).");
     v.choice("assignment", s.input.assignment, choices(kAssignmentChoices),
@@ -195,6 +202,7 @@ void visitAll(Settings& s, V& v) {
 
     v.section("Online", "Online play goes through a relay server (docs/ONLINE.md).");
     v.text("server", s.online.server, true, "relay host or host:port (port 47100 when left out); empty = the built-in relay");
+    v.text("name", s.online.name, true, "your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4");
 
     v.section("System", "");
     v.choice("log_level", s.system.logLevel, choices(kLogLevelChoices), "detail written to logs/spindle.log");

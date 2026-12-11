@@ -19,7 +19,7 @@
 //   pins = 0, 45.5, 90             needles already in the circle, degrees (0 = right, clockwise)
 //   spin = 70/0/30; -90/0.5/4      rotation segments: speed deg/s / ramp s / hold s, looping
 //   start = 70                     optional: the speed the round starts at (default: the first segment's)
-//   rings = 120 shield, 300 gold   optional: powerup rings, degree and kind
+//   rings = 120 shield, 300 gold   optional: powerup rings, degree and kind ("present" shows only at Christmas)
 namespace spindle::gameplay {
 
 inline constexpr int kMaxPackLevels = 99;
@@ -40,6 +40,8 @@ std::string packFileName(std::string_view name);
 
 // The built-in pack (data/packs/starter.pack, embedded), or nullopt if it is missing or broken.
 std::optional<LevelPack> starterPack();
+// The Christmas advent calendar's 25 doors (data/packs/advent.pack, embedded): door N is level N.
+std::optional<LevelPack> adventPack();
 
 // Plays a pack's levels in order: round r is level r (the last level repeats if a match runs past the
 // end, which the gauntlet never does).

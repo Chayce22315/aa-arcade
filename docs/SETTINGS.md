@@ -70,6 +70,7 @@ Video output. Changes made in the service menu apply immediately.
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
 | `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch; a locked theme is drawn as classic |
 | `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures; a locked skin is drawn as classic |
+| `looks_picked` | `0` | 0 \| 1 | 1 = the theme and needle skin were picked (any picker sets it); while it is 0 the Christmas event draws festive with candy cane needles instead |
 
 `theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
 both with a live preview.
@@ -158,6 +159,17 @@ Easier to read, easier on the eyes.
 | `accent_colors` | `0` | 0 \| 1 | 1 = each station gets its own colour (P1 cyan, P2 pink, P3 green, P4 orange) |
 | `reduce_flashes` | `0` | 0 \| 1 | 1 = softer fail flashes and no shaking |
 
+### [Events]
+
+Special events (RULES "Christmas"). `auto` follows this device's local date; `on` and `off` force an event.
+
+| Key | Default | Valid | Meaning |
+|---|---|---|---|
+| `christmas` | `auto` | auto \| on \| off | the Christmas event: festive looks, presents in the rings, the advent calendar. auto = 1 December to 6 January; forced on outside December, every advent door is open |
+
+Cabinets that force the event differently play different Christmas matches from the same daily code,
+since the event adds presents to the rings; cabinets on `auto` with the same date agree.
+
 ### [Modes]
 
 Game modes players can vote for (1 = on). With every mode off, battle stays on.
@@ -232,7 +244,8 @@ Cabinet and service keys.
 | `menu_right` | `Right` | text |  |
 | `menu_select` | `Return` | text |  |
 | `menu_back` | `Backspace` | text |  |
-| `pause` | `P` | text | opens the pause menu (solo, practice, free play) |
+| `pause` | `P` | text | opens the pause menu (solo, practice, free play); over an online match, the menu that never stops it |
+| `online` | `O` | text | opens online play from the attract or insert coin screen; between rounds of an online match, says the chosen emote |
 
 Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 
@@ -247,7 +260,7 @@ Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftsh
 | `disconnect_action` | `pause` | pause \| continue | what a match does when a player's controller disconnects |
 | `gamepad_fire` | `a,b,x,y,leftshoulder,rightshoulder` | text | buttons that launch a needle |
 | `gamepad_start` | `start` | text | button that joins / starts |
-| `gamepad_coin` | `back` | text | button that inserts a coin, or none |
+| `gamepad_coin` | `back` | text | button that inserts a coin, or none; on free play back opens online play instead |
 | `p1_gamepad` | (empty) | text | controller GUID per station, used when assignment = fixed |
 | `p2_gamepad` | (empty) | text |  |
 | `p3_gamepad` | (empty) | text |  |
@@ -274,6 +287,7 @@ Online play goes through a relay server (docs/ONLINE.md).
 | Key | Default | Valid | Meaning |
 |---|---|---|---|
 | `server` | (empty) | text | relay host or host:port (port 47100 when left out); empty = the built-in relay |
+| `name` | (empty) | text | your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4 |
 
 A value that is not `host`, `host:port`, `[ipv6]` or `[ipv6]:port` is reported by the online menu
 and online play stays off until it is fixed. A build made without a built-in relay

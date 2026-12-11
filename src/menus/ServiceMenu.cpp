@@ -227,31 +227,39 @@ void ServiceMenu::addAppearanceItems(std::vector<MenuItem>& items) {
     theme.separatorBefore = true;
     theme.value = [this] {
         const render::ThemeId t = edit_.appearance.theme;
+        if (host_.arcadeMachine().eventLooks(edit_.appearance)) return std::string("festive (for christmas)");
         if (host_.arcadeMachine().resolveTheme(t) == t) return std::string(render::themeName(t));
         return std::format("{} (locked: classic)", render::themeName(t));
     };
+    // Picking a look keeps the other one as it is drawn now (the event's candy canes or festive theme).
     theme.adjust = [this](int d) {
         const auto& m = host_.arcadeMachine();
-        const render::ThemeId next = m.progress().cycleTheme(m.resolveTheme(edit_.appearance.theme), d, m.christmasActive());
-        if (next != edit_.appearance.theme) host_.playSound(audio::SoundId::ThemeSwitch);
+        const render::ThemeId next = m.progress().cycleTheme(m.drawnTheme(edit_.appearance), d, m.christmasActive());
+        if (next != m.drawnTheme(edit_.appearance)) host_.playSound(audio::SoundId::ThemeSwitch);
+        if (m.eventLooks(edit_.appearance)) edit_.appearance.needleSkin = m.drawnSkin(edit_.appearance);
         edit_.appearance.theme = next;
+        edit_.appearance.picked = true;
     };
     items.push_back(std::move(theme));
     MenuItem skin;
     skin.label = "needles";
     skin.value = [this] {
         const render::NeedleSkin k = edit_.appearance.needleSkin;
+        if (host_.arcadeMachine().eventLooks(edit_.appearance)) return std::string("candy cane (for christmas)");
         if (host_.arcadeMachine().resolveSkin(k) == k) return std::string(render::needleSkinName(k));
         return std::format("{} (locked: classic)", render::needleSkinName(k));
     };
     skin.adjust = [this](int d) {
         const auto& m = host_.arcadeMachine();
-        edit_.appearance.needleSkin = m.progress().cycleSkin(m.resolveSkin(edit_.appearance.needleSkin), d, m.christmasActive());
+        const render::NeedleSkin next = m.progress().cycleSkin(m.drawnSkin(edit_.appearance), d, m.christmasActive());
+        if (m.eventLooks(edit_.appearance)) edit_.appearance.theme = m.drawnTheme(edit_.appearance);
+        edit_.appearance.needleSkin = next;
+        edit_.appearance.picked = true;
     };
     items.push_back(std::move(skin));
 }
 
-render::ThemeId ServiceMenu::previewTheme() const { return host_.arcadeMachine().resolveTheme(edit_.appearance.theme); }
+render::ThemeId ServiceMenu::previewTheme() const { return host_.arcadeMachine().drawnTheme(edit_.appearance); }
 
 void ServiceMenu::show(PageId id) {
     if (id != PageId::SoundTest) jukebox_ = -1;
@@ -393,6 +401,14 @@ void ServiceMenu::build(PageId id) {
     }
     case PageId::PlayerOptions: {
         title = "options";
+        // Online is free play on every cabinet: offered from the title and the insert coin screen.
+        const auto st = host_.arcadeMachine().state();
+        const bool online = st == arcade::ArcadeState::Attract || st == arcade::ArcadeState::InsertCoin;
+        if (online)
+            items.push_back(actionItem("play online", [this] {
+                close(true);
+                host_.openOnline();
+            }));
         auto preview = [this](MenuItem m) {
             auto inner = m.adjust;
             m.adjust = [this, inner](int d) {
@@ -403,6 +419,7 @@ void ServiceMenu::build(PageId id) {
             return m;
         };
         items.push_back(preview(intItem("volume", edit_.audio.masterVolume, 0, 100, 5, "%")));
+        if (online) items.back().separatorBefore = true;
         items.push_back(preview(intItem("game sounds", edit_.audio.sfxVolume, 0, 100, 5, "%")));
         items.push_back(preview(intItem("menu sounds", edit_.audio.uiVolume, 0, 100, 5, "%")));
         items.push_back(preview(intItem("music", edit_.audio.musicVolume, 0, 100, 5, "%")));
@@ -423,11 +440,20 @@ void ServiceMenu::build(PageId id) {
             train.separatorBefore = true;
             items.push_back(std::move(train));
         }
+        // Christmas: the advent calendar, a free game like practice (docs/RULES.md "Christmas").
+        if (host_.adventAvailable()) {
+            MenuItem advent = actionItem("advent calendar", [this] {
+                close(true);
+                host_.openAdvent();
+            });
+            advent.separatorBefore = !practice;
+            items.push_back(std::move(advent));
+        }
         MenuItem make = actionItem("make levels", [this] {
             close(true);
             host_.openLevelEditor();
         });
-        make.separatorBefore = !practice;
+        make.separatorBefore = !practice && !host_.adventAvailable();
         items.push_back(std::move(make));
         if (host_.gameCenterAvailable()) items.push_back(actionItem("game center", [this] { host_.showGameCenter(); }));
         MenuItem done = actionItem("done", [this] { close(true); });
@@ -567,6 +593,23 @@ void ServiceMenu::build(PageId id) {
             cycle(edit_.gameplay.roundEndScreen, {config::RoundEndScreen::Full, config::RoundEndScreen::Short, config::RoundEndScreen::Off}, dir);
         };
         items.push_back(std::move(tally));
+        // [Events] christmas (docs/SETTINGS.md "[Events]"): auto follows the date; on and off force it.
+        MenuItem christmas;
+        christmas.label = "christmas event";
+        christmas.separatorBefore = true;
+        christmas.value = [this] {
+            switch (edit_.events.christmas) {
+            case config::EventSwitch::On: return std::string("on");
+            case config::EventSwitch::Off: return std::string("off");
+            case config::EventSwitch::Auto: break;
+            }
+            const bool now = arcade::christmasActive(config::EventSwitch::Auto, host_.arcadeMachine().highScores().today());
+            return std::string(now ? "auto (on today)" : "auto (off today)");
+        };
+        christmas.adjust = [this](int dir) {
+            cycle(edit_.events.christmas, {config::EventSwitch::Auto, config::EventSwitch::On, config::EventSwitch::Off}, dir);
+        };
+        items.push_back(std::move(christmas));
         break;
     }
     case PageId::Coin: {
@@ -985,7 +1028,7 @@ void ServiceMenu::draw(render::Renderer2D& r, const render::ScreenLayout& l, dou
         }
         const std::string sel = selectedLabel();
         if (sel == "theme" || sel == "needles") // the pickers' live preview, right of the title
-            drawAppearancePreview(r, host_.arcadeMachine().resolveSkin(edit_.appearance.needleSkin), {touch ? x1 - 280 * u : x1 - 60 * u, l.area.y + 100 * u},
+            drawAppearancePreview(r, host_.arcadeMachine().drawnSkin(edit_.appearance), {touch ? x1 - 280 * u : x1 - 60 * u, l.area.y + 100 * u},
                                   48 * u, time, edit_.accessibility.accentColors);
     }
 
