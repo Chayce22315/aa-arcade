@@ -179,6 +179,7 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 |---|---|
 | `gen_sfx.py` | regenerates `data/audio/*.wav` from the recipes; `--check` verifies the committed files |
 | `gen_art.py` | regenerates `data/art/flame.png` (the fire meter's flame) and the app icons for Android and iOS (`APP_ICON` picks classic or festive); `--check` verifies the committed files |
+| `gen_itch_art.py` | draws the itch.io page art into `docs/itch/`: `banner.png` (960 x 300), `banner@2x.png` and `background.png` (a 640 x 640 seamless tile, set to repeat), from the festive icon's recipes and a port of the stroke font |
 | `run_selftest.py` | runs and collects the self-test (see above) |
 | `validate_settings.py --exe spindle settings.ini` | checks a settings file against the game's schema |
 | `level_report.py --exe spindle` | generates rounds through the real level script and checks the curve |
