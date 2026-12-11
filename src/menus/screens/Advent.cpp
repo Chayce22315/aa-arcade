@@ -50,13 +50,13 @@ void drawHolidays(const ScreenContext& c) {
     const double t = c.arcade.pageTime();
     const bool calm = reduceFlashes(c);
     // A circle in a wreath, presents beneath it.
-    const Vec2 o{cx, areaY(c, 560)};
-    decorativeCircle(c, o, 0.8f, c.time);
-    drawWreath(c, o, px(c, 46) * 0.8f + px(c, 8), 1.0f);
-    drawWreath(c, o, px(c, 205), 0.9f);
+    const Vec2 o{cx, areaY(c, 565)};
+    decorativeCircle(c, o, 0.75f, c.time);
+    drawWreath(c, o, px(c, 46) * 0.75f + px(c, 8), 1.0f);
+    drawWreath(c, o, px(c, 178), 0.9f);
     for (int i = -1; i <= 1; ++i)
-        drawPowerupIcon(c.r, gameplay::PowerupKind::Present, {cx + px(c, 120) * static_cast<float>(i), areaY(c, 790) - (i == 0 ? px(c, 10) : 0.0f)},
-                        px(c, i == 0 ? 44.0f : 34.0f), colors::kWhite);
+        drawPowerupIcon(c.r, gameplay::PowerupKind::Present, {cx + px(c, 110) * static_cast<float>(i), areaY(c, 818) - (i == 0 ? px(c, 8) : 0.0f)},
+                        px(c, i == 0 ? 38.0f : 30.0f), colors::kWhite);
     // The greeting drops in word by word.
     const std::string words[2] = {"happy", "holidays"};
     const float cap = capPx(c, 96);
@@ -83,8 +83,8 @@ void drawHolidays(const ScreenContext& c) {
     const std::string doors = open >= arcade::christmas::kDoors ? std::string("every advent door is open")
                                                                 : std::format("advent calendar: door {} is open today", open);
     if (t > 1.0) {
-        textAt(c, doors, cx, areaY(c, 860), 22, kGold);
-        textAt(c, adventHint(c), cx, areaY(c, 905), 16, colors::kDim);
+        textAt(c, doors, cx, areaY(c, 880), 22, kGold);
+        textAt(c, adventHint(c), cx, areaY(c, 922), 16, colors::kDim);
     }
     if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 968), 32, colors::kWhite);
 }
@@ -123,11 +123,12 @@ void drawAdventPanel(const ScreenContext& c) {
         y += px(c, 36.0f);
     }
     y += px(c, 30.0f);
-    const char* how = "clear the circle to clear the door - a crash uses a try";
-    c.r.text(how, {x, y}, fitCap(how, w, capPx(c, 16.0f)), colors::kDim);
-    y += px(c, 34.0f);
+    const char* how = "clear the circle for the door's star - a crash uses a try";
     const char* gifts = "presents in the rings open into a surprise";
-    c.r.text(gifts, {x, y}, fitCap(gifts, w, capPx(c, 16.0f)), colors::kDim);
+    const float hintCap = std::min(fitCap(how, w, capPx(c, 16.0f)), fitCap(gifts, w, capPx(c, 16.0f)));
+    c.r.text(how, {x, y}, hintCap, colors::kDim);
+    y += px(c, 34.0f);
+    c.r.text(gifts, {x, y}, hintCap, colors::kDim);
 }
 
 } // namespace screens
