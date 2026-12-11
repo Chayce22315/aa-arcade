@@ -1168,7 +1168,7 @@ void SelfTest::build() {
     waitFor("anim: unwrapped fades in gently, no burst", toastAt(arcade::Achievement::Unwrapped, 0.3), 8);
     shot("38_achievement_anim_gentle");
     add("anim: reduce flashes off", reduceFlashes(false));
-    add("icons: each achievement's icon at 512 x 512", once([this] { exportAchievementIcons(512); }));
+    add("icons: each achievement's icon at 512 x 512 (smaller on a small screen)", once([this] { exportAchievementIcons(512); }));
     add("themes: christmas over - festive and candy cane stay, earned by snowed in", [this, A] {
         A().setChristmasActive(false);
         check(A().progress().themeAvailable(ThemeId::Festive, false), "festive locked again");
@@ -1216,16 +1216,25 @@ void SelfTest::build() {
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written
-// as ach_icons/<key>.bmp: artwork for stores and achievement services.
-void SelfTest::exportAchievementIcons(int size) {
+// as ach_icons/<key>.bmp: artwork for stores and achievement services. A screen smaller than `size`
+// (a phone emulator can be 640 x 320) gets the largest square that fits; the store artwork comes from
+// a desktop run, where the full size fits.
+void SelfTest::exportAchievementIcons(int requested) {
     constexpr render::Color kEarnedGold{1.0f, 0.82f, 0.3f, 1.0f};
     constexpr float kIconFill = 0.42f; // the icon's radius as a share of the image (a margin all round)
+    constexpr int kSmallestIcon = 64;
     SDL_Renderer* sdl = app_.display().renderer();
     int w = 0, h = 0;
-    if (!SDL_GetCurrentRenderOutputSize(sdl, &w, &h) || w < size || h < size) {
-        check(false, std::format("the screen ({} x {}) is smaller than a {} px icon", w, h, size));
+    if (!SDL_GetCurrentRenderOutputSize(sdl, &w, &h)) {
+        check(false, std::format("the screen size is unknown: {}", SDL_GetError()));
         return;
     }
+    const int size = std::min({requested, w, h});
+    if (size < kSmallestIcon) {
+        check(false, std::format("the screen ({} x {}) is too small for an icon", w, h));
+        return;
+    }
+    if (size < requested) log::info("selftest: icons drawn at {} px, the screen is {} x {}", size, w, h);
     const auto dir = out_ / "ach_icons";
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
