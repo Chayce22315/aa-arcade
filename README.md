@@ -41,7 +41,8 @@ aa2 or any other title.
 - **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive and spindle,
   and neon, candy cane and gold needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
 - **Christmas (1.2.1)**: 1 December to 6 January: snow, festive looks and music, presents in the rings
-  and a 25-door advent calendar ([docs/RULES.md](docs/RULES.md#christmas)).
+  and a 25-door advent calendar ([docs/RULES.md](docs/RULES.md#christmas)). The phone builds of 1.2.1
+  also wear a festive app icon.
 - **Game Center (1.2.1, iOS)**: achievements and a leaderboard for every mode
   ([docs/GAME_CENTER.md](docs/GAME_CENTER.md)).
 - **Score, round end screen and crown**: every round ends with each total shot into its circle digit

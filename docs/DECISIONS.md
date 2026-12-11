@@ -375,6 +375,13 @@ look: an upgraded cabinet starts unpicked and dresses up for Christmas, the frie
 arcade that nobody configures. A hand-edited `theme` without `looks_picked = 1` is drawn festive during
 the event; the setting's comment says so.
 
+**The app icon is festive for the whole 1.2.1 release, not by date.** Swapping icons at run time
+would show iOS's "you have changed the icon" alert in the middle of play, and on some Android
+launchers switching an activity alias removes the home-screen shortcut. A store release is the clean
+switch: 1.2.1 ships the festive icon (pine night, a Santa hat, the wreath, candy-cane needles and
+peppermints, echoing the event's looks in the game), and the next release sets `APP_ICON` back
+to `classic`.
+
 ## Online play (1.2.1)
 
 **One human per device.** A room has four seats, and each device fills one of them (the host can add
