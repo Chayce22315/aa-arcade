@@ -11,6 +11,7 @@
 #include "engine/App.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
+#include "engine/Platform.hpp"
 #include "gameplay/Geometry.hpp"
 
 namespace spindle {
@@ -1038,14 +1039,27 @@ void SelfTest::build() {
         return true;
     });
 
-    // The same screen in a phone-shaped window (20:9), then back to the usual size.
-    const auto phoneShot = [this, once, waitFor, settle, shot](const std::string& name) {
-        add(name + ": a phone-shaped window", once([this] { SDL_SetWindowSize(app_.display().window(), 1200, 540); }));
-        waitFor(name + ": the layout follows", [this] { return app_.layout().width == 1200.0f && app_.layout().height == 540.0f; }, 3);
-        add(name + ": let it draw", settle(0.2));
-        shot(name);
-        add(name + ": the usual window again", once([this] { SDL_SetWindowSize(app_.display().window(), 1280, 720); }));
-        waitFor(name + ": the layout is back", [this] { return app_.layout().width == 1280.0f && app_.layout().height == 720.0f; }, 3);
+    // The same screen in a phone-shaped window (20:9), then back to the size it had. Desktop only: on a
+    // phone or a simulator the window is the screen and cannot be resized.
+    const auto phoneShot = [&](const std::string& name) { // [&]: nothing is used on a phone
+        if constexpr (!platform::kMobile) {
+            constexpr int kPhoneW = 1200, kPhoneH = 540;
+            auto before = std::make_shared<std::pair<int, int>>(0, 0);
+            // The layout is in pixels (a high-density screen doubles them): compare shapes, not sizes.
+            const auto shaped = [this](int w, int h) {
+                const auto& l = app_.layout();
+                return l.height > 0.0f && std::abs(l.width / l.height - static_cast<float>(w) / static_cast<float>(h)) < 0.01f;
+            };
+            add(name + ": a phone-shaped window", once([this, before] {
+                SDL_GetWindowSize(app_.display().window(), &before->first, &before->second);
+                SDL_SetWindowSize(app_.display().window(), kPhoneW, kPhoneH);
+            }));
+            waitFor(name + ": the layout follows", [shaped] { return shaped(kPhoneW, kPhoneH); }, 3);
+            add(name + ": let it draw", settle(0.2));
+            shot(name);
+            add(name + ": the window as it was", once([this, before] { SDL_SetWindowSize(app_.display().window(), before->first, before->second); }));
+            waitFor(name + ": the layout is back", [shaped, before] { return shaped(before->first, before->second); }, 3);
+        }
     };
     const auto labels = [](const menus::MenuPage& page) {
         std::string out;
