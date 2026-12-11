@@ -5,3 +5,11 @@
 #define SPINDLE_VERSION_MINOR @PROJECT_VERSION_MINOR@
 #define SPINDLE_VERSION_PATCH @PROJECT_VERSION_PATCH@
 #define SPINDLE_GIT_COMMIT "@SPINDLE_GIT_COMMIT@"
+
+#include <string_view>
+
+namespace spindle {
+// The relay online play uses when settings.ini names none ([Online] server); empty = none built in.
+// Set with -DSPINDLE_RELAY_ADDRESS=host:port (docs/ONLINE.md "Hosting a relay").
+inline constexpr std::string_view kBuiltInRelay = "@SPINDLE_RELAY_ADDRESS@";
+} // namespace spindle

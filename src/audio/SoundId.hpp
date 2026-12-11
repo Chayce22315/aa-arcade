@@ -57,6 +57,10 @@ enum class SoundId {
     Count1,
     CountGo,
     Achievement,
+    AchievementFlip, // 1.2.1: the medal turning over, then landing on the trophy counter
+    AchievementLand,
+    ThemeSwitch,
+    MenuBack,
     Drumroll,
     WinnerSting,
     RankUp,
@@ -66,6 +70,8 @@ enum class SoundId {
     RingMagnet,
     RingTwin,
     BossRound,
+    PauseOpen,
+    PauseClose,
     Count
 };
 enum class SoundCategory { Sfx, Ui };
@@ -128,6 +134,10 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::Count1, "audio/count_1.wav", SoundCategory::Sfx, "count 1"},
     {SoundId::CountGo, "audio/count_go.wav", SoundCategory::Sfx, "go"},
     {SoundId::Achievement, "audio/achievement.wav", SoundCategory::Ui, "achievement"},
+    {SoundId::AchievementFlip, "audio/achievement_flip.wav", SoundCategory::Ui, "achievement flip"},
+    {SoundId::AchievementLand, "audio/achievement_land.wav", SoundCategory::Ui, "achievement lands"},
+    {SoundId::ThemeSwitch, "audio/theme_switch.wav", SoundCategory::Ui, "theme switch"},
+    {SoundId::MenuBack, "audio/menu_back.wav", SoundCategory::Ui, "menu back"},
     {SoundId::Drumroll, "audio/drumroll.wav", SoundCategory::Sfx, "sudden death"},
     {SoundId::WinnerSting, "audio/winner_sting.wav", SoundCategory::Sfx, "winner sting"},
     {SoundId::RankUp, "audio/rank_up.wav", SoundCategory::Sfx, "rank up"},
@@ -137,6 +147,8 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::RingMagnet, "audio/ring_magnet.wav", SoundCategory::Sfx, "ring: magnet"},
     {SoundId::RingTwin, "audio/ring_twin.wav", SoundCategory::Sfx, "ring: twin"},
     {SoundId::BossRound, "audio/boss_round.wav", SoundCategory::Sfx, "boss round"},
+    {SoundId::PauseOpen, "audio/pause_open.wav", SoundCategory::Ui, "pause"},
+    {SoundId::PauseClose, "audio/pause_close.wav", SoundCategory::Ui, "resume"},
 }};
 
 } // namespace spindle::audio

@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "render/Geometry2D.hpp"
+#include "render/Theme.hpp"
 
 namespace spindle::render {
 
@@ -25,6 +26,15 @@ public:
     Renderer2D& operator=(const Renderer2D&) = delete;
 
     void begin(Color clearColor);
+    // The colour theme (render/Theme.hpp): the clear colour and every untextured vertex colour go
+    // through it, so screens draw in the classic palette. Textured quads (sprites, layers drawn back)
+    // keep their tint. nullptr = classic. setRemap(false) draws raw, for the theme's own backdrop.
+    void setTheme(const Theme* theme) {
+        theme_ = theme;
+        remapIn_ = {-1.0f, -1.0f, -1.0f, -1.0f};
+    }
+    const Theme& theme() const { return theme_ ? *theme_ : render::theme(ThemeId::Classic); }
+    void setRemap(bool on) { remap_ = on; }
     void end(); // flushes the batch
 
     void fillRect(const Rect& r, Color c);
@@ -50,13 +60,20 @@ public:
     // Every vertex position is mapped p * scale + offset while a transform is pushed; transforms
     // compose. Used to draw a lane's circle smaller, and a lane into a small layer.
     void pushTransform(float scale, Vec2 offset);
+    // The same with separate x and y scales (a medal turning over squashes only x).
+    void pushTransform(float scaleX, float scaleY, Vec2 offset);
     void popTransform();
 
     // Off-screen layers: everything drawn between beginLayer and endLayer goes into a w x h texture
     // (one per slot, kept between frames) instead of the screen. beginLayer returns false when the
     // renderer has no render targets; nothing is redirected then. endLayer returns the texture,
-    // filtered with nearest-neighbour sampling, so drawing it bigger gives chunky pixels.
-    bool beginLayer(int slot, int w, int h);
+    // filtered with nearest-neighbour sampling, so drawing it bigger gives chunky pixels (smooth: linear
+    // filtering instead, so a small layer drawn big comes out soft).
+    bool beginLayer(int slot, int w, int h, bool smooth = false);
+    // Slots 0..3 belong to the stations' lanes; kOverlaySlot and the kOverlaySlots - 1 after it to
+    // full-screen overlays (the pause menu's frost, made in passes).
+    static constexpr int kOverlaySlot = 4;
+    static constexpr int kOverlaySlots = 3;
     SDL_Texture* endLayer();
     void releaseLayers(); // the GPU device was reset: textures are made again on next use
     bool layersSupported() const { return layersSupported_; }
@@ -73,7 +90,8 @@ private:
     void flush();
 
     struct Transform {
-        float scale = 1.0f;
+        float scaleX = 1.0f;
+        float scaleY = 1.0f;
         Vec2 offset{0.0f, 0.0f};
     };
     struct Layer {
@@ -81,7 +99,7 @@ private:
         int w = 0;
         int h = 0;
     };
-    static constexpr int kLayerSlots = 4;
+    static constexpr int kLayerSlots = kOverlaySlot + kOverlaySlots;
 
     SDL_Renderer* renderer_ = nullptr;
     std::vector<Transform> transforms_;
@@ -91,6 +109,10 @@ private:
     bool layersSupported_ = true;
     std::size_t layersDrawn_ = 0;
     SDL_Texture* batchTexture_ = nullptr;
+    const Theme* theme_ = nullptr;
+    bool remap_ = true;
+    Color remapIn_{-1.0f, -1.0f, -1.0f, -1.0f}; // the last colour remapped (runs of vertices share one)
+    Color remapOut_{};
     std::vector<SDL_Vertex> vertices_;
     std::vector<int> indices_;
     std::map<int, std::vector<Vec2>> circles_;

@@ -1,0 +1,86 @@
+; spindle song: title (attract and insert coin). F major, dreamy: electric piano, a bell tune, soft drums.
+[song]
+name = title
+bpm = 104
+intro = I
+loop = A B A C
+
+[instrument pad]
+type = pad
+level = 0.55
+tone = 0.3
+duck = 0.35
+
+[instrument keys]
+type = epiano
+level = 0.5
+tone = 0.35
+
+[instrument sub]
+type = sub
+level = 0.5
+octave = -2
+duck = 0.5
+
+[instrument kick]
+type = kick
+level = 0.6
+tone = 0.4
+
+[instrument snare]
+type = snare
+level = 0.35
+tone = 0.2
+
+[instrument hat]
+type = hat
+level = 0.45
+
+[instrument bell]
+type = bell
+level = 0.42
+tone = 0.4
+
+[instrument arp]
+type = pluck
+level = 0.4
+octave = 1
+tone = 0.35
+decay = 1.6
+
+[section I]
+chords = Fmaj7 Fmaj7
+pad  = x---------------
+bell = A5 - - - - - - - C6 - - - - - - - | E6 - - - - - - - C6 - - - - - - -
+arp  = 0.1.2.3.4.3.2.1.
+
+[section A]
+chords = Fmaj7 C Dm7 Bbmaj7
+pad  = x---------------
+keys = x.....x...x.....
+sub  = 0-------0---0---
+kick = X.........x.....
+hat  = ....x.......x...
+arp  = 0.1.2.3.4.3.2.1.
+
+[section B]
+chords = Fmaj7 C Dm7 Bbmaj7
+pad  = x---------------
+keys = x.....x...x.....
+sub  = 0-------0---0---
+kick = X.........x.....
+snare = ....x.......x...
+hat  = ..x...x...x...x.
+bell = A5 - - - C6 - - - A5 - G5 - E5 - - - | G5 - - - - - - - E5 - - - C5 - - - | F5 - - - A5 - - - D6 - C6 - A5 - - - | D5 - - - F5 - - - A5 - - - - - - -
+arp  = 0.1.2.3.4.3.2.1.
+
+[section C]
+chords = Gm7 C Am7 Dm7 Bbmaj7 C Fmaj7 Fmaj7
+pad  = x---------------
+keys = x.....x...x.....
+sub  = 0-------0---0---
+kick = X.........x.....
+snare = ....x.......x...
+hat  = ..x...x...x...x.
+bell = Bb5 - - - - - D6 - C6 - - - Bb5 - - - | G5 - - - - - - - E5 - - - - - - - | C6 - - - - - E6 - D6 - - - C6 - - - | A5 - - - - - - - F5 - - - - - - - | D6 - - - C6 - Bb5 - A5 - - - F5 - - - | G5 - - - A5 - Bb5 - C6 - - - E6 - - - | F6 - - - - - - - C6 - - - A5 - - - | F5 - - - - - - - - - - - . . . .
+arp  = 0.1.2.3.4.3.2.1.

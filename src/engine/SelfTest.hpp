@@ -63,6 +63,7 @@ private:
     void finish(bool ok);
     void check(bool condition, const std::string& what);
     void screenshot(const std::string& name);
+    void exportAchievementIcons(int requested); // ach_icons/<key>.bmp, requested x requested (or the largest square that fits)
 
     void tapKey(SDL_Scancode sc);
     // A finger touching (x, y) (normalized window position) and lifting on the next tick.

@@ -127,7 +127,8 @@ Touch maps to the existing actions (start, fire, service), so the arcade machine
 learn that a phone exists. The four stations stay four columns: a tablet seats four players, a phone
 plays one human against bots (tap anywhere). Free play is the phone default because there is no coin
 slot; the operator menu hides behind a 3-second hold on the top-left corner, which nobody hits by
-accident. A match pauses in the background and waits for a tap, so a phone call never costs a try.
+accident. A match pauses in the background and waits in the pause menu, so a phone call never costs a
+try.
 
 **Android loads SDL as its own library.** SDL's Java side expects `libSDL3.so` next to `libmain.so`, so
 Android is the one platform where SDL is linked dynamically. SDL's Java files are vendored at exactly
@@ -208,12 +209,20 @@ achievement is not earned.
 **"What's new" is shown once per version.** The card's lines are embedded (`data/whats_new.txt`) and the
 version that was shown is kept in `bookkeeping.ini`, where clearing the counters leaves it alone.
 
-**The music is synthesized live.** A step sequencer with five layers (pad, bass, kick and snare, hats,
-lead) renders in the audio callback, so it costs no WAV loops in the executable and reacts the moment a
-player catches fire. The arcade machine only says where the music should head (`musicCue`: a scene and
-an intensity from the humans' fire meters); the synth fades its layers towards that. It is pure code,
-so the tests render it to check it never clips and stays finite. The sound itself is a starting point
-to be tuned by ear.
+**The music is synthesized live.** Songs render in the audio callback, so they cost no WAV loops in the
+executable and react the moment a player catches fire. The arcade machine only says where the music should
+head (`musicCue`: a scene, an intensity from the humans' fire meters, the mode's flavour); the synth
+crossfades to that scene's song and fades its layers towards the intensity. It is pure code, so the tests
+render every song to check it never clips, stays finite and has no DC offset. The mix is tuned by ear.
+
+**Songs are data, the synth is small (1.2.1).** Each song is a `.song` text (docs/MUSIC.md) of sections,
+one chord per bar, and per-instrument step patterns that name chord tones rather than notes where they
+can. Chord tones let one pattern serve many bars, let a mode's chord colour apply everywhere, and let the
+SPINDLE layer be one short file merged into three songs at load time, following their chords and clock.
+The match songs resume after a round end screen instead of starting over, so the music carries the
+match; everything else starts at its top. A soft limiter on the music bus keeps the rare peak below 1
+without touching the normal mix. Voices that take over a sounding voice keep its level and phase, so a
+retriggered bass never clicks.
 
 **Replays record every press, CPUs included.** Re-running the CPUs would make a replay depend on the bot
 script and its random numbers staying the same; recording their presses means the match itself (already
@@ -268,10 +277,9 @@ combo, each ring has its own pickup, the ready pause counts in, and a touch shat
 rank-up and rank-down chirps play only for human stations (and in the demo): four CPUs climbing ranks
 would never stop chirping. The SPINDLE sting plays for everyone; it is rare and it should be heard.
 
-**One music loop, coloured per mode.** Instead of more tracks, the live synth takes a flavour: blitz is
-faster, chaos wobbles, the daily challenge is slower with major chords and a swing. A flavour changes on a
-step boundary so the beat never stumbles, and swing evens out over each pair of steps, so a loop is still
-exactly four bars.
+**The songs are coloured per mode.** Whatever plays takes a flavour: blitz is faster, chaos wobbles, the
+daily challenge is slower with brighter chords and a swing. A flavour changes on a step boundary so the
+beat never stumbles, and swing evens out over each pair of steps, so a bar keeps its length.
 
 **Boss rounds pay double instead of being a separate mode (1.2).** Every 10th round of battle, marathon
 and one shot is harder (fast reversals, more needles in, no rings) and every score in it doubles, so a
@@ -306,3 +314,31 @@ exactly like a game, so what you test is what the gauntlet will play.
 **The editor never spins under the cursor by default.** Pins and rings are placed relative to the
 circle, which is easiest on a still circle; a "preview turning" row runs the level's rotation when you
 want to see it move. The cursor stays relative to the circle either way.
+
+## Deterministic math (1.2.1)
+
+**The simulation computes the same bits on every platform.** Replays already needed the match to be
+deterministic on one machine; online play needs a phone and a PC to agree exactly, tick after tick, or
+their games drift apart. Three things could make them disagree, and each is closed:
+
+- **libm.** `sin`, `cos` and `asin` from MSVC, glibc, Apple and Bionic differ in their last bits. The
+  collision code (the only place the simulation used them) calls `spindle::det` versions instead
+  (`src/gameplay/DetMath.hpp`): Cody-Waite range reduction and fixed Taylor polynomials built from
+  `+ - * /` and `sqrt` only, all correctly rounded by IEEE 754. They are within about 2 ulp of libm.
+  `fmod`, `sqrt`, `floor` and `ceil` are exact everywhere and stay.
+- **Fused multiply-add.** clang contracts `a * b + c` into one FMA on arm64 by default, which rounds
+  once instead of twice. `cmake/Determinism.cmake` builds every spindle target and the Lua VM with
+  `-ffp-contract=off` (`/fp:precise` on MSVC), and configuring fails if a fast-math flag shows up.
+  `TestDetMath` pins exact bit patterns, one of which changes under FMA, so a lost flag is caught.
+- **Ordering.** The simulation uses no unordered containers, no `std::sort` on ties that matter, and
+  Lua level scripts read only arrays (never `pairs()`), whose order Lua randomises per run.
+
+**A gate proves it on every CI platform.** Six CPU matches recorded once (battle, teams, chaos, bounty,
+a boss round and gauntlet; `data/determinism/`) are played back and fingerprinted every 240 ticks by
+`gameplay::stateHash`, and the fingerprints must equal `data/determinism/golden.txt`. The cases and the
+golden file are embedded, so `spindle_tests` runs the gate on Windows, Linux and macOS, and the game's
+self-test runs it on the Android emulator and the iOS simulator (arm64), which never run the unit tests.
+A gameplay change that is meant to change the game regenerates the golden file (docs/BUILDING.md), and
+the diff shows which ticks moved. Android arm64 hardware is not in CI; the iOS simulator covers arm64
+clang code generation.
+

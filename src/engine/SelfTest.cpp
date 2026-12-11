@@ -6,12 +6,16 @@
 #include <fstream>
 #include <memory>
 
+#include "arcade/DeterminismGate.hpp"
 #include "collision/Collision.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/App.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
+#include "engine/Platform.hpp"
 #include "gameplay/Geometry.hpp"
+#include "menus/Screens.hpp"
+#include "render/Theme.hpp"
 
 namespace spindle {
 namespace {
@@ -307,6 +311,16 @@ void SelfTest::build() {
                    A().lineup().bots == 0;
         });
     };
+
+    // --- the determinism gate: phones never run spindle_tests, so the game checks its own simulation.
+    add("determinism gate: the recorded matches play to the golden fingerprints", [this] {
+        const arcade::GateResult r = arcade::runDeterminismGate();
+        std::string problems;
+        for (const std::string& p : r.problems) problems += (problems.empty() ? "" : "; ") + p;
+        check(r.ok, "determinism gate: " + problems);
+        log::info("selftest: determinism gate {} ({} cases, {} fingerprints)", r.ok ? "passed" : "FAILED", r.cases, r.checkpoints);
+        return true;
+    });
 
     // --- attract mode
     waitFor("attract: title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 5);
@@ -1037,6 +1051,398 @@ void SelfTest::build() {
         check(!E().isOpen(), "the editor is still open");
         return true;
     });
+
+    // --- 1.2.1: colour themes, needle skins and the achievement pop-up
+    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere.
+    struct ThemeLook {
+        render::ThemeId theme;
+        render::NeedleSkin skin;
+    };
+    using render::NeedleSkin;
+    using render::ThemeId;
+    static constexpr std::array<ThemeLook, render::kThemeCount> kLooks{{
+        {ThemeId::Classic, NeedleSkin::Classic},
+        {ThemeId::Midnight, NeedleSkin::Neon},
+        {ThemeId::Paper, NeedleSkin::Classic},
+        {ThemeId::Sunset, NeedleSkin::Gold},
+        {ThemeId::Phosphor, NeedleSkin::Neon},
+        {ThemeId::Festive, NeedleSkin::CandyCane},
+        {ThemeId::Spindle, NeedleSkin::Gold},
+    }};
+    const auto wear = [A](ThemeLook look) {
+        return [A, look] {
+            config::Settings s = A().settings();
+            s.appearance.theme = look.theme;
+            s.appearance.needleSkin = look.skin;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    const auto everyTheme = [this, wear, shot](const std::string& suffix) {
+        for (const ThemeLook& look : kLooks) {
+            const std::string key(render::themeKey(look.theme));
+            add(std::format("themes: {} with {} needles", key, render::needleSkinKey(look.skin)), [this, wear, look] {
+                wear(look)();
+                check(app_.arcadeMachine().theme() == look.theme && app_.arcadeMachine().needleSkin() == look.skin,
+                      std::format("drawing {} / {}", render::themeKey(app_.arcadeMachine().theme()), render::needleSkinKey(app_.arcadeMachine().needleSkin())));
+                return true;
+            });
+            shot(std::format("37_themes_{}_{}", key, suffix));
+        }
+    };
+    const auto resize = [this, once, waitFor](int w, int h) {
+        add(std::format("themes: the window becomes {} x {}", w, h), once([this, w, h] { SDL_SetWindowSize(app_.display().window(), w, h); }));
+        waitFor(std::format("themes: the layout is {} x {}", w, h), [this, w, h] {
+            app_.updateLayout(); // the offscreen driver may not send a resize event
+            return static_cast<int>(app_.layout().width) == w && static_cast<int>(app_.layout().height) == h;
+        }, 5);
+    };
+    add("themes: a locked theme or skin draws as classic", once([this, A, wear] {
+        wear({ThemeId::Spindle, NeedleSkin::Gold})();
+        check(A().theme() == ThemeId::Classic && A().needleSkin() == NeedleSkin::Classic, "spindle / gold drawn before they were earned");
+    }));
+    add("themes: purple patch and six figures earned quietly, christmas on", once([A] {
+        A().progress().earn(arcade::Achievement::PurplePatch);
+        A().progress().earn(arcade::Achievement::SixFigures);
+        A().setChristmasActive(true);
+    }));
+    add("themes: every theme and needle skin is on offer", [this, A] {
+        for (std::size_t i = 0; i < render::kThemeCount; ++i)
+            check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+        for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i)
+            check(A().progress().skinAvailable(static_cast<NeedleSkin>(i), true), std::format("skin {} locked", i));
+        return true;
+    });
+    joinTwoKeyboardPlayers("themes");
+    waitFor("themes: play until both circles carry needles", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 0.8 && M()->field(0).attachedAngles().size() >= 3 &&
+               M()->field(1).attachedAngles().size() >= 3;
+    }, 30);
+    everyTheme("match");
+    // A phone or tablet's window is its screen and cannot be resized; there the "match" shots already
+    // are the phone layout. On desktop the window plays a phone's 19.5:9.
+    if constexpr (!platform::kMobile) {
+        resize(1560, 720);
+        everyTheme("phone");
+        resize(1280, 720);
+    }
+    add("anim: classic again", wear(kLooks[0]));
+    add("anim: P1 earns snowed in and long distance (test hook)", once([A] {
+        A().awardAchievement(0, arcade::Achievement::SnowedIn);
+        A().awardAchievement(0, arcade::Achievement::LongDistance);
+    }));
+    const auto toastAt = [this, A, M](arcade::Achievement a, double t) {
+        return [this, A, M, a, t] {
+            if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+            const auto& toast = A().toast(0);
+            return toast && toast->achievement == a && arcade::ArcadeMachine::kToastSeconds - toast->timeLeft >= t;
+        };
+    };
+    waitFor("anim: the medal is turning over", toastAt(arcade::Achievement::SnowedIn, 0.7), 5);
+    shot("38_achievement_anim_flip");
+    waitFor("anim: the shine crosses the name", toastAt(arcade::Achievement::SnowedIn, 1.75), 5);
+    shot("38_achievement_anim_shine");
+    waitFor("anim: the medal flies to the trophy counter", toastAt(arcade::Achievement::SnowedIn, 2.2), 5);
+    shot("38_achievement_anim_flight");
+    waitFor("anim: the medal has landed on the counter", toastAt(arcade::Achievement::SnowedIn, 2.5), 5);
+    shot("38_achievement_anim_land");
+    waitFor("anim: long distance comes next at the same station", toastAt(arcade::Achievement::LongDistance, 0.0), 5);
+    add("anim: nothing left queued", [this, A] {
+        check(A().toastsQueued(0) == 0, std::format("{} still queued", A().toastsQueued(0)));
+        return true;
+    });
+    const auto reduceFlashes = [A](bool on) {
+        return [A, on] {
+            config::Settings s = A().settings();
+            s.accessibility.reduceFlashes = on;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    add("anim: reduce flashes on, P1 earns unwrapped (test hook)", [A, reduceFlashes] {
+        reduceFlashes(true)();
+        A().awardAchievement(0, arcade::Achievement::Unwrapped);
+        return true;
+    });
+    waitFor("anim: unwrapped fades in gently, no burst", toastAt(arcade::Achievement::Unwrapped, 0.3), 8);
+    shot("38_achievement_anim_gentle");
+    add("anim: reduce flashes off", reduceFlashes(false));
+    add("icons: each achievement's icon at 512 x 512 (smaller on a small screen)", once([this] { exportAchievementIcons(512); }));
+    add("themes: christmas over - festive and candy cane stay, earned by snowed in", [this, A] {
+        A().setChristmasActive(false);
+        check(A().progress().themeAvailable(ThemeId::Festive, false), "festive locked again");
+        check(A().progress().skinAvailable(NeedleSkin::CandyCane, false), "candy cane locked again");
+        return true;
+    });
+    waitFor("themes: both crash out", [this, A] {
+        if (A().state() == ArcadeState::Playing) drive({P::Spam, P::Spam, P::Idle, P::Idle});
+        return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Initials || A().state() == ArcadeState::Attract;
+    }, 240);
+    waitFor("themes: back to the title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 120);
+    add("themes: let the title draw", settle(1.6));
+    everyTheme("attract");
+
+    // The pickers: the service menu's video page previews a theme before it is saved.
+    add("themes: classic", wear(kLooks[0]));
+    add("picker: open the service menu", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("picker: main page open", [this] { return app_.serviceMenu().isOpen() && app_.serviceMenu().pageTitle() == "service menu"; });
+    add("picker: select video", serviceSelect("video"));
+    waitFor("picker: video page", [this] { return app_.serviceMenu().pageTitle() == "video"; });
+    const auto moveTo = [this](std::string label) {
+        return [this, label] {
+            if (app_.serviceMenu().selectedLabel() == label) return true;
+            if (tick_ % 3 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    waitFor("picker: down to the theme row", moveTo("theme"), 10);
+    add("picker: right twice", taps(SDL_SCANCODE_RIGHT, 2));
+    add("picker: let it draw", settle(0.2));
+    add("picker: paper is previewed, classic is still what the cabinet draws", [this, A] {
+        check(app_.serviceMenu().previewTheme() == ThemeId::Paper, std::format("previewing {}", render::themeKey(app_.serviceMenu().previewTheme())));
+        check(A().theme() == ThemeId::Classic, "the theme changed before it was saved");
+        return true;
+    });
+    shot("37_themes_picker");
+    waitFor("picker: down to the needles row", moveTo("needles"), 10);
+    add("picker: right once", taps(SDL_SCANCODE_RIGHT, 1));
+    add("picker: let it draw", settle(0.2));
+    shot("37_themes_picker_needles");
+    add("picker: back to the main page", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("picker: on the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; });
+    add("picker: exit without saving", serviceSelect("exit without saving"));
+    waitFor("picker: closed, the cabinet still draws classic", [this, A] { return !app_.serviceMenu().isOpen() && A().theme() == ThemeId::Classic; }, 5);
+
+    // The same screen in a phone-shaped window (20:9), then back to the size it had. Desktop only: on a
+    // phone or a simulator the window is the screen and cannot be resized.
+    const auto phoneShot = [&](const std::string& name) { // [&]: nothing is used on a phone
+        if constexpr (!platform::kMobile) {
+            static constexpr int kPhoneW = 1200, kPhoneH = 540; // static: MSVC makes lambdas capture a local constexpr
+            auto before = std::make_shared<std::pair<int, int>>(0, 0);
+            // The layout is in pixels (a high-density screen doubles them): compare shapes, not sizes.
+            const auto shaped = [this](int w, int h) {
+                const auto& l = app_.layout();
+                return l.height > 0.0f && std::abs(l.width / l.height - static_cast<float>(w) / static_cast<float>(h)) < 0.01f;
+            };
+            add(name + ": a phone-shaped window", once([this, before] {
+                SDL_GetWindowSize(app_.display().window(), &before->first, &before->second);
+                SDL_SetWindowSize(app_.display().window(), kPhoneW, kPhoneH);
+            }));
+            waitFor(name + ": the layout follows", [shaped] { return shaped(kPhoneW, kPhoneH); }, 3);
+            add(name + ": let it draw", settle(0.2));
+            shot(name);
+            add(name + ": the window as it was", once([this, before] { SDL_SetWindowSize(app_.display().window(), before->first, before->second); }));
+            waitFor(name + ": the layout is back", [shaped, before] { return shaped(before->first, before->second); }, 3);
+        }
+    };
+    const auto labels = [](const menus::MenuPage& page) {
+        std::string out;
+        for (const auto& item : page.items()) out += (out.empty() ? "" : ", ") + item.label;
+        return out;
+    };
+
+    // --- 1.2.1: the pause menu over a solo coin game
+    add("pause: insert a coin", taps(SDL_SCANCODE_5, 1));
+    waitFor("pause: 1 credit", [A] { return A().credits().credits() == 1; });
+    add("pause: P1 start", [this] { tapKey(SDL_SCANCODE_1); return true; });
+    waitFor("pause: the vote screen", [A] { return A().state() == ArcadeState::Vote && A().joined()[0]; }, 5);
+    add("pause: P1 votes battle (start again)", taps(SDL_SCANCODE_1, 1));
+    waitFor("pause: a second of play", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.0;
+    }, 30);
+    add("pause: the pause key (P)", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu opens over the match", [this, A] { return app_.pauseMenu().isOpen() && A().suspended(); }, 5);
+    auto pausedAt = std::make_shared<double>(0.0);
+    add("pause: note the round clock", once([M, pausedAt] { *pausedAt = M() ? M()->roundTime() : 0.0; }));
+    add("pause: let the card and its rows come in", settle(0.5));
+    add("pause: a coin game offers no restart, and the match stands still", [this, M, pausedAt, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(rows == "resume, options, how to play, quit to title", "rows: " + rows);
+        check(M() && M()->roundTime() == *pausedAt, "the match moved while paused");
+        return true;
+    });
+    shot("35_pause_menu");
+    phoneShot("35_pause_menu_phone");
+    add("pause: P again resumes", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu closes and the count starts", [this, A] { return !app_.pauseMenu().isOpen() && A().resuming(); }, 5);
+    add("pause: let the count reach 2", settle(0.75));
+    add("pause: counting 3-2-1, the match still waiting", [this, A, M, pausedAt] {
+        check(A().resumeCount() == 2, std::format("count {}", A().resumeCount()));
+        check(M() && M()->roundTime() == *pausedAt, "the match moved during the count");
+        return true;
+    });
+    shot("35_pause_resume");
+    waitFor("pause: after the count the match moves again", [A, M, pausedAt] { return !A().resuming() && M() && M()->roundTime() > *pausedAt; }, 5);
+    add("pause: pause again", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu is open", [this] { return app_.pauseMenu().isOpen(); }, 5);
+    add("pause: down to options", taps(SDL_SCANCODE_DOWN, 1));
+    add("pause: open options", taps(SDL_SCANCODE_RETURN, 1));
+    add("pause: the options end with the theme row", [this, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, back"), "rows: " + rows);
+        return true;
+    });
+    add("pause: up twice (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 2));
+    add("pause: right previews midnight", taps(SDL_SCANCODE_RIGHT, 1));
+    add("pause: let the card and its rows come in", settle(0.5));
+    add("pause: midnight drawn while the menu is open, not saved yet", [this, A] {
+        check(app_.pauseMenu().shownTheme() == render::ThemeId::Midnight, std::format("row shows {}", render::themeKey(app_.pauseMenu().shownTheme())));
+        check(A().theme() == render::ThemeId::Classic, "the theme was saved before the menu closed");
+        return true;
+    });
+    shot("35_pause_options");
+    add("pause: left, back to classic", taps(SDL_SCANCODE_LEFT, 1));
+    add("pause: back to the main page", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("pause: on the main page, resume selected", [this] {
+        return app_.pauseMenu().page() == arcade::PausePage::Main && app_.pauseMenu().menu().selected() == 0;
+    }, 3);
+    add("pause: up wraps to quit to title", taps(SDL_SCANCODE_UP, 1));
+    add("pause: select asks first", taps(SDL_SCANCODE_RETURN, 1));
+    add("pause: a confirm page that starts on no", [this] {
+        const auto& p = app_.pauseMenu();
+        check(p.page() == arcade::PausePage::ConfirmQuit && p.menu().selected() == 1, "not asking, or not on no");
+        return true;
+    });
+    add("pause: up to yes", taps(SDL_SCANCODE_UP, 1));
+    add("pause: select quits", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("pause: back on attract, the game left behind", [this, A] { return A().state() == ArcadeState::Attract && !app_.pauseMenu().isOpen(); }, 5);
+
+    // --- 1.2.1: practice mode - the setup, the aim guide, its pause rows, and nothing recorded
+    struct Records {
+        arcade::Bookkeeping books;
+        std::string progress, scores;
+    };
+    auto records = std::make_shared<Records>();
+    add("practice: note the records", once([A, records] {
+        records->books = A().bookkeeping();
+        records->progress = A().progress().serialize();
+        records->scores = A().highScores().serialize();
+    }));
+    add("practice: open the setup (as the gear row and Shift+P do on free play)", once([this] { app_.openPractice(); }));
+    add("practice: the setup opens on start, with the packs", [this] {
+        const auto& pm = app_.practiceMenu();
+        check(pm.isOpen(), "the practice setup did not open");
+        check(pm.menu().items()[static_cast<std::size_t>(pm.menu().selected())].label == "start", "not on start");
+        check(pm.packs().size() == 2 && pm.packs()[0].file == "starter" && pm.packs()[1].file == "my-pack",
+              std::format("{} pack(s)", pm.packs().size()));
+        return true;
+    });
+    add("practice: up to the round row", taps(SDL_SCANCODE_UP, 6));
+    add("practice: round 3 (right twice)", taps(SDL_SCANCODE_RIGHT, 2));
+    add("practice: round 3 chosen", [this] {
+        check(app_.practiceMenu().setup().round == 3, std::format("round {}", app_.practiceMenu().setup().round));
+        return true;
+    });
+    add("practice: back down to start", taps(SDL_SCANCODE_DOWN, 6));
+    add("practice: start", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("practice: round 3 plays, P1 alone", [this, A, M] {
+        return A().practicing() && A().state() == ArcadeState::Playing && !app_.practiceMenu().isOpen() && A().lineup().humans == 1 && M() &&
+               M()->round() == 3;
+    }, 5);
+    waitFor("practice: a moment of play, the aim guide showing", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.2 && M()->field(0).placed() > 0;
+    }, 30);
+    add("practice: the panel counts the throws", [this, A] {
+        check(A().practiceRoundStats().throws > 0 && A().practiceRoundStats().attempts > 0,
+              std::format("{} throws in {} attempts", A().practiceRoundStats().throws, A().practiceRoundStats().attempts));
+        return true;
+    });
+    shot("36_practice_play");
+    add("practice: pause (P)", taps(SDL_SCANCODE_P, 1));
+    waitFor("practice: the pause menu is open", [this] { return app_.pauseMenu().isOpen(); }, 5);
+    add("practice: let it come in", settle(0.5));
+    add("practice: the practice rows", [this, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(rows == "resume, restart round, previous round, next round, aim guide, slow motion, options, how to play, end practice", "rows: " + rows);
+        return true;
+    });
+    // Taps the middle of the pause menu row with this label, where the last frame drew it.
+    const auto tapPauseRow = [this](std::string label) {
+        return [this, label] {
+            bool found = false;
+            for (const auto& h : app_.pauseHits_)
+                if (app_.pauseMenu().menu().items()[static_cast<std::size_t>(h.index)].label == label) {
+                    tapScreen((h.x0 + h.x1) * 0.5f / app_.layout().width, (h.y0 + h.y1) * 0.5f / app_.layout().height);
+                    found = true;
+                }
+            check(found, "no " + label + " row on screen");
+            return true;
+        };
+    };
+    add("practice: tap the slow motion row", tapPauseRow("slow motion"));
+    add("practice: let the tap land", settle(0.1));
+    add("practice: slow motion is on", [this, A] {
+        check(A().practice().slowMotion && app_.pauseMenu().slowMotion(), "the tap did not turn slow motion on");
+        return true;
+    });
+    shot("36_practice_paused");
+    add("practice: let the menu draw again", settle(0.1));
+    add("practice: tap end practice", tapPauseRow("end practice"));
+    waitFor("practice: the setup comes back with the session", [this, A] {
+        return app_.practiceMenu().isOpen() && app_.practiceMenu().last().has_value() && A().state() == ArcadeState::Attract;
+    }, 5);
+    add("practice: it remembers the round and the toggles", [this] {
+        const auto& s = app_.practiceMenu().setup();
+        check(s.round >= 3 && s.slowMotion && s.aimGuide, std::format("round {}", s.round));
+        return true;
+    });
+    add("practice: let it draw", settle(0.4));
+    shot("36_practice");
+    phoneShot("36_practice_phone");
+    add("practice: back closes it", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("practice: closed, on attract", [this, A] { return !app_.practiceMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    add("practice: nothing was recorded (no game, score, progress or achievement)", [this, A, records] {
+        check(A().bookkeeping() == records->books, "bookkeeping changed");
+        check(A().progress().serialize() == records->progress, "progress changed");
+        check(A().highScores().serialize() == records->scores, "high scores changed");
+        return true;
+    });
+}
+
+// Every achievement's icon, gold line art on black (as the stats page draws an earned one), written
+// as ach_icons/<key>.bmp: artwork for stores and achievement services. A screen smaller than `size`
+// (a phone emulator can be 640 x 320) gets the largest square that fits; the store artwork comes from
+// a desktop run, where the full size fits.
+void SelfTest::exportAchievementIcons(int requested) {
+    constexpr render::Color kEarnedGold{1.0f, 0.82f, 0.3f, 1.0f};
+    constexpr float kIconFill = 0.42f; // the icon's radius as a share of the image (a margin all round)
+    constexpr int kSmallestIcon = 64;
+    SDL_Renderer* sdl = app_.display().renderer();
+    int w = 0, h = 0;
+    if (!SDL_GetCurrentRenderOutputSize(sdl, &w, &h)) {
+        check(false, std::format("the screen size is unknown: {}", SDL_GetError()));
+        return;
+    }
+    const int size = std::min({requested, w, h});
+    if (size < kSmallestIcon) {
+        check(false, std::format("the screen ({} x {}) is too small for an icon", w, h));
+        return;
+    }
+    if (size < requested) log::info("selftest: icons drawn at {} px, the screen is {} x {}", size, w, h);
+    const auto dir = out_ / "ach_icons";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    render::Renderer2D& r = *app_.renderer_;
+    r.setTheme(&render::theme(render::ThemeId::Classic));
+    const float half = static_cast<float>(size) * 0.5f;
+    for (std::size_t i = 0; i < arcade::kAchievementCount; ++i) {
+        const auto a = static_cast<arcade::Achievement>(i);
+        r.begin(render::colors::kBlack);
+        menus::drawAchievementIcon(r, a, {half, half}, half * 2.0f * kIconFill, kEarnedGold);
+        r.end();
+        const SDL_Rect rect{0, 0, size, size};
+        sdl::SurfacePtr surface(SDL_RenderReadPixels(sdl, &rect));
+        SDL_RenderPresent(sdl);
+        const std::string name = std::format("ach_icons/{}.bmp", arcade::achievementInfo(a).key);
+        if (!surface || !SDL_SaveBMP(surface.get(), pathToUtf8(out_ / name).c_str())) {
+            check(false, std::format("icon {} not written: {}", name, SDL_GetError()));
+            return;
+        }
+        shots_.push_back(name);
+    }
 }
 
 // ------------------------------------------------------------------ runner

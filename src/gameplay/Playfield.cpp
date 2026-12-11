@@ -53,6 +53,13 @@ bool Playfield::canFireAt(std::uint64_t tick) const {
     return tick >= *lastFireTick_ + static_cast<std::uint64_t>(config_.minFireIntervalTicks);
 }
 
+bool Playfield::wouldCollide(double rel) const {
+    double at = collision::wrapAngle(rel);
+    if (magnet_) at = magnetSlide(at);
+    if (collision::findAttachConflict(at, angles_, minSeparation_)) return true;
+    return twin_ && collision::findAttachConflict(collision::wrapAngle(at + geom::kPi), angles_, minSeparation_).has_value();
+}
+
 bool Playfield::fire(std::uint64_t tick) {
     if (!canFireAt(tick)) return false;
     const bool fireNeedle = onFire(tick);

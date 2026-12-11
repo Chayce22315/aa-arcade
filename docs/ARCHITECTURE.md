@@ -25,9 +25,12 @@ Dependency rule: nothing in the core includes SDL. The platform turns SDL into p
 | `bots/` | core | `BotBrain` (sandboxed `bot.lua` per bot), `BotController` (delayed observation with its own copy of the needles per moment, since burns remove needles; fire presses only); `bot.lua` keeps a reachability map of the angles its aim passes so swinging circles never stall it, chases the fire meter and mashes while burning |
 | `arcade/` | core | `ArcadeMachine` (attract, insert coin, vote, playing, initials, game over), `VoteBox` (mode vote, clock rules, the wheel), `Credits`, `Bookkeeping`, `HighScores` (all-time and today tables, reservations), `InitialsEntry` (the letter wheel), `HoldRepeat`, `Haptics` (which moment feels how; the machine emits them for human stations only), `Progress` (lifetime stats, achievements, unlockable looks, gauntlet bests), `Replay` (record, play back, the text format), `DailyCode` (the daily score code), `LevelEditor` (the editor's model: tools, levels, undo / redo, validation), `GameSounds` (which sound a match moment plays) |
 | `input/` | core: `Keybinds`, `TouchZones`; platform: `DeviceRegistry`, `InputSystem` | keyboards, gamepads, raw joysticks and touch (columns as stations, the hidden service corner), hotplug, assignment, bindings, timestamped actions |
-| `audio/` | core: `Wav`, `SoundId`, `MusicSynth`; platform: `AudioSystem` | WAV parsing; a fixed 16-voice mixer on one SDL audio stream; the live music (a 4-bar step sequencer whose layers follow the arcade machine's music cue) |
+| `audio/` | core: `Wav`, `SoundId`, `Song`, `Instrument`, `SongPlayer`, `MusicSynth`; platform: `AudioSystem` | WAV parsing and writing; a fixed 16-voice mixer on one SDL audio stream; the live music (docs/MUSIC.md: songs written as `data/music/*.song` text, played by a small synth whose scene, layers and flavour follow the arcade machine's music cue) |
 | `render/` | core: `StrokeFont`, `Layout`, `Geometry2D`; platform: `Renderer2D`, `Textures`, `DisplaySetup` | procedural drawing with 1-pixel alpha feathering plus textured quads (the flame) in the same batch, the four-column layout, window and display modes |
 | `menus/` | core: `MenuModel`; platform: `Screens`, `screens/*`, `ServiceMenu`, `LevelEditorScreen` | every cabinet screen (one file each in `menus/screens/`: field, round end screen, initials, attract, lobby, results) and the operator menu |
+
+| `net/` | `spindle_net` (SDL-free, links the core) | online play (docs/ONLINE.md): the wire format, UDP and in-memory transports, the reliable lobby channel, the lobby messages, `RollbackSession` (prediction, snapshots, replays, drops, hashes) and `OnlineClient` (one device's room, lobby and match) |
+| `server/relay/` | `spindle_relay_core`; the `spindle_relay` server | the relay's room logic without sockets (`RelayRooms`), the same on an in-memory network (`InProcessRelay`), the server's `main`, the real-socket end-to-end check, the container and service files |
 
 Phone packaging lives outside `src/`: `android/` (Gradle project, SDL's Java glue, `SpindleActivity`,
 launcher icons) and `ios/` (Info.plist template, asset catalog). CMake builds `libmain.so` for Android
@@ -65,7 +68,8 @@ render (vsync or frame cap) ──> Screens / ServiceMenu ──> Renderer2D ─
   batched `SDL_RenderGeometry` call (plus one per switch to and from the flame texture).
 - **Threads**: the game runs on the main thread. The only other thread is SDL's audio callback, which
   reads clips that never change after boot and a voice table guarded by the audio stream lock;
-  volumes are atomics.
+  volumes are atomics. Online play adds one short-lived thread per relay name lookup (`net::Resolver`),
+  which hands back its result and touches nothing else.
 
 ## Data and resources
 
@@ -105,7 +109,14 @@ built-in mappings).
 
 - `spindle_tests` (core): unit tests for every module of the core, including one test per rule
   case T1-T11 and bot matches at every difficulty.
+- The determinism gate (`arcade/DeterminismGate`, `gameplay/StateHash`): recorded matches replayed
+  against committed fingerprints, in `spindle_tests` and in the self-test, so every platform proves it
+  computes the same game (docs/DECISIONS.md "Deterministic math").
+- `fuzz/` (clang, `SPINDLE_BUILD_FUZZERS`): libFuzzer harnesses for the parsers of replays, level packs
+  and settings.ini, each also checking that what it parsed saves and loads back unchanged (docs/BUILDING.md "Sanitizers and fuzzing").
 - `spindle --selftest DIR`: drives the real executable through SDL (pushed keyboard events, SDL virtual
   joysticks for an Xbox-type pad, a PlayStation-type pad and an unmapped arcade stick), across all four
   stations, a disconnect and reconnect, the service menu (changing and saving settings), and the
-  T1, T2, T4, T5 and T10 rule cases. It writes screenshots and `selftest_report.txt`.
+  T1, T2, T4, T5 and T10 rule cases. It writes screenshots and `selftest_report.txt`, and each
+  achievement's icon as a 512 x 512 image in `ach_icons/<key>.bmp` (`tools/run_selftest.py` converts
+  them to PNG with the screenshots).

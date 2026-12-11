@@ -11,12 +11,15 @@
 #include "audio/AudioSystem.hpp"
 #include "config/IniDocument.hpp"
 #include "config/Settings.hpp"
+#include "engine/GameServices.hpp"
+#include "engine/GameServicesIds.hpp"
 #include "engine/Haptics.hpp"
 #include "engine/Paths.hpp"
 #include "engine/SdlHandles.hpp"
 #include "gameplay/LevelScript.hpp"
 #include "input/InputSystem.hpp"
 #include "menus/LevelEditorScreen.hpp"
+#include "menus/Screens.hpp"
 #include "menus/ServiceMenu.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
@@ -70,15 +73,20 @@ public:
     void loadGauntletPack();
     void requestShutdown() override { requestQuit(0); }
     void openLevelEditor() override;
+    void openPractice() override;
     std::vector<std::string> packFiles() const override;
     std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
     void useGauntletPack(std::string_view file) override;
     double frameMilliseconds() const override { return frameMs_; }
+    bool gameCenterAvailable() const override { return gameServices_->available(); }
+    void showGameCenter() override { gameServices_->showDashboard(); }
 
     // Used by the self-test driver.
     menus::ServiceMenu& serviceMenu() { return *service_; }
     menus::LevelEditorScreen& levelEditor() { return *editor_; }
+    arcade::PauseMenu& pauseMenu() { return pause_; }
+    arcade::PracticeMenu& practiceMenu() { return practiceMenu_; }
     const Paths& paths() const { return paths_; }
     std::uint64_t tickCount() const { return ticks_; }
     void requestQuit(int code);
@@ -100,11 +108,20 @@ private:
     void pumpEvents();
     void tick(std::uint64_t tickEndNs);
     void render();
+    void drawFrame(double subTick);
+    // The pause menu over a paused match, and the practice setup screen (docs/RULES.md "Pause", "Practice").
+    void updatePauseMenu(const input::TickInput& in, double dt);
+    void openPauseMenu();
+    void closePauseMenu();
+    void updatePracticeMenu(const input::TickInput& in, double dt);
+    void startPracticeFromMenu();
+    std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     bool stationUsesPhone(int station) const; // a touch player on this phone (not a gamepad)
     void updateLayout();
     void handleLifecycle(const SDL_Event& e);
     void updateScreenSaver();
+    void updateGameServices();
     input::TouchContext touchContext() const;
     void loadSettingsFile();
     std::unique_ptr<bots::BotController> makeBot(config::Difficulty difficulty, std::uint64_t seed);
@@ -131,6 +148,16 @@ private:
     std::unique_ptr<menus::ServiceMenu> service_;
     std::unique_ptr<menus::LevelEditorScreen> editor_;
     std::unique_ptr<SelfTest> selftest_;
+    // Game Center on iOS (docs/GAME_CENTER.md); a service that never signs in elsewhere.
+    std::unique_ptr<platform::GameServices> gameServices_ = platform::makeGameServices();
+    platform::AchievementSync achievementSync_;
+    std::uint64_t gameSignIns_ = 0; // the service's sign-in count last seen
+    bool gameSignInStarted_ = false;
+    arcade::PauseMenu pause_;
+    arcade::PracticeMenu practiceMenu_;
+    menus::MenuHits pauseHits_;    // where the last frame drew the menus' rows, for taps
+    menus::MenuHits practiceHits_;
+    arcade::PracticeSetup lastPractice_; // the setup screen opens on what was practised last
 
     bool running_ = false;
     int exitCode_ = 0;

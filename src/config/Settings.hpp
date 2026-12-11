@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "config/IniDocument.hpp"
+#include "render/Theme.hpp"
 
 namespace spindle::config {
 
@@ -44,6 +45,14 @@ struct Settings {
         int maxFps = 0;
         bool operator==(const Display&) const = default;
     } display;
+
+    // [Display] theme and needle_skin. Apart from Display so changing them never re-applies the window.
+    // A choice still locked (arcade/Progress) is drawn as classic.
+    struct Appearance {
+        render::ThemeId theme = render::ThemeId::Classic;
+        render::NeedleSkin needleSkin = render::NeedleSkin::Classic;
+        bool operator==(const Appearance&) const = default;
+    } appearance;
 
     struct Audio {
         int masterVolume = 80;
@@ -112,6 +121,7 @@ struct Settings {
         std::string menuRight = "Right";
         std::string menuSelect = "Return";
         std::string menuBack = "Backspace";
+        std::string pause = "P";
         bool operator==(const SystemKeys&) const = default;
     } systemKeys;
 
@@ -146,6 +156,11 @@ struct Settings {
         bool reduceFlashes = false; // softer fail flashes, no shaking
         bool operator==(const Accessibility&) const = default;
     } accessibility;
+
+    struct Online {
+        std::string server; // the relay, "host" or "host:port"; empty = the one built in (docs/ONLINE.md)
+        bool operator==(const Online&) const = default;
+    } online;
 
     struct System {
         LogLevelSetting logLevel = LogLevelSetting::Info;

@@ -73,6 +73,7 @@ int InputSystem::configure(const config::Settings& settings) {
     bind(k.menuRight, dk.menuRight, Action::MenuRight, -1, "menu right");
     bind(k.menuSelect, dk.menuSelect, Action::MenuSelect, -1, "menu select");
     bind(k.menuBack, dk.menuBack, Action::MenuBack, -1, "menu back");
+    bind(k.pause, dk.pause, Action::Pause, -1, "pause");
 
     fireButtons_ = parseButtons(settings.input.gamepadFire, defaults.input.gamepadFire, "gamepad_fire", issues);
     startButtons_ = parseButtons(settings.input.gamepadStart, defaults.input.gamepadStart, "gamepad_start", issues);

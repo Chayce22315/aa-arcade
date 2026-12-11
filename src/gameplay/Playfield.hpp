@@ -111,6 +111,10 @@ public:
     int inFlight() const { return static_cast<int>(flying_.size()); }
     int launchCount() const { return launchCount_; }
     bool canFireAt(std::uint64_t tick) const;
+    // Whether a normal needle landing at rel (radians, relative to the rotor) would touch a needle already
+    // stuck: the same check a landing makes, including where an armed magnet slides it and the spot
+    // opposite for an armed twin. Ignores ghost, fire, shields and the SPINDLE bounce (the practice aim guide).
+    bool wouldCollide(double rel) const;
     const std::vector<AttachedNeedle>& attached() const { return attached_; }
     const std::vector<double>& attachedAngles() const { return angles_; }
     const std::vector<FlyingNeedle>& flying() const { return flying_; }

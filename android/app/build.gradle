@@ -2,7 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-// -Pspindle.ndkVersion=..., -Pspindle.cmakeVersion=..., -Pspindle.abis=arm64-v8a,x86_64 override these.
+// -Pspindle.ndkVersion=..., -Pspindle.cmakeVersion=..., -Pspindle.abis=arm64-v8a,x86_64 override these;
+// -Pspindle.relayAddress=host[:port] builds in an online relay (docs/ONLINE.md).
 def spindleProp = { String name, String fallback -> (project.findProperty(name) ?: fallback).toString() }
 
 // Release signing comes from the environment so the keystore never enters the repository:
@@ -19,11 +20,12 @@ android {
         applicationId 'io.itch.chayce22315.spindle'
         minSdk 24
         targetSdk 35
-        versionCode 3
-        versionName '1.2.0'
+        versionCode 4
+        versionName '1.2.1'
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_STL=c++_static', '-DSPINDLE_BUILD_TESTS=OFF'
+                arguments '-DANDROID_STL=c++_static', '-DSPINDLE_BUILD_TESTS=OFF',
+                          "-DSPINDLE_RELAY_ADDRESS=${spindleProp('spindle.relayAddress', '')}"
                 abiFilters(*spindleProp('spindle.abis', 'arm64-v8a,x86_64').split(','))
             }
         }

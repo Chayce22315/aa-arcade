@@ -77,6 +77,7 @@ struct Participant {
     std::array<LogEntry, kLogSize> log{}; // ring buffer; `logged` counts every entry ever added
     std::uint64_t logged = 0;
     std::uint64_t rankTick = 0; // when the rank last changed (the HUD's letter pops)
+    bool forfeited = false;     // left the match (online: disconnected or quit); never wins it
     void addLog(const LogEntry& e) { log[static_cast<std::size_t>(logged++ % kLogSize)] = e; }
     // The n-th most recent entry (0 = newest), if there is one.
     const LogEntry* recentLog(std::size_t n) const {
@@ -149,13 +150,23 @@ struct MatchEvent {
 };
 
 // Runs a match: shared rotor, one playfield per station, rounds, tries, elimination and the
-// tie-break rules. Fixed timestep; one call to tick() per simulation tick.
+// tie-break rules. Fixed timestep; one call to tick() per simulation tick. Copyable: a copy is a full
+// snapshot of the match (online rollback restores them); copies share the level provider.
 class Match {
 public:
     Match(const MatchConfig& config, const std::vector<ParticipantSpec>& participants, LevelProvider& levels);
 
     // fireRequests[s] = launch presses for station s during this tick (humans and bots alike).
     void tick(const std::array<int, kMaxStations>& fireRequests);
+
+    // A station leaves the match for good at the current tick (online: a disconnect or a quit). It is
+    // knocked out at once (Eliminated), never wins, and when it leaves at most one contender (or team)
+    // standing, the match ends: at once between rounds, or with the round cut short when one is
+    // being played (its points still count). False when there is nothing to forfeit.
+    bool forfeit(int station);
+
+    bool forfeitEnding() const { return forfeitEnd_; } // a forfeit left at most one contender
+    int forfeitWinner() const { return forfeitWinner_; } // who wins then (-1 = nobody)
 
     void setPaused(bool paused) { paused_ = paused; }
     bool paused() const { return paused_; }
@@ -232,10 +243,14 @@ private:
     // Points as this round pays them: double in a boss round, and a needle by the bounty's crown holder doubles again.
     std::int64_t boosted(std::int64_t points, int station, bool needle) const;
     FieldConfig roundFieldConfig(Mutator m) const;
+    int contenders() const;          // players (teams: teams) still able to win
+    void updateForfeitWinner();      // who wins when the match ends by forfeit
+    void forceForfeitDecision(RoundDecision& d);
+    void finishByForfeit();          // ends the match between rounds after a forfeit
     void emit(MatchEventType type, int station = -1, int value = 0) { events_.push_back({type, station, value}); }
 
     MatchConfig config_;
-    LevelProvider& levels_;
+    LevelProvider* levels_; // never null; a pointer so a Match can be copied and assigned
     FieldConfig fieldConfig_;
     std::array<std::optional<Participant>, kMaxStations> participants_{};
     std::array<Playfield, kMaxStations> fields_{};
@@ -269,6 +284,8 @@ private:
     std::array<int, kMaxStations> pendingJunk_{};
     std::array<int, kMaxStations> junkThisRound_{};
     std::array<int, kMaxStations> closeCallsThisRound_{};
+    bool forfeitEnd_ = false; // a forfeit left at most one contender: the match ends
+    int forfeitWinner_ = -1;  // the station that wins it then (-1 = nobody)
     std::vector<MatchEvent> events_;
 };
 

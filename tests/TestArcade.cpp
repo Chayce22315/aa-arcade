@@ -441,15 +441,23 @@ TEST_CASE(arcade_music_is_calm_on_attract_and_builds_in_a_match) {
     voteBattleAndPlay(m, {0});
     REQUIRE(m.state() == ArcadeState::Playing);
     float lowest = 1.0f, highest = 0.0f;
+    bool tally = false;
     for (int i = 0; i < 40 * kSecond && m.match()->round() == 1; ++i) {
         playTick(m, 0, aimed);
         if (m.match()->phase() == gameplay::MatchPhase::Playing) {
             lowest = std::min(lowest, m.musicCue().intensity);
             highest = std::max(highest, m.musicCue().intensity);
         }
+        tally = tally || m.musicCue().scene == audio::MusicScene::Tally; // the round end plays the tally song
     }
     CHECK(lowest >= 0.4f);
     CHECK(highest > lowest); // the human's combo filled the meter a little
+    CHECK(tally);
+    CHECK(m.musicCue().scene == audio::MusicScene::Match || m.musicCue().scene == audio::MusicScene::Boss);
+    CHECK(!m.musicCue().late); // match B waits for round kLateMusicRound
+    m.setServiceOpen(true);
+    CHECK(m.musicCue().scene == audio::MusicScene::Off);
+    m.setServiceOpen(false);
     config::Settings quiet = s;
     quiet.audio.attractSound = false;
     m.applySettings(quiet);
@@ -527,4 +535,32 @@ TEST_CASE(arcade_test_play_runs_one_level_alone_and_leaves_no_trace) {
     REQUIRE(stopped.has_value());
     CHECK(stopped->aborted && !stopped->cleared);
     CHECK(m.state() == ArcadeState::Attract);
+}
+
+TEST_CASE(arcade_a_locked_theme_or_skin_is_drawn_classic_until_it_opens) {
+    gameplay::LevelScript levels;
+    config::Settings s = testSettings();
+    s.appearance.theme = render::ThemeId::Festive;
+    s.appearance.needleSkin = render::NeedleSkin::Gold;
+    ArcadeMachine m(s, levels, factory(), {}, 5);
+    CHECK(m.theme() == render::ThemeId::Classic);
+    CHECK(m.needleSkin() == render::NeedleSkin::Classic);
+    m.setChristmasActive(true);
+    CHECK(m.theme() == render::ThemeId::Festive);
+    CHECK(m.needleSkin() == render::NeedleSkin::Classic); // gold needs six figures
+    m.setChristmasActive(false);
+    CHECK(m.theme() == render::ThemeId::Classic);
+    m.progress().earn(arcade::Achievement::SnowedIn);
+    CHECK(m.theme() == render::ThemeId::Festive); // kept for good
+    // The pause menu's theme row: steps over available themes, plays the switch and asks for a save.
+    m.takeEvents();
+    CHECK(m.stepTheme(1) == render::ThemeId::Classic); // spindle is still locked
+    CHECK(m.settings().appearance.theme == render::ThemeId::Classic);
+    bool saved = false, sounded = false;
+    for (const auto& e : m.takeEvents()) {
+        saved |= e.type == arcade::ArcadeEventType::SaveAppearance;
+        sounded |= e.type == arcade::ArcadeEventType::Sound && e.sound == audio::SoundId::ThemeSwitch;
+    }
+    CHECK(saved && sounded);
+    CHECK(m.stepTheme(-1) == render::ThemeId::Festive);
 }

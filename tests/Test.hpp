@@ -26,6 +26,10 @@ struct RequireFailed {};
 
 void fail(const char* file, int line, const std::string& message);
 
+// Tools behind spindle_tests --write-determinism-replays DIR / --write-golden FILE (TestDeterminism.cpp).
+int writeDeterminismReplays(const char* dir);
+int writeDeterminismGolden(const char* path);
+
 template <class T>
 std::string show(const T& v) {
     if constexpr (std::is_arithmetic_v<T> || std::is_convertible_v<const T&, std::string_view>) {

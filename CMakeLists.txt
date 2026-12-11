@@ -5,7 +5,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "16.4" CACHE STRING "Minimum iOS version")
 endif()
 
-project(spindle VERSION 1.2.0 LANGUAGES C CXX)
+project(spindle VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,8 +37,21 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
+# Online play (docs/ONLINE.md): the relay server builds on desktop Linux, where it is deployed.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT SPINDLE_MOBILE)
+  set(SPINDLE_RELAY_DEFAULT ON)
+else()
+  set(SPINDLE_RELAY_DEFAULT OFF)
+endif()
+option(SPINDLE_BUILD_RELAY "Build the spindle_relay server and the spindle_net_e2e check" ${SPINDLE_RELAY_DEFAULT})
+set(SPINDLE_RELAY_ADDRESS "" CACHE STRING "The relay built into the game as its default (host or host:port); empty: none")
+if(SPINDLE_RELAY_ADDRESS AND NOT SPINDLE_RELAY_ADDRESS MATCHES "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(:[0-9]+)?$")
+  message(FATAL_ERROR "SPINDLE_RELAY_ADDRESS must be host or host:port, got '${SPINDLE_RELAY_ADDRESS}'")
+endif()
+option(SPINDLE_BUILD_FUZZERS "clang only: build the libFuzzer harnesses in fuzz/" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(Determinism)
 include(Warnings)
 include(EmbedData)
 
@@ -47,6 +60,11 @@ if(NOT SPINDLE_BUILD_GAME)
   # Core and unit tests only; no SDL needed.
 elseif(SPINDLE_SYSTEM_SDL3)
   find_package(SDL3 3.4 REQUIRED CONFIG)
+  # SDL's package config marks its headers non-system (SYSTEM 0), so -Werror would trip over warnings
+  # inside them (old-style casts in SDL_audio.h). The pinned FetchContent path gets SYSTEM already.
+  if(TARGET SDL3::Headers)
+    set_property(TARGET SDL3::Headers PROPERTY SYSTEM 1)
+  endif()
 else()
   include(FetchContent)
   if(ANDROID)
@@ -142,6 +160,10 @@ set(SPINDLE_EMBEDDED_FILES
   audio/count_1.wav
   audio/count_go.wav
   audio/achievement.wav
+  audio/achievement_flip.wav
+  audio/achievement_land.wav
+  audio/theme_switch.wav
+  audio/menu_back.wav
   audio/drumroll.wav
   audio/winner_sting.wav
   audio/rank_up.wav
@@ -151,9 +173,28 @@ set(SPINDLE_EMBEDDED_FILES
   audio/ring_magnet.wav
   audio/ring_twin.wav
   audio/boss_round.wav
+  audio/pause_open.wav
+  audio/pause_close.wav
   art/flame.png
   packs/starter.pack
-  whats_new.txt)
+  music/title.song
+  music/lobby.song
+  music/match_a.song
+  music/match_b.song
+  music/boss.song
+  music/tally.song
+  music/results.song
+  music/practice.song
+  music/festive.song
+  music/spindle.song
+  whats_new.txt
+  determinism/battle.replay
+  determinism/teams.replay
+  determinism/chaos.replay
+  determinism/bounty.replay
+  determinism/boss.replay
+  determinism/gauntlet.replay
+  determinism/golden.txt)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -162,6 +203,7 @@ spindle_embed_files(
 # ---------------------------------------------------------------- core (SDL-free)
 add_library(spindle_core STATIC
   src/engine/Log.cpp
+  src/engine/GameServicesIds.cpp
   src/config/IniDocument.cpp
   src/config/AtomicFile.cpp
   src/config/Settings.cpp
@@ -171,6 +213,9 @@ add_library(spindle_core STATIC
   src/assets/PngInfo.cpp
   ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   src/audio/Wav.cpp
+  src/audio/Song.cpp
+  src/audio/Instrument.cpp
+  src/audio/SongPlayer.cpp
   src/audio/MusicSynth.cpp
   src/collision/Collision.cpp
   src/scripting/LuaSandbox.cpp
@@ -179,6 +224,7 @@ add_library(spindle_core STATIC
   src/gameplay/LevelDef.cpp
   src/gameplay/LevelScript.cpp
   src/gameplay/Playfield.cpp
+  src/gameplay/AimGuide.cpp
   src/gameplay/MatchRules.cpp
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
@@ -186,6 +232,8 @@ add_library(spindle_core STATIC
   src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
+  src/gameplay/StateHash.cpp
+  src/gameplay/CachingLevelProvider.cpp
   src/players/PlayerManager.cpp
   src/bots/BotRuntime.cpp
   src/bots/BotController.cpp
@@ -194,18 +242,50 @@ add_library(spindle_core STATIC
   src/arcade/HighScores.cpp
   src/arcade/Progress.cpp
   src/arcade/Replay.cpp
+  src/arcade/DeterminismGate.cpp
   src/arcade/DailyCode.cpp
   src/arcade/InitialsEntry.cpp
   src/arcade/VoteBox.cpp
   src/arcade/ArcadeMachine.cpp
+  src/arcade/Practice.cpp
+  src/arcade/PauseMenu.cpp
+  src/arcade/PracticeMenu.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
+  src/render/Theme.cpp
+  src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
   src/menus/MenuModel.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
 target_link_libraries(spindle_core PUBLIC spindle_lua)
 spindle_set_warnings(spindle_core)
+
+# ---------------------------------------------------------------- online (SDL-free; docs/ONLINE.md)
+find_package(Threads REQUIRED)
+add_library(spindle_net STATIC
+  src/net/Transport.cpp
+  src/net/SimNetwork.cpp
+  src/net/UdpSocket.cpp
+  src/net/Protocol.cpp
+  src/net/ReliableChannel.cpp
+  src/net/Lobby.cpp
+  src/net/RollbackSession.cpp
+  src/net/OnlineClient.cpp)
+target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
+if(WIN32)
+  target_link_libraries(spindle_net PUBLIC ws2_32)
+endif()
+spindle_set_warnings(spindle_net)
+
+# The relay's room logic, without sockets: the spindle_relay server, the tests and the self-test's
+# in-process relay all use it.
+add_library(spindle_relay_core STATIC
+  server/relay/RelayRooms.cpp
+  server/relay/InProcessRelay.cpp)
+target_include_directories(spindle_relay_core PUBLIC server)
+target_link_libraries(spindle_relay_core PUBLIC spindle_net)
+spindle_set_warnings(spindle_relay_core)
 
 # ---------------------------------------------------------------- platform shell (SDL)
 if(SPINDLE_BUILD_GAME)
@@ -228,19 +308,24 @@ add_library(spindle_platform STATIC
   src/menus/screens/Tally.cpp
   src/menus/screens/Initials.cpp
   src/menus/screens/Attract.cpp
+  src/menus/screens/AchievementIcons.cpp
+  src/menus/screens/Appearance.cpp
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
+  src/menus/screens/Pause.cpp
+  src/menus/screens/Practice.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
-  src/engine/Haptics.cpp)
-target_link_libraries(spindle_platform PUBLIC spindle_core SDL3::SDL3)
+  src/engine/Haptics.cpp
+  src/engine/GameServices.cpp)
+target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core SDL3::SDL3)
 if(IOS)
-  # iPhone haptics come from UIKit (SDL has none there).
+  # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
-  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm)
-  set_source_files_properties(src/engine/ios/HapticsIos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
-  target_link_libraries(spindle_platform PUBLIC "-framework UIKit")
+  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm)
+  set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
+  target_link_libraries(spindle_platform PUBLIC "-framework UIKit" "-framework GameKit")
 endif()
 if(WIN32)
   target_link_libraries(spindle_platform PUBLIC winhttp)
@@ -271,6 +356,10 @@ elseif(IOS)
     XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET}
     XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SPINDLE_IOS_TEAM_ID}"
     XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic)
+  if(NOT SPINDLE_IOS_TEAM_ID STREQUAL "")
+    # Signed builds carry the Game Center capability; unsigned ones (CI) build without entitlements.
+    set_target_properties(spindle PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/spindle.entitlements)
+  endif()
 else()
   add_executable(spindle WIN32 src/main.cpp)
   target_link_libraries(spindle PRIVATE spindle_platform)
@@ -291,6 +380,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestSettings.cpp
     tests/TestKeybinds.cpp
     tests/TestCollision.cpp
+    tests/TestDetMath.cpp
     tests/TestRotor.cpp
     tests/TestLevels.cpp
     tests/TestPlayfield.cpp
@@ -306,8 +396,11 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
+    tests/TestTheme.cpp
+    tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
+    tests/TestDeterminism.cpp
     tests/TestDailyCode.cpp
     tests/TestInitials.cpp
     tests/TestModes.cpp
@@ -318,11 +411,44 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestArcade.cpp
     tests/TestWav.cpp
     tests/TestStrokeFont.cpp
-    tests/TestMenuModel.cpp)
-  target_link_libraries(spindle_tests PRIVATE spindle_core)
+    tests/TestMenuModel.cpp
+    tests/TestGameServices.cpp
+    tests/TestMatchNet.cpp
+    tests/TestNetProtocol.cpp
+    tests/TestRelay.cpp
+    tests/TestLobby.cpp
+    tests/TestRollback.cpp
+    tests/TestOnline.cpp
+    tests/TestAimGuide.cpp
+    tests/TestPractice.cpp
+    tests/TestPause.cpp)
+  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
   endif()
   add_test(NAME spindle_tests COMMAND spindle_tests)
+
+  # Renders WAV previews of every song (docs/MUSIC.md).
+  add_executable(spindle_music_preview tools/music_preview.cpp)
+  target_link_libraries(spindle_music_preview PRIVATE spindle_core)
+  spindle_set_warnings(spindle_music_preview)
+  if(MINGW)
+    target_link_options(spindle_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
+endif()
+
+if(SPINDLE_BUILD_FUZZERS)
+  add_subdirectory(fuzz)
+endif()
+
+# ---------------------------------------------------------------- relay server (docs/ONLINE.md)
+if(SPINDLE_BUILD_RELAY)
+  add_executable(spindle_relay server/relay/main.cpp)
+  target_link_libraries(spindle_relay PRIVATE spindle_relay_core)
+  spindle_set_warnings(spindle_relay)
+  # Real sockets end to end: players in one process play a match through a running relay.
+  add_executable(spindle_net_e2e server/relay/NetE2e.cpp)
+  target_link_libraries(spindle_net_e2e PRIVATE spindle_relay_core)
+  spindle_set_warnings(spindle_net_e2e)
 endif()

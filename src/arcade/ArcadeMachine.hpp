@@ -16,6 +16,7 @@
 #include "arcade/Progress.hpp"
 #include "arcade/Replay.hpp"
 #include "arcade/InitialsEntry.hpp"
+#include "arcade/Practice.hpp"
 #include "arcade/VoteBox.hpp"
 #include "audio/SoundId.hpp"
 #include "bots/BotController.hpp"
@@ -33,6 +34,8 @@ enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver 
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
 enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats };
+// A one-player match outside the coin game: the level editor's test play, or practice mode.
+enum class SoloSession { None, TestPlay, Practice };
 
 struct StationButtons {
     int firePresses = 0;
@@ -50,7 +53,8 @@ struct ArcadeInput {
     int serviceCredits = 0;
 };
 
-enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay };
+enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay,
+                             SaveAppearance }; // SaveAppearance: settings().appearance changed in the machine; save it
 
 struct ArcadeEvent {
     ArcadeEventType type = ArcadeEventType::Sound;
@@ -90,10 +94,28 @@ public:
     bool serviceOpen() const { return serviceOpen_; }
     void stationDisconnected(int station);
     void stationReconnected(int station);
-    // The app went to the background (phone call, home button): a running match pauses until a
-    // player presses start or fire, so nobody comes back to a round already in motion.
+    // The app went to the background (phone call, home button): a running match pauses and the pause
+    // menu opens, so nobody comes back to a round already in motion.
     void suspend();
+    // The match is paused behind the pause menu (docs/RULES.md "Pause").
     bool suspended() const { return suspended_; }
+    // Whether the pause key or a playing station's start may pause: solo, practice and test play
+    // always, a match with several players only on free play.
+    bool pauseAllowed() const;
+    bool requestPause();
+    // Closes the pause: a match in play counts 3-2-1 (resumeCount) before it moves again.
+    void resume();
+    bool resuming() const { return resumeLeft_ > 0.0; }
+    int resumeCount() const;        // 3, 2, 1 while counting back in, else 0
+    double resumeFraction() const;  // 0..1 through the number being shown
+    // Practice, test play and free-play games can start over; a coin game cannot restart for free.
+    bool canRestart() const;
+    bool restartMatch();
+    // Leaves the match without saving anything: test play goes back to the editor, practice back to
+    // its setup screen, a game back to the title.
+    void quitMatch();
+    static constexpr double kResumeStepSeconds = 0.6; // per number of the resume count. Uncalibrated.
+    static constexpr int kResumeFrom = 3;
 
     ArcadeState state() const { return state_; }
     AttractPage attractPage() const { return attractPage_; }
@@ -133,13 +155,17 @@ public:
     const bots::BotController* bot(int station) const { return bots_[static_cast<std::size_t>(station)].get(); }
 
     // High scores. The platform loads the tables at boot and tells the machine today's local date.
-    // What the live music should do now: calm on attract, building with the humans' fire meters in a
-    // match, full while one of them is on fire.
+    // What the live music should do now (docs/MUSIC.md): the title song on attract; in a match the
+    // layers build with the humans' fire meters, the hot sections play while one of them is on fire and
+    // the SPINDLE layer joins at the SPINDLE rank; boss rounds, the round end screen and the results
+    // have their own songs.
     struct MusicCue {
         audio::MusicScene scene = audio::MusicScene::Off;
         float intensity = 0.0f;
         audio::MusicFlavor flavor = audio::MusicFlavor::Normal; // the mode's colour on the match music
+        bool late = false;                                      // round kLateMusicRound and on: match B
     };
+    static constexpr int kLateMusicRound = 10;
     MusicCue musicCue() const;
 
     // Replays (docs/RULES.md "Replays"): the build id written into new ones, and each mode's record game.
@@ -154,6 +180,17 @@ public:
     static constexpr double kReplayMaxTime = 75.0;
 
     void setProgress(Progress p) { progress_ = std::move(p); }
+    // The Christmas event: while it runs the seasonal theme and needle skin are open to everyone.
+    void setChristmasActive(bool on) { christmasActive_ = on; }
+    bool christmasActive() const { return christmasActive_; }
+    // What is drawn: the wanted theme or skin, or classic while it is locked (arcade/Progress).
+    render::ThemeId resolveTheme(render::ThemeId wanted) const;
+    render::NeedleSkin resolveSkin(render::NeedleSkin wanted) const;
+    render::ThemeId theme() const { return resolveTheme(settings_.appearance.theme); }
+    render::NeedleSkin needleSkin() const { return resolveSkin(settings_.appearance.needleSkin); }
+    // A theme row outside the service menu (the pause menu): steps to the next available theme,
+    // plays the switch sound and emits SaveAppearance so the platform writes settings.ini.
+    render::ThemeId stepTheme(int dir);
     // The gauntlet's level pack (the built-in starter pack until the operator picks another).
     void setGauntletPack(gameplay::LevelPack pack);
     // Level editor test play (docs/RULES.md "Level editor"): station 1 plays one level alone, from the
@@ -166,10 +203,23 @@ public:
         int placed = 0;
     };
     bool startTestPlay(gameplay::LevelDef level);
-    bool testPlaying() const { return testPlay_; }
+    bool testPlaying() const { return session_ == SoloSession::TestPlay; }
+    SoloSession soloSession() const { return session_; }
     void abortTestPlay();
     std::optional<TestPlayResult> takeTestPlayResult();
     const gameplay::LevelPack& gauntletPack() const { return packLevels_.pack(); }
+    // Practice (docs/RULES.md "Practice"): from the attract screen only. A pack source needs the pack.
+    bool startPractice(const PracticeSetup& setup, std::optional<gameplay::LevelPack> pack = std::nullopt);
+    bool practicing() const { return session_ == SoloSession::Practice; }
+    const PracticeSetup& practice() const { return practice_; }
+    int practiceStages() const { return soloLevels_.size(); } // a pack source's stage count
+    void setPracticeOptions(bool aimGuide, bool slowMotion);
+    // Previous / next round (bosses step to the next boss); the attempt starts again there.
+    bool practiceStep(int delta);
+    const PracticeStats& practiceRoundStats() const { return practiceRound_; }
+    const PracticeStats& practiceSessionStats() const { return practiceSession_; }
+    // True once after practice ended (a run is over, or the player left): the app shows the setup again.
+    bool takePracticeEnded();
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
     // The achievement a station just earned, shown in its column for a few seconds.
@@ -178,7 +228,15 @@ public:
         double timeLeft = 0.0;
     };
     const std::optional<Toast>& toast(int station) const { return toasts_[static_cast<std::size_t>(station)]; }
-    static constexpr double kToastSeconds = 3.5;
+    int toastsQueued(int station) const { return static_cast<int>(toastQueue_[static_cast<std::size_t>(station)].size()); }
+    // An achievement earned outside the match's own checks (an event, an online race, the self-test):
+    // saved with progress and, if it is new, queued as that station's pop-up like any other.
+    void awardAchievement(int station, Achievement a) { earned(station, progress_.earn(a)); }
+    // The pop-up's animation (menus/AchievementAnim.hpp): its length, and when the medal turns over and
+    // lands on the trophy counter (each with its sound).
+    static constexpr double kToastSeconds = 3.0;
+    static constexpr double kToastFlipAt = 0.35;
+    static constexpr double kToastLandAt = 2.4;
     static constexpr double kStatsTime = 9.0;
 
     void setHighScores(HighScores h) { highScores_ = std::move(h); }
@@ -268,6 +326,8 @@ private:
     void maybeKeepReplay();
     std::array<std::optional<Toast>, gameplay::kMaxStations> toasts_{};
     std::array<std::vector<Achievement>, gameplay::kMaxStations> toastQueue_{};
+    std::array<int, gameplay::kMaxStations> spindles_{}; // SPINDLE ranks reached this match (purple patch)
+    bool christmasActive_ = false;
     StationProgress stationProgress(int station) const;
     void earned(int station, const std::vector<Achievement>& list);
     void updateProgress();
@@ -291,11 +351,28 @@ private:
     bool tallyCrown_ = false;
     int countSaid_ = 0; // the ready pause's 3-2-1 already counted out loud (0 = none)
     bool serviceOpen_ = false;
-    bool testPlay_ = false;
-    gameplay::PackLevelProvider testLevels_;
+    SoloSession session_ = SoloSession::None;
+    gameplay::PackLevelProvider soloLevels_; // test play's one level, or the pack being practised
     std::optional<TestPlayResult> testResult_;
     void finishTestPlay(bool aborted);
+    void beginSoloLineup();
+    void beginTestMatch();
+    PracticeSetup practice_;
+    PracticeStats practiceRound_;
+    PracticeStats practiceSession_;
+    std::uint32_t practiceSeed_ = 1;
+    std::uint64_t practiceRoundStart_ = 0;
+    bool practiceEnded_ = false;
+    int slowPhase_ = 0;
+    std::array<int, gameplay::kMaxStations> slowFire_{}; // slow motion: presses waiting for the match's next tick
+    void beginPracticeAttempt();
+    void practiceMatchOver();
+    void finishPractice();
+    void practiceEvent(const gameplay::MatchEvent& e);
     bool suspended_ = false;
+    double resumeLeft_ = 0.0;
+    int resumeSaid_ = 0;
+    void tickResume(double dt);
     std::vector<ArcadeEvent> events_;
 };
 

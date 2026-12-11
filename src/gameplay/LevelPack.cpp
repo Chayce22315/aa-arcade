@@ -84,7 +84,7 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
         if (const std::size_t c = value.find("  ;"); c != std::string_view::npos) value = config::trim(value.substr(0, c));
         if (drafts.empty()) {
             if (key != "name") return fail(std::format("line {}: '{}' before the first [level]", lineNo, key));
-            pack.name = std::string(value.substr(0, std::min(value.size(), kMaxPackName)));
+            pack.name = std::string(config::trim(value.substr(0, std::min(value.size(), kMaxPackName))));
             continue;
         }
         Draft& d = drafts.back();

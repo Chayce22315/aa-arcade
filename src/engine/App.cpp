@@ -21,6 +21,15 @@ namespace spindle {
 namespace {
 constexpr std::uint64_t kTickNs = std::uint64_t{1'000'000'000} / static_cast<std::uint64_t>(gameplay::geom::kTickRate);
 constexpr int kMaxCatchUpTicks = 60; // 250 ms; beyond that the simulation drops time instead of spiralling
+
+// A press that is also a menu key (a pad's d-pad and face buttons, player 3's arrow keys) has already
+// moved the menu this tick: the station's copy of it is not a second press.
+bool menuKeysPressed(const input::TickInput& in) {
+    for (input::Action a : {input::Action::MenuUp, input::Action::MenuDown, input::Action::MenuLeft, input::Action::MenuRight, input::Action::MenuSelect,
+                            input::Action::MenuBack})
+        if (in.systemPressed[static_cast<std::size_t>(a)]) return true;
+    return false;
+}
 } // namespace
 
 std::string localIsoDate() {
@@ -78,7 +87,7 @@ bool App::touchUi() const { return platform::kMobile; }
 
 input::TouchContext App::touchContext() const {
     input::TouchContext c;
-    if (!arcade_ || (service_ && service_->isOpen())) {
+    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen()) {
         c.screen = input::TouchScreen::Ignore;
         return c;
     }
@@ -94,7 +103,7 @@ input::TouchContext App::touchContext() const {
             const bool stillIn = m && m->participant(s) && !m->participant(s)->eliminated && !m->over();
             c.humans[i] = human && stillIn && arcade_->state() == arcade::ArcadeState::Playing;
         }
-        c.pause = touchUi() && arcade_->state() == arcade::ArcadeState::Playing && !arcade_->suspended() &&
+        c.pause = touchUi() && arcade_->pauseAllowed() && !arcade_->suspended() && !arcade_->resuming() &&
                   std::count(c.humans.begin(), c.humans.end(), true) == 1;
     } else {
         c.screen = input::TouchScreen::Lobby;
@@ -180,6 +189,12 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
                 if (service_ && service_->isOpen()) {
                     service_->back();
+                } else if (practiceMenu_.isOpen()) {
+                    practiceMenu_.back();
+                } else if (pause_.isOpen()) {
+                    pause_.back();
+                } else if (arcade_ && arcade_->state() == arcade::ArcadeState::Playing && arcade_->pauseAllowed()) {
+                    arcade_->requestPause(); // the menu opens on the next tick
                 } else if (editor_ && editor_->isOpen()) {
                     if (editor_->testPlaying()) arcade_->abortTestPlay();
                     else editor_->pressBack();
@@ -193,6 +208,13 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_E && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() && service_ && !service_->isOpen() &&
                 arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
                 openLevelEditor();
+                break;
+            }
+            // Desktop: Shift+P on the attract screen opens practice while free play is on (a fixed chord:
+            // keybinds are single keys, and the pause key stays bindable on its own).
+            if (e.key.scancode == SDL_SCANCODE_P && (e.key.mod & SDL_KMOD_SHIFT) != 0 && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() &&
+                service_ && !service_->isOpen() && !practiceMenu_.isOpen() && arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
+                openPractice();
                 break;
             }
             input_.handleEvent(e);
@@ -257,25 +279,42 @@ void App::tick(std::uint64_t tickEndNs) {
             audio_.play(audio::SoundId::MenuSelect);
         } else if (editor_->isOpen() && !editor_->testPlaying()) {
             editor_->update(in, dt);
+        } else if (practiceMenu_.isOpen()) {
+            updatePracticeMenu(in, dt);
+        } else if (pause_.isOpen()) {
+            updatePauseMenu(in, dt);
         } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Options)]) {
             service_->openPlayerOptions();
             audio_.play(audio::SoundId::MenuSelect);
         } else {
-            if (in.systemPressed[static_cast<std::size_t>(input::Action::Pause)]) arcade_->suspend();
+            if (in.systemPressed[static_cast<std::size_t>(input::Action::Pause)]) arcade_->requestPause();
             // Test play from the editor: back or exit stops it; its result returns to the editor.
             if (editor_->testPlaying() && (in.systemPressed[static_cast<std::size_t>(input::Action::MenuBack)] ||
                                            in.systemPressed[static_cast<std::size_t>(input::Action::Exit)]))
                 arcade_->abortTestPlay();
             arcade_->tick(in.arcade);
-            if (editor_->testPlaying())
-                if (auto r = arcade_->takeTestPlayResult()) editor_->testPlayDone(*r);
+        }
+        if (editor_->testPlaying())
+            if (auto r = arcade_->takeTestPlayResult()) editor_->testPlayDone(*r);
+        // A paused match (the pause key, a station's start, the app going to the background) shows the menu.
+        if (!pause_.isOpen() && arcade_->suspended()) openPauseMenu();
+        if (pause_.isOpen() && !arcade_->suspended()) closePauseMenu();
+        // Practice that ended (a run is over, or the player left it) comes back to its setup screen.
+        if (arcade_->takePracticeEnded()) {
+            if (lastPractice_.style == arcade::PracticeStyle::Drill) lastPractice_.round = arcade_->practice().round;
+            lastPractice_.aimGuide = arcade_->practice().aimGuide;
+            lastPractice_.slowMotion = arcade_->practice().slowMotion;
+            practiceMenu_.open(lastPractice_, practicePacks(), arcade_->practiceSessionStats());
         }
     }
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
+    updateGameServices();
     {
-        const auto cue = arcade_->musicCue();
-        audio_.setMusic(cue.scene, cue.intensity, cue.flavor);
+        // The service menu's jukebox plays over whatever the cabinet would.
+        const auto jukebox = service_ && service_->isOpen() ? service_->jukeboxCue() : std::nullopt;
+        const auto cue = jukebox ? *jukebox : arcade_->musicCue();
+        audio_.setMusic(cue.scene, cue.intensity, cue.flavor, cue.late);
     }
     haptics_.update(SDL_GetTicksNS());
     updateScreenSaver();
@@ -308,28 +347,72 @@ void App::handleArcadeEvents() {
         case arcade::ArcadeEventType::SaveHighScores: saveHighScores(); break;
         case arcade::ArcadeEventType::SaveProgress: progressDirty_ = true; break; // once per tick, however many
         case arcade::ArcadeEventType::SaveReplay: saveReplay(e.mode); break;
+        case arcade::ArcadeEventType::SaveAppearance: { // a theme chosen outside the service menu: only that changes
+            settings_.appearance = arcade_->settings().appearance;
+            config::storeSettings(settings_, settingsDoc_);
+            std::string err;
+            if (!config::writeFileAtomic(paths_.settings(), settingsDoc_.serialize(), &err)) log::error("settings: save failed: {}", err);
+            break;
+        }
         case arcade::ArcadeEventType::JoinRefused: audio_.play(audio::SoundId::MenuMove); break;
+        case arcade::ArcadeEventType::MatchEnded:
+            if (const auto& result = arcade_->lastResult())
+                if (auto submission = platform::scoreSubmission(*result)) gameServices_->submitScore(submission->leaderboard, submission->score);
+            break;
         default: break;
         }
     }
+}
+
+void App::updateGameServices() {
+    // Signs in once, on attract with no menu open: the service's sign-in screen never covers a match.
+    // Never in the self-test, whose screenshots must not get a system prompt over them.
+    if (!gameSignInStarted_ && !options_.selftest && arcade_->state() == arcade::ArcadeState::Attract && !service_->isOpen() &&
+        !editor_->isOpen() && !practiceMenu_.isOpen()) {
+        gameSignInStarted_ = true;
+        gameServices_->authenticate(SDL_GetPointerProperty(SDL_GetWindowProperties(display_.window()), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr));
+    }
+    if (!gameServices_->available()) return;
+    if (const std::uint64_t signIns = gameServices_->signIns(); signIns != gameSignIns_) {
+        gameSignIns_ = signIns; // a new sign-in: the service hears about everything earned so far
+        achievementSync_.reset();
+    }
+    for (arcade::Achievement a : achievementSync_.take(arcade_->progress())) gameServices_->reportAchievement(platform::achievementId(a));
+}
+
+void App::drawFrame(double subTick) {
+    // The menus preview a theme before it is saved: the service menu's pickers, the pause menu's row.
+    const render::ThemeId theme = service_->isOpen() ? service_->previewTheme()
+                                  : pause_.isOpen()  ? arcade_->resolveTheme(pause_.settings().appearance.theme)
+                                                     : arcade_->theme();
+    renderer_->setTheme(&render::theme(theme));
+    renderer_->begin(render::colors::kBlack);
+    menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_);
+    if (service_->isOpen()) {
+        service_->draw(*renderer_, layout_, clockSeconds_);
+    } else if (editor_->isOpen() && !editor_->testPlaying()) {
+        editor_->draw(*renderer_, layout_, clockSeconds_);
+    } else {
+        menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, subTick, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
+                                textures_.flame(), touchUi()};
+        if (practiceMenu_.isOpen())
+            menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
+        else if (pause_.isOpen())
+            menus::drawPaused(ctx, pause_, pauseHits_);
+        else
+            menus::drawArcade(ctx);
+    }
+    menus::drawThemeOverlay(*renderer_, layout_);
+    renderer_->end();
 }
 
 void App::render() {
     const std::uint64_t now = SDL_GetTicksNS();
     frameMs_ = static_cast<double>(now - lastFrameNs_) / 1e6;
     lastFrameNs_ = now;
-    renderer_->begin(render::colors::kBlack);
-    if (service_->isOpen()) {
-        service_->draw(*renderer_, layout_, clockSeconds_);
-    } else if (editor_->isOpen() && !editor_->testPlaying()) {
-        editor_->draw(*renderer_, layout_, clockSeconds_);
-    } else {
-        const double sub = selftest_ ? 0.0 : static_cast<double>(now > simTimeNs_ ? now - simTimeNs_ : 0) / 1e9;
-        menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, sub, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
-                                textures_.flame(), touchUi()};
-        menus::drawArcade(ctx);
-    }
-    renderer_->end();
+    // A paused match stands still: no extrapolating its rotation past the last tick.
+    const bool frozen = selftest_ || pause_.isOpen() || (arcade_ && (arcade_->suspended() || arcade_->resuming()));
+    drawFrame(frozen ? 0.0 : static_cast<double>(now > simTimeNs_ ? now - simTimeNs_ : 0) / 1e9);
     SDL_RenderPresent(display_.renderer());
 }
 
@@ -337,17 +420,7 @@ void App::renderNow() { render(); }
 
 bool App::saveScreenshot(const std::filesystem::path& file) {
     // Re-draw into the back buffer, read it back before presenting.
-    renderer_->begin(render::colors::kBlack);
-    if (service_->isOpen()) {
-        service_->draw(*renderer_, layout_, clockSeconds_);
-    } else if (editor_->isOpen() && !editor_->testPlaying()) {
-        editor_->draw(*renderer_, layout_, clockSeconds_);
-    } else {
-        menus::ScreenContext ctx{*renderer_, layout_, *arcade_, clockSeconds_, 0.0, exitHeld_, static_cast<double>(settings_.arcade.exitHoldSeconds),
-                                textures_.flame(), touchUi()};
-        menus::drawArcade(ctx);
-    }
-    renderer_->end();
+    drawFrame(0.0);
     sdl::SurfacePtr surface(SDL_RenderReadPixels(display_.renderer(), nullptr));
     SDL_RenderPresent(display_.renderer());
     if (!surface) {
@@ -404,6 +477,174 @@ void App::previewFeedback(const config::Settings::Feedback& f) {
 void App::openLevelEditor() {
     if (service_->isOpen()) service_->back(); // the editor is a screen of its own
     editor_->open();
+}
+
+void App::openPractice() {
+    if (service_->isOpen()) service_->back(); // the setup is a screen of its own
+    if (!arcade_ || arcade_->state() != arcade::ArcadeState::Attract) return;
+    practiceMenu_.open(lastPractice_, practicePacks());
+    audio_.play(audio::SoundId::MenuSelect);
+}
+
+// Every pack practice can pick: the built-in one, then the saved ones, each with its stage count.
+std::vector<arcade::PracticePack> App::practicePacks() {
+    std::vector<std::string> files{"starter"};
+    for (std::string& f : packFiles()) files.push_back(std::move(f));
+    std::vector<arcade::PracticePack> out;
+    for (const std::string& f : files)
+        if (auto pack = loadPack(f)) out.push_back({f, static_cast<int>(pack->levels.size())});
+    return out;
+}
+
+void App::startPracticeFromMenu() {
+    const arcade::PracticeSetup setup = practiceMenu_.setup();
+    std::optional<gameplay::LevelPack> pack;
+    if (setup.source == arcade::PracticeSource::Pack) pack = loadPack(setup.pack);
+    if (!arcade_->startPractice(setup, std::move(pack))) {
+        log::warn("practice: cannot start ({})", arcade::practiceSourceName(setup.source));
+        audio_.play(audio::SoundId::MenuMove);
+        return;
+    }
+    lastPractice_ = setup;
+    practiceMenu_.close();
+}
+
+void App::updatePracticeMenu(const input::TickInput& in, double dt) {
+    practiceMenu_.update(dt);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    bool start = false;
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(practiceHits_, tx * layout_.width, ty * layout_.height)) practiceMenu_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) practiceMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) practiceMenu_.move(1);
+    if (pressed(input::Action::MenuLeft)) practiceMenu_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) practiceMenu_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) practiceMenu_.select();
+    if (pressed(input::Action::MenuBack)) practiceMenu_.back();
+    // A station's buttons: left / right choose, fire picks, start starts.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) practiceMenu_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) practiceMenu_.move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) practiceMenu_.select();
+        if (st[static_cast<std::size_t>(input::Action::Start)]) start = true;
+    }
+    for (const arcade::PracticeMenuAction& a : practiceMenu_.takeEvents()) {
+        switch (a.type) {
+        case arcade::PracticeMenuEvent::Start: start = true; break;
+        case arcade::PracticeMenuEvent::Close:
+            practiceMenu_.close();
+            audio_.play(audio::SoundId::MenuSelect);
+            return;
+        case arcade::PracticeMenuEvent::Sound: audio_.play(a.sound); break;
+        }
+    }
+    if (start && practiceMenu_.isOpen()) {
+        audio_.play(audio::SoundId::MenuSelect);
+        startPracticeFromMenu();
+    }
+}
+
+void App::openPauseMenu() {
+    arcade::PauseContext c;
+    c.canRestart = arcade_->canRestart();
+    c.practice = arcade_->practicing();
+    c.testPlay = arcade_->testPlaying();
+    c.touch = touchUi();
+    c.phoneVibrates = phoneVibrates();
+    for (std::size_t i = 0; i < render::kThemeCount; ++i) {
+        const auto t = static_cast<render::ThemeId>(i);
+        if (arcade_->progress().themeAvailable(t, arcade_->christmasActive())) c.themes.push_back(t);
+    }
+    if (c.practice) {
+        c.aimGuide = arcade_->practice().aimGuide;
+        c.slowMotion = arcade_->practice().slowMotion;
+    }
+    pause_.open(c, settings_);
+    pauseHits_.clear();
+    audio_.play(audio::SoundId::PauseOpen);
+}
+
+// The menu's option rows edit a copy of the settings: it is kept when the menu closes.
+void App::closePauseMenu() {
+    if (!(pause_.settings() == settings_)) commitSettings(pause_.settings());
+    pause_.close();
+    pauseHits_.clear();
+}
+
+void App::updatePauseMenu(const input::TickInput& in, double dt) {
+    pause_.update(dt);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    bool resume = pressed(input::Action::Pause);
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(pauseHits_, tx * layout_.width, ty * layout_.height)) pause_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) pause_.move(-1);
+    if (pressed(input::Action::MenuDown)) pause_.move(1);
+    if (pressed(input::Action::MenuLeft)) pause_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) pause_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) pause_.select();
+    if (pressed(input::Action::MenuBack)) pause_.back();
+    // A station's buttons: left / right choose, fire picks, start resumes.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) pause_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) pause_.move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) pause_.select();
+        if (st[static_cast<std::size_t>(input::Action::Start)]) resume = true;
+    }
+    // Test play: exit still stops it outright, back to the editor.
+    if (arcade_->testPlaying() && pressed(input::Action::Exit)) {
+        closePauseMenu();
+        arcade_->abortTestPlay();
+        return;
+    }
+    // Coins still count while the game is paused; the stations' presses belong to the menu.
+    arcade::ArcadeInput coinsOnly;
+    coinsOnly.coins = in.arcade.coins;
+    coinsOnly.serviceCredits = in.arcade.serviceCredits;
+    arcade_->tick(coinsOnly);
+
+    for (const arcade::PauseEvent& e : pause_.takeEvents()) {
+        switch (e.type) {
+        case arcade::PauseEventType::Resume: resume = true; break;
+        case arcade::PauseEventType::Restart:
+            audio_.play(e.sound);
+            closePauseMenu();
+            arcade_->restartMatch();
+            return;
+        case arcade::PauseEventType::Quit:
+            audio_.play(e.sound);
+            closePauseMenu();
+            arcade_->quitMatch();
+            return;
+        case arcade::PauseEventType::PreviousRound:
+        case arcade::PauseEventType::NextRound:
+            audio_.play(e.sound);
+            closePauseMenu();
+            arcade_->practiceStep(e.type == arcade::PauseEventType::NextRound ? 1 : -1);
+            arcade_->resume(); // the new round starts from its ready pause, no count needed
+            return;
+        case arcade::PauseEventType::PracticeOptions:
+            arcade_->setPracticeOptions(pause_.aimGuide(), pause_.slowMotion());
+            audio_.play(e.sound);
+            break;
+        case arcade::PauseEventType::PreviewVolumes:
+            previewVolumes(pause_.settings().audio);
+            audio_.play(e.sound);
+            break;
+        case arcade::PauseEventType::PreviewFeedback:
+            previewFeedback(pause_.settings().feedback);
+            audio_.play(e.sound);
+            break;
+        case arcade::PauseEventType::PreviewTheme: // drawFrame draws in the menu's theme while it is open
+        case arcade::PauseEventType::Sound: audio_.play(e.sound); break;
+        }
+    }
+    if (resume && pause_.isOpen()) {
+        closePauseMenu();
+        arcade_->resume();
+        audio_.play(audio::SoundId::PauseClose);
+    }
 }
 
 std::vector<std::string> App::packFiles() const {

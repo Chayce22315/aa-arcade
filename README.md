@@ -105,6 +105,7 @@ the headless self-test and the developer tools.
 - [docs/RULES.md](docs/RULES.md): modes, rounds, tries, elimination and every tie-break case
 - [docs/SETTINGS.md](docs/SETTINGS.md): every `settings.ini` key
 - [docs/SERVICE_MENU.md](docs/SERVICE_MENU.md): the operator menu
+- [docs/MUSIC.md](docs/MUSIC.md): the live music, the song format and the jukebox
 - [docs/DECISIONS.md](docs/DECISIONS.md): engineering decisions and their reasons
 - [docs/BUILDING.md](docs/BUILDING.md): toolchains, tests, tools, CI
 

@@ -1,0 +1,148 @@
+; spindle song: match B (round 10 and on). D minor, faster and darker than match A.
+[song]
+name = match B
+bpm = 128
+resume = yes
+intro = I
+loop = A B A C
+hot = H H2 B H2
+hot_at = 0.85
+
+[instrument pad]
+type = pad
+level = 0.43
+tone = 0.45
+duck = 0.55
+
+[instrument keys]
+type = epiano
+level = 0.34
+tone = 0.55
+in = 0.1
+
+[instrument bass]
+type = bass
+level = 0.73
+octave = -1
+tone = 0.6
+in = 0.12
+duck = 0.3
+
+[instrument sub]
+type = sub
+level = 0.52
+octave = -2
+in = 0.28
+duck = 0.75
+
+[instrument kick]
+type = kick
+level = 0.82
+in = 0.28
+
+[instrument snare]
+type = snare
+level = 0.6
+in = 0.5
+
+[instrument clap]
+type = clap
+level = 0.43
+in = 0.65
+
+[instrument hat]
+type = hat
+level = 0.56
+in = 0.42
+
+[instrument ohat]
+type = ohat
+level = 0.47
+in = 0.72
+
+[instrument arp]
+type = pluck
+level = 0.43
+octave = 1
+tone = 0.6
+in = 0.6
+duck = 0.3
+
+[instrument lead]
+type = lead
+level = 0.5
+tone = 0.65
+glide = 0.04
+in = 0.8
+duck = 0.2
+
+[section I]
+chords = Dm Bb
+pad  = x---------------
+bass = 0...............
+arp  = 0.1.2.1.0.1.2.1.
+
+[section A]
+chords = Dm Bb F C
+pad  = x---------------
+keys = ..x..x....x..x..
+bass = 0..0..0.0..0..3.
+sub  = 0---------------
+kick = X...x...x...x...
+snare = ....x.......x...
+hat  = ..x...x...x...x.
+arp  = 0.1.2.4.2.1.2.4.
+lead = D5 - - - F5 - A5 - - - G5 - F5 - E5 - | D5 - - - - - - - . . F5 - D5 - Bb4 - | C5 - - - F5 - - - A5 - C6 - A5 - F5 - | G5 - - - - - - - E5 - - - . . . .
+
+[section B]
+chords = Gm Bb C Dm
+pad  = x---------------
+keys = x.....x.....x...
+bass = 0.00.00.0.00.03.
+sub  = 0---------------
+kick = X..x..x.X..x..x. | X..x..x.X..x..x. | X..x..x.X..x..x. | X...x...xxxxxxxx
+snare = ....x.......x...
+hat  = xxxxxxxxxxxxxxxx
+clap = ............x...
+arp  = 4.2.1.0.4.2.1.0.
+lead = Bb5 - - - A5 - G5 - D5 - - - G5 - A5 - | Bb5 - - - D6 - - - C6 - Bb5 - A5 - - - | G5 - - - E5 - C5 - E5 - G5 - C6 - - - | A5 - - - - - - - F5 - E5 - D5 - . .
+
+[section C]
+chords = Bb C A7 Dm
+pad  = x---------------
+keys = ..x...x...x...x.
+bass = 0.3.0.3.0.3.0.3.
+sub  = 0---------------
+kick = X...x...x...x... | X...x...x...x... | X...x...x...x... | X.x.x.x.xxxxxxxx
+snare = ....x.......x... | ....x.......x... | ....x.......x... | ....x...x.x.xxxx
+hat  = ..x...x...x...x.
+arp  = 0123012301230123
+lead = F5 - - - D5 - Bb4 - D5 - F5 - Bb5 - - - | G5 - - - E5 - C5 - E5 - G5 - C6 - - - | C#6 - - - A5 - E5 - G5 - - - C#5 - - - | D5 - - - - - - - - - - - . . . .
+
+[section H]
+chords = Dm Bb F C
+pad  = x---------------
+keys = ..x..x....x..x..
+bass = 0..0..0.0..0..3.
+sub  = 0---------------
+kick = X...x...x...x...
+snare = ....x.......x...
+clap = ....x.......x...
+hat  = xxXxxxXxxxXxxxXx
+ohat = ..x...x...x...x.
+arp  = 0124212401242124
+lead = D6 - - - C6 - A5 - - - F5 - G5 - A5 - | Bb5 - - - - - D6 - - - C6 - Bb5 - A5 - | C6 - - - A5 - F5 - A5 - C6 - F6 - - - | E6 - - - D6 - C6 - G5 - - - - - . .
+
+[section H2]
+chords = Dm Bb F C
+pad  = x---------------
+keys = ..x..x....x..x..
+bass = 0..0..0.0..0..3. | 0..0..0.0..0..3. | 0..0..0.0..0..3. | 0..0..0.0.3.4.5.
+sub  = 0---------------
+kick = X...x...x...x... | X...x...x...x... | X...x...x...x... | X...x...x.x.xxxx
+snare = ....x.......x... | ....x.......x... | ....x.......x... | ....x.......xxxx
+clap = ....x.......x...
+hat  = xxXxxxXxxxXxxxXx
+ohat = ..x...x...x...x.
+arp  = 0124212401242124
+lead = A5 - - - F5 - D5 - F5 - A5 - D6 - - - | D6 - - - F6 - - - D6 - Bb5 - F5 - - - | A5 - - - C6 - - - F6 - E6 - C6 - - - | G5 - - - - - E5 - G5 - C6 - E6 - . .

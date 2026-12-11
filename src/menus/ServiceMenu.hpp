@@ -45,11 +45,16 @@ public:
     virtual void requestShutdown() = 0;
     // The level editor (docs/RULES.md "Level editor").
     virtual void openLevelEditor() = 0;
+    // Practice mode's setup screen (docs/RULES.md "Practice").
+    virtual void openPractice() = 0;
     virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
     virtual double frameMilliseconds() const = 0;
+    // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
+    virtual bool gameCenterAvailable() const { return false; }
+    virtual void showGameCenter() {}
 };
 
 // Operator service / test menu. Edits a working copy of the settings; Save & Exit commits it.
@@ -63,6 +68,10 @@ public:
     void openPlayerOptions();
     bool playerOptions() const { return playerMode_; }
     bool isOpen() const { return open_; }
+    // The theme being edited (classic while it is locked): the menu is drawn in it, a live preview.
+    render::ThemeId previewTheme() const;
+    // The sound test's jukebox: the song it is playing, which overrides the machine's music.
+    std::optional<arcade::ArcadeMachine::MusicCue> jukeboxCue() const;
     void update(const input::TickInput& in, double dt);
     // Same as the back key: leaves a sub page; on the main page moves to "save & exit".
     void back();
@@ -85,6 +94,7 @@ private:
     void show(PageId id);
     void addFeedbackItems(std::vector<MenuItem>& items);
     void addLookItems(std::vector<MenuItem>& items, bool unlockedOnly);
+    void addAppearanceItems(std::vector<MenuItem>& items);
     std::string codeDraft_ = std::string(12, '0'); // the daily code being checked
     int codePos_ = 0;
     void build(PageId id);
@@ -128,6 +138,7 @@ private:
     bool rebuildPending_ = false;
     bool playerMode_ = false; // opened from the phone gear: one page, leaving saves // rebuild the page on the next update (never from inside one of its items)
     double confirmTime_ = 0.0;
+    int jukebox_ = -1; // index into audio::jukeboxTracks(), -1 = off
     double backHeld_ = 0.0;
     std::string notice_;
     double noticeTime_ = 0.0;

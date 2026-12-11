@@ -249,3 +249,15 @@ TEST_CASE(rings_twin_sticks_opposite_and_a_taken_spot_is_a_miss) {
     Playfield f = armed(stillLevel(4), twin);
     CHECK(f.twinArmed());
 }
+
+// Found by fuzz/fuzz_level_pack: a long name cut just after a space kept the space, and the next load
+// trimmed it, so a saved pack came back under another name.
+TEST_CASE(pack_name_cut_to_length_survives_a_save) {
+    const std::string text = "name = abcdefghijklmnopqrstuvw xyz\n[level]\nneedles = 5\nspin = 80/0/30\n";
+    const auto pack = parseLevelPack(text, defaultLimits(), nullptr);
+    REQUIRE(pack.has_value());
+    CHECK_EQ(pack->name, std::string("abcdefghijklmnopqrstuvw"));
+    const auto back = parseLevelPack(serializeLevelPack(*pack), defaultLimits(), nullptr);
+    REQUIRE(back.has_value());
+    CHECK_EQ(back->name, pack->name);
+}

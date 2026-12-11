@@ -68,6 +68,11 @@ Video output. Changes made in the service menu apply immediately.
 | `vsync` | `1` | 0 \| 1 | 1 = sync to the display refresh |
 | `display_index` | `0` | 0..15 | which monitor to use, 0 = primary |
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
+| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch; a locked theme is drawn as classic |
+| `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures; a locked skin is drawn as classic |
+
+`theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
+both with a live preview.
 
 ### [Audio]
 
@@ -78,7 +83,7 @@ Volumes are percentages.
 | `master_volume` | `80` | 0..100 | overall volume |
 | `sfx_volume` | `100` | 0..100 | gameplay sounds |
 | `ui_volume` | `80` | 0..100 | coin, join and menu sounds |
-| `music_volume` | `60` | 0..100 | the live music (0 = off): a calm loop on attract; in a match the bass, drums and hats come in as the humans' fire meters fill, the lead while one of them is on fire or in SPINDLE. Some modes colour it: blitz is faster, chaos wobbles, the daily challenge is calmer with major chords |
+| `music_volume` | `60` | 0..100 | the live music (0 = off, docs/MUSIC.md): a song per scene (title, match, boss, round end, results); in a match the drums, hats and arpeggio come in as the humans' fire meters fill, the lead and the hot sections while one of them is on fire, the SPINDLE layer in SPINDLE, and match B from round 10. Some modes colour it: blitz is faster, chaos wobbles, the daily challenge is calmer with brighter chords |
 | `attract_sound` | `1` | 0 \| 1 | 1 = play sounds and music during attract mode |
 
 ### [Gameplay]
@@ -227,6 +232,9 @@ Cabinet and service keys.
 | `menu_right` | `Right` | text |  |
 | `menu_select` | `Return` | text |  |
 | `menu_back` | `Backspace` | text |  |
+| `pause` | `P` | text | opens the pause menu (solo, practice, free play) |
+
+Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 
 ### [Input]
 
@@ -258,6 +266,18 @@ Everything the game needs is built in. The only download is the optional control
 | `download` | `1` | 0 \| 1 | 1 = fetch gamecontrollerdb.txt when it is missing or damaged |
 | `controller_db_url` | `https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/f510b74438d08d7dd55ed06673f473bd1cc28b85/gamecontrollerdb.txt` | text | must serve the exact file pinned inside spindle.exe |
 | `download_timeout` | `10` | 1..60 | seconds |
+
+### [Online]
+
+Online play goes through a relay server (docs/ONLINE.md).
+
+| Key | Default | Valid | Meaning |
+|---|---|---|---|
+| `server` | (empty) | text | relay host or host:port (port 47100 when left out); empty = the built-in relay |
+
+A value that is not `host`, `host:port`, `[ipv6]` or `[ipv6]:port` is reported by the online menu
+and online play stays off until it is fixed. A build made without a built-in relay
+(`SPINDLE_RELAY_ADDRESS` empty, docs/ONLINE.md) needs this set to play online.
 
 ### [System]
 

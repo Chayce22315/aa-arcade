@@ -1,0 +1,32 @@
+# Example Fly.io config for spindle_relay (docs/ONLINE.md "Hosting a relay").
+# Copy it to the repository root as fly.toml, change the app name and region, then:
+#
+#   fly launch --no-deploy --copy-config     # or: fly apps create <name>
+#   fly ips allocate-v4                      # UDP needs a dedicated IPv4 address
+#   fly deploy
+#   fly scale count 1                        # rooms live in one process's memory: run exactly one
+#
+# Check the keys against Fly's current documentation before deploying.
+
+app = "spindle-relay-example"
+primary_region = "iad"
+
+[build]
+  dockerfile = "server/relay/Dockerfile"
+
+[env]
+  # Fly delivers UDP only to sockets bound to this address.
+  SPINDLE_RELAY_BIND = "fly-global-services"
+
+[[services]]
+  internal_port = 47100
+  protocol = "udp"
+  auto_stop_machines = false
+  auto_start_machines = false
+
+  [[services.ports]]
+    port = 47100
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

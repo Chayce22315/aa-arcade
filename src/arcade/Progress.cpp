@@ -21,6 +21,7 @@ constexpr int kRings = 5;
 constexpr std::int64_t kTenThousand = 10'000;
 constexpr std::int64_t kSixFigures = 100'000;
 constexpr std::uint64_t kThousandNeedles = 1'000;
+constexpr std::uint64_t kPurplePatch = 10; // SPINDLE ranks reached on the cabinet
 
 constexpr std::uint32_t allModesMask() {
     std::uint32_t m = 0;
@@ -41,24 +42,50 @@ T readNumber(const config::IniDocument& doc, std::string_view section, std::stri
 } // namespace
 
 AchievementInfo achievementInfo(Achievement a) {
+    using render::NeedleSkin;
+    using render::ThemeId;
     switch (a) {
-    case Achievement::FirstPin: return {"first_pin", "first pin", "place a needle", std::nullopt};
-    case Achievement::Round10: return {"round_10", "round 10", "reach round 10", std::nullopt};
-    case Achievement::Round25: return {"round_25", "round 25", "reach round 25", Look::Trails};
-    case Achievement::CloseShaves: return {"close_shaves", "close shaves", "5 close calls in one game", std::nullopt};
-    case Achievement::HotHands: return {"hot_hands", "hot hands", "catch fire 3 times in one game", Look::BlueFlames};
-    case Achievement::Crowned: return {"crowned", "crowned", "take the crown", std::nullopt};
-    case Achievement::Royalty: return {"royalty", "royalty", "take the crown 5 times in one game", Look::RoyalCrown};
-    case Achievement::RingCollector: return {"ring_collector", "ring collector", "take 5 rings in one game", std::nullopt};
-    case Achievement::TenThousand: return {"ten_thousand", "ten thousand", "score 10000 in one game", std::nullopt};
-    case Achievement::SixFigures: return {"six_figures", "six figures", "score 100000 in one game", std::nullopt};
-    case Achievement::OnTheBoard: return {"on_the_board", "on the board", "shoot your initials into a high score table", std::nullopt};
-    case Achievement::Flawless: return {"flawless", "flawless", "win a game against someone without losing a try", std::nullopt};
-    case Achievement::Tourist: return {"tourist", "tourist", "finish a game in every mode", std::nullopt};
-    case Achievement::ThousandNeedles: return {"thousand_needles", "thousand needles", "1000 needles placed on this machine", std::nullopt};
+    case Achievement::FirstPin: return {"first_pin", "first pin", "place a needle", {}};
+    case Achievement::Round10: return {"round_10", "round 10", "reach round 10", {}};
+    case Achievement::Round25: return {"round_25", "round 25", "reach round 25", {unlockLook(Look::Trails)}};
+    case Achievement::CloseShaves: return {"close_shaves", "close shaves", "5 close calls in one game", {}};
+    case Achievement::HotHands: return {"hot_hands", "hot hands", "catch fire 3 times in one game", {unlockLook(Look::BlueFlames)}};
+    case Achievement::Crowned: return {"crowned", "crowned", "take the crown", {}};
+    case Achievement::Royalty: return {"royalty", "royalty", "take the crown 5 times in one game", {unlockLook(Look::RoyalCrown)}};
+    case Achievement::RingCollector: return {"ring_collector", "ring collector", "take 5 rings in one game", {}};
+    case Achievement::TenThousand: return {"ten_thousand", "ten thousand", "score 10000 in one game", {}};
+    case Achievement::SixFigures: return {"six_figures", "six figures", "score 100000 in one game", {unlockSkin(NeedleSkin::Gold)}};
+    case Achievement::OnTheBoard: return {"on_the_board", "on the board", "shoot your initials into a high score table", {}};
+    case Achievement::Flawless: return {"flawless", "flawless", "win a game against someone without losing a try", {}};
+    case Achievement::Tourist: return {"tourist", "tourist", "finish a game in every mode", {}};
+    case Achievement::ThousandNeedles: return {"thousand_needles", "thousand needles", "1000 needles placed on this machine", {}};
+    case Achievement::LongDistance: return {"long_distance", "long distance", "finish an online match", {}};
+    case Achievement::PurplePatch: return {"purple_patch", "purple patch", "reach the SPINDLE rank 10 times", {unlockTheme(ThemeId::Spindle)}};
+    case Achievement::SnowedIn:
+        return {"snowed_in", "snowed in", "play a match during the Christmas event", {unlockTheme(ThemeId::Festive), unlockSkin(NeedleSkin::CandyCane)}};
+    case Achievement::Unwrapped: return {"unwrapped", "unwrapped", "open 10 presents", {}};
+    case Achievement::DoorOpener: return {"door_opener", "door opener", "clear 5 advent calendar doors", {}};
+    case Achievement::AllWrappedUp: return {"all_wrapped_up", "all wrapped up", "clear all 25 advent calendar doors", {}};
     case Achievement::Count: break;
     }
-    return {"", "", "", std::nullopt};
+    return {"", "", "", {}};
+}
+
+std::string unlockName(Unlock u) {
+    switch (u.kind) {
+    case UnlockKind::Look: return std::string(lookName(static_cast<Look>(u.index)));
+    case UnlockKind::Theme: return std::format("{} theme", render::themeName(static_cast<render::ThemeId>(u.index)));
+    case UnlockKind::Skin: return std::format("{} needles", render::needleSkinName(static_cast<render::NeedleSkin>(u.index)));
+    case UnlockKind::None: break;
+    }
+    return "";
+}
+
+std::string unlockText(const AchievementInfo& info) {
+    std::string out;
+    for (const Unlock& u : info.unlocks)
+        if (u.kind != UnlockKind::None) out += (out.empty() ? "" : " + ") + unlockName(u);
+    return out;
 }
 
 std::string_view lookKey(Look l) {
@@ -86,7 +113,8 @@ bool Progress::award(Achievement a, std::vector<Achievement>& out) {
     if (e) return false;
     e = true;
     out.push_back(a);
-    if (const auto look = achievementInfo(a).unlocks) looks_[static_cast<std::size_t>(*look)] = true; // a new look starts on
+    for (const Unlock& u : achievementInfo(a).unlocks) // a new look starts on
+        if (u.kind == UnlockKind::Look) looks_[static_cast<std::size_t>(u.index)] = true;
     return true;
 }
 
@@ -104,6 +132,7 @@ std::vector<Achievement> Progress::update(const StationProgress& s) {
     if (s.score >= kSixFigures) award(Achievement::SixFigures, out);
     if (s.finished && s.won && s.flawless) award(Achievement::Flawless, out);
     if (stats_.needles + static_cast<std::uint64_t>(std::max(0, s.needles)) >= kThousandNeedles) award(Achievement::ThousandNeedles, out);
+    if (stats_.spindles + static_cast<std::uint64_t>(std::max(0, s.spindles)) >= kPurplePatch) award(Achievement::PurplePatch, out);
     return out;
 }
 
@@ -114,6 +143,7 @@ std::vector<Achievement> Progress::addMatch(const StationProgress& s, int rounds
     stats_.fires += static_cast<std::uint64_t>(std::max(0, s.ignitions));
     stats_.crowns += static_cast<std::uint64_t>(std::max(0, s.crowns));
     stats_.rings += static_cast<std::uint64_t>(std::max(0, s.rings));
+    stats_.spindles += static_cast<std::uint64_t>(std::max(0, s.spindles));
     stats_.bestScore = std::max(stats_.bestScore, s.score);
     stats_.bestRound = std::max(stats_.bestRound, s.round);
     const auto mode = static_cast<std::size_t>(s.mode);
@@ -121,6 +151,7 @@ std::vector<Achievement> Progress::addMatch(const StationProgress& s, int rounds
     std::vector<Achievement> out;
     if (stats_.needles >= kThousandNeedles) award(Achievement::ThousandNeedles, out);
     if ((stats_.modesFinished & allModesMask()) == allModesMask()) award(Achievement::Tourist, out);
+    if (stats_.spindles >= kPurplePatch) award(Achievement::PurplePatch, out);
     return out;
 }
 
@@ -131,21 +162,74 @@ std::vector<Achievement> Progress::addHighScore() {
     return out;
 }
 
+std::vector<Achievement> Progress::earn(Achievement a) {
+    std::vector<Achievement> out;
+    if (static_cast<std::size_t>(a) < kAchievementCount) award(a, out);
+    return out;
+}
+
 int Progress::earnedCount() const { return static_cast<int>(std::count(earned_.begin(), earned_.end(), true)); }
 
 bool Progress::unlocked(Look l) const {
     for (std::size_t i = 0; i < kAchievementCount; ++i)
-        if (earned_[i] && achievementInfo(static_cast<Achievement>(i)).unlocks == l) return true;
+        if (earned_[i] && achievementInfo(static_cast<Achievement>(i)).grants(unlockLook(l))) return true;
     return false;
 }
 
 void Progress::setLook(Look l, bool on) { looks_[static_cast<std::size_t>(l)] = on && unlocked(l); }
 
+bool Progress::unlocked(Unlock u) const {
+    if (u.kind == UnlockKind::None) return true;
+    bool gated = false;
+    for (std::size_t i = 0; i < kAchievementCount; ++i) {
+        if (!achievementInfo(static_cast<Achievement>(i)).grants(u)) continue;
+        if (earned_[i]) return true;
+        gated = true;
+    }
+    return !gated;
+}
+
+bool Progress::themeAvailable(render::ThemeId t, bool christmasActive) const {
+    if (static_cast<std::size_t>(t) >= render::kThemeCount) return false;
+    return (christmasActive && christmasTheme(t)) || unlocked(unlockTheme(t));
+}
+
+bool Progress::skinAvailable(render::NeedleSkin s, bool christmasActive) const {
+    if (static_cast<std::size_t>(s) >= render::kNeedleSkinCount) return false;
+    return (christmasActive && christmasSkin(s)) || unlocked(unlockSkin(s));
+}
+
+namespace {
+// The next index after `from` (in direction dir, wrapping over n) for which ok() holds; from if none.
+template <class Ok>
+int cycleIndex(int from, int dir, int n, Ok ok) {
+    const int step = dir < 0 ? -1 : 1;
+    for (int k = 1; k < n; ++k) {
+        const int i = ((from + step * k) % n + n) % n;
+        if (ok(i)) return i;
+    }
+    return from;
+}
+} // namespace
+
+render::ThemeId Progress::cycleTheme(render::ThemeId from, int dir, bool christmasActive) const {
+    constexpr int n = static_cast<int>(render::kThemeCount);
+    return static_cast<render::ThemeId>(
+        cycleIndex(static_cast<int>(from), dir, n, [&](int i) { return themeAvailable(static_cast<render::ThemeId>(i), christmasActive); }));
+}
+
+render::NeedleSkin Progress::cycleSkin(render::NeedleSkin from, int dir, bool christmasActive) const {
+    constexpr int n = static_cast<int>(render::kNeedleSkinCount);
+    return static_cast<render::NeedleSkin>(
+        cycleIndex(static_cast<int>(from), dir, n, [&](int i) { return skinAvailable(static_cast<render::NeedleSkin>(i), christmasActive); }));
+}
+
 std::string Progress::serialize() const {
     std::string out = "; spindle progress: lifetime stats and achievements (written by the game; reset it from the service menu)\n[Stats]\n";
     out += std::format("matches = {}\nneedles = {}\nrounds_cleared = {}\nclose_calls = {}\nfires = {}\ncrowns = {}\nrings = {}\n", stats_.matches,
                        stats_.needles, stats_.roundsCleared, stats_.closeCalls, stats_.fires, stats_.crowns, stats_.rings);
-    out += std::format("high_scores = {}\nbest_score = {}\nbest_round = {}\nmodes_finished = ", stats_.highScores, stats_.bestScore, stats_.bestRound);
+    out += std::format("high_scores = {}\nspindles = {}\nbest_score = {}\nbest_round = {}\nmodes_finished = ", stats_.highScores, stats_.spindles,
+                       stats_.bestScore, stats_.bestRound);
     bool first = true;
     for (std::size_t i = 0; i < gameplay::kModeCount; ++i)
         if (stats_.modesFinished & (1u << i)) {
@@ -193,6 +277,7 @@ Progress Progress::parse(const config::IniDocument& doc) {
     s.crowns = readNumber<std::uint64_t>(doc, "Stats", "crowns");
     s.rings = readNumber<std::uint64_t>(doc, "Stats", "rings");
     s.highScores = readNumber<std::uint64_t>(doc, "Stats", "high_scores");
+    s.spindles = readNumber<std::uint64_t>(doc, "Stats", "spindles");
     s.bestScore = std::max<std::int64_t>(0, readNumber<std::int64_t>(doc, "Stats", "best_score"));
     s.bestRound = std::max(0, readNumber<int>(doc, "Stats", "best_round"));
     if (auto modes = doc.get("Stats", "modes_finished")) {

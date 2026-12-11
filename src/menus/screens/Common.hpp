@@ -111,7 +111,16 @@ void drawVote(const ScreenContext& c);                                          
 void drawInitialsState(const ScreenContext& c);                                     // Results.cpp
 void drawGameOver(const ScreenContext& c);
 void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the new screen
-void drawSuspendedOverlay(const ScreenContext& c);
 void drawDisconnectOverlay(const ScreenContext& c);
+void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle
+// Pause.cpp: a card (dark glass, a thin rim, an accent line along the top), and a touch menu's rows in
+// it, sliding in `slide` seconds after the page appeared. Fills hits; returns the y under the last row.
+void drawCard(const ScreenContext& c, const Rect& r, Color accent);
+float menuRowHeight(const ScreenContext& c);
+float menuRowsHeight(const ScreenContext& c, const MenuPage& page, float rowH);
+float drawMenuRows(const ScreenContext& c, const MenuPage& page, float x, float w, float y, float rowH, double slide, MenuHits& hits);
+// Practice.cpp: where a needle thrown now would stick, on station 1's circle (centre on screen, the
+// circle's drawn rotation angle).
+void drawAimGuide(const ScreenContext& c, const gameplay::Match& m, Vec2 centre, double angle, float ballPx, float needlePx);
 
 } // namespace spindle::menus::screens

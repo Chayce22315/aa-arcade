@@ -84,7 +84,7 @@ def main() -> int:
     else:
         print("no report written; console output:")
         print((root / "console.log").read_text()[-4000:])
-    for bmp in sorted(out.glob("*.bmp")):
+    for bmp in sorted(out.rglob("*.bmp")):  # screenshots, and ach_icons/ below them
         try:
             bmp_to_png(bmp, bmp.with_suffix(".png"))
         except ValueError as exc:

@@ -33,7 +33,7 @@ void cornerButton(const ScreenContext& c, bool gear) {
 
 bool soloPauseAvailable(const arcade::ArcadeMachine& a) {
     const gameplay::Match* m = a.match();
-    if (a.state() != arcade::ArcadeState::Playing || a.suspended() || !m) return false;
+    if (a.state() != arcade::ArcadeState::Playing || a.suspended() || a.resuming() || !m || !a.pauseAllowed()) return false;
     int humans = 0;
     for (int s = 0; s < gameplay::kMaxStations; ++s)
         if (a.lineup().seats[static_cast<std::size_t>(s)] == players::SeatKind::Human && m->participant(s) && !m->participant(s)->eliminated) ++humans;
@@ -64,10 +64,8 @@ void drawArcade(const ScreenContext& c) {
     case arcade::ArcadeState::Playing:
         dividers(c);
         if (const gameplay::Match* m = a.match()) drawMatch(c, *m, false);
-        if (a.pausedForDisconnect())
-            drawDisconnectOverlay(c);
-        else if (a.suspended())
-            drawSuspendedOverlay(c);
+        if (a.practicing()) drawPracticePanel(c);
+        if (a.pausedForDisconnect()) drawDisconnectOverlay(c); // the pause menu draws itself (App)
         break;
     case arcade::ArcadeState::Initials:
         dividers(c);
