@@ -25,6 +25,7 @@ std::string_view ruleCaseName(RuleCase c) {
     case RuleCase::Target: return "target";
     case RuleCase::Stages: return "stages";
     case RuleCase::Team: return "team";
+    case RuleCase::Forfeit: return "forfeit";
     }
     return "-";
 }

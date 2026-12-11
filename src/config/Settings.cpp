@@ -192,6 +192,9 @@ void visitAll(Settings& s, V& v) {
     v.text("controller_db_url", s.assets.controllerDbUrl, false, "must serve the exact file pinned inside spindle.exe");
     v.integer("download_timeout", s.assets.downloadTimeout, 1, 60, "seconds");
 
+    v.section("Online", "Online play goes through a relay server (docs/ONLINE.md).");
+    v.text("server", s.online.server, true, "relay host or host:port (port 47100 when left out); empty = the built-in relay");
+
     v.section("System", "");
     v.choice("log_level", s.system.logLevel, choices(kLogLevelChoices), "detail written to logs/spindle.log");
 }

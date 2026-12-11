@@ -102,6 +102,16 @@ jobs:
         run: cmake --build build/linux --parallel
       - name: Unit tests
         run: build/linux/spindle_tests
+      - name: Online end to end (a real relay, real sockets, four players)
+        # docs/ONLINE.md: PASS when every device and the offline replay of the confirmed presses agree.
+        run: |
+          build/linux/spindle_relay --port 47123 --bind 127.0.0.1 &
+          RELAY=$!
+          sleep 1
+          status=0
+          build/linux/spindle_net_e2e --relay 127.0.0.1:47123 --players 4 --timeout 120 || status=$?
+          kill "$RELAY" || true
+          exit "$status"
       - name: Four-station self-test (headless)
         run: python3 tools/run_selftest.py build/linux/spindle --out selftest-run
       - name: Package

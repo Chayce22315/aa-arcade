@@ -116,6 +116,8 @@ build/core/spindle_tests
 | `SPINDLE_SYSTEM_SDL3` | `OFF` | use an installed SDL3 (`find_package`) instead of the pinned release |
 | `SPINDLE_WARNINGS_AS_ERRORS` | `ON` | `/W4 /WX` or `-Wall -Wextra ... -Werror` on spindle's own code |
 | `FETCHCONTENT_SOURCE_DIR_SDL3` | - | use an already extracted `SDL3-3.4.20` source folder (offline builds) |
+| `SPINDLE_BUILD_RELAY` | `ON` on desktop Linux, else `OFF` | build the `spindle_relay` server and the `spindle_net_e2e` check (docs/ONLINE.md) |
+| `SPINDLE_RELAY_ADDRESS` | empty | the relay built into the game as its default, `host` or `host:port` |
 | `SPINDLE_BUILD_FUZZERS` | `OFF` | clang only: build the libFuzzer harnesses in `fuzz/` (see "Sanitizers and fuzzing") |
 
 ## Tests

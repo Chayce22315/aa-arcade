@@ -8,9 +8,12 @@
 #include "gameplay/Geometry.hpp"
 
 namespace spindle::gameplay {
+namespace {
+bool inSet(const std::vector<int>& set, int station) { return std::find(set.begin(), set.end(), station) != set.end(); }
+} // namespace
 
 Match::Match(const MatchConfig& config, const std::vector<ParticipantSpec>& participants, LevelProvider& levels)
-    : config_(config), levels_(levels), fieldConfig_(makeFieldConfig(config.needleScale)) {
+    : config_(config), levels_(&levels), fieldConfig_(makeFieldConfig(config.needleScale)) {
     if (config_.mode.forcedTries > 0) config_.tries = config_.mode.forcedTries; // one shot
     config_.tries = std::clamp(config_.tries, 1, 9);
     config_.fireCombo = std::clamp(config_.fireCombo, 2, 99);
@@ -100,8 +103,8 @@ void Match::prepareRound() {
     static const std::vector<PowerupKind> kNone;
     // Boss rounds: the provider's boss level when it has one, else an ordinary round with no rings.
     boss_ = config_.mode.bossRounds && !suddenDeath_ && round_ % kBossEvery == 0;
-    std::optional<LevelDef> bossLevel = boss_ ? levels_.bossLevel(round_, config_.seed) : std::nullopt;
-    level_ = bossLevel ? std::move(*bossLevel) : levels_.level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : config_.powerups);
+    std::optional<LevelDef> bossLevel = boss_ ? levels_->bossLevel(round_, config_.seed) : std::nullopt;
+    level_ = bossLevel ? std::move(*bossLevel) : levels_->level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : config_.powerups);
     if (boss_) level_.pickups.clear();
     level_.round = round_;
     level_.junk = 0;
@@ -224,6 +227,7 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
 
     switch (phase_) {
     case MatchPhase::Ready:
+        if (forfeitEnd_) return finishByForfeit();
         if (phaseTime_ >= config_.readyDelay) startRound();
         return;
     case MatchPhase::Tally:
@@ -233,12 +237,25 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
                 phaseTime_ = 0.0;
                 return;
             }
+            if (forfeitEnd_) return finishByForfeit();
             ++round_;
             prepareRound();
         }
         return;
     case MatchPhase::Over: return;
     case MatchPhase::Playing: break;
+    }
+
+    // A forfeit left nobody to play against: the round stops where it is (like the blitz clock) and
+    // is scored; the match ends at its round end.
+    if (forfeitEnd_) {
+        for (int s = 0; s < kMaxStations; ++s) {
+            auto& p = participants_[static_cast<std::size_t>(s)];
+            Playfield& f = fields_[static_cast<std::size_t>(s)];
+            if (p && p->inRound && f.status() == FieldStatus::Playing) f.stopForClock(tick_);
+        }
+        resolveRound();
+        return;
     }
 
     clockUsed_ += geom::kTickSeconds;
@@ -366,6 +383,7 @@ std::vector<ScoreTotals> Match::totals(bool aliveOnly) const {
     for (int s = 0; s < kMaxStations; ++s) {
         const auto& p = participants_[static_cast<std::size_t>(s)];
         if (!p || (aliveOnly && (p->eliminated || p->tries <= 0))) continue;
+        if (p->forfeited && !config_.mode.teams) continue; // a player who left never wins on totals (teams keep the team's sum)
         out.push_back({s, p->score, p->totalPlaced, p->roundsCleared, modePoints(s)});
     }
     return out;
@@ -417,7 +435,7 @@ void Match::applyDecision(const RoundDecision& d) {
     }
     if (config_.mode.teams)
         for (auto& p : participants_)
-            if (p && p->team >= 0) p->tries = teamPools_[static_cast<std::size_t>(p->team)];
+            if (p && p->team >= 0 && !p->forfeited) p->tries = teamPools_[static_cast<std::size_t>(p->team)];
     for (int id : d.eliminated) {
         auto& p = participants_[static_cast<std::size_t>(id)];
         p->eliminated = true;
@@ -542,6 +560,8 @@ void Match::resolveRound() {
         break;
     default: break;
     }
+
+    if (forfeitEnd_) forceForfeitDecision(d);
 
     // Sabotage: each clear sends one junk needle to every rival still in.
     if (mode.junk && !suddenDeath_ && d.kind == DecisionKind::Continue)
@@ -697,6 +717,105 @@ int Match::readyCount() const {
     return std::clamp(static_cast<int>(std::ceil(left / delay * 3.0)), 1, 3);
 }
 
+bool Match::forfeit(int station) {
+    if (station < 0 || station >= kMaxStations || phase_ == MatchPhase::Over) return false;
+    auto& p = participants_[static_cast<std::size_t>(station)];
+    if (!p || p->forfeited) return false;
+    const bool wasOut = p->eliminated && !(suddenDeath_ && inSet(suddenDeathSet_, station));
+    p->forfeited = true;
+    p->eliminated = true;
+    p->tries = 0;
+    p->inRound = false;
+    p->carry = {};
+    p->carriedCombo = 0;
+    p->style.reset();
+    if (!wasOut) {
+        p->eliminatedRound = round_;
+        p->eliminatedTick = tick_;
+    }
+    fields_[static_cast<std::size_t>(station)].reset();
+    pendingJunk_[static_cast<std::size_t>(station)] = 0;
+    std::erase(suddenDeathSet_, station);
+    // Teams: the partner plays on with the team's tries; a team with nobody left is out.
+    if (config_.mode.teams && (p->team == 0 || p->team == 1)) {
+        const int team = p->team;
+        const bool anyLeft = std::any_of(participants_.begin(), participants_.end(),
+                                         [team](const auto& q) { return q && q->team == team && !q->eliminated; });
+        if (!anyLeft) teamPools_[static_cast<std::size_t>(team)] = 0;
+    }
+    if (crown_ == station) {
+        emit(MatchEventType::CrownLost, crown_);
+        crown_ = -1;
+    }
+    if (!wasOut) emit(MatchEventType::Eliminated, station);
+    updateForfeitWinner();
+    if (participantCount_ >= 2 && contenders() <= 1) forfeitEnd_ = true;
+    return true;
+}
+
+int Match::contenders() const {
+    if (config_.mode.teams) {
+        int teams = 0;
+        for (int t = 0; t < 2; ++t)
+            if (teamPools_[static_cast<std::size_t>(t)] > 0 &&
+                std::any_of(participants_.begin(), participants_.end(), [t](const auto& q) { return q && q->team == t && !q->eliminated; }))
+                ++teams;
+        return teams;
+    }
+    int n = 0;
+    for (int s = 0; s < kMaxStations; ++s) {
+        const auto& p = participants_[static_cast<std::size_t>(s)];
+        if (!p || p->forfeited) continue;
+        // Sudden-death players are marked knocked out until it resolves, but are still in it.
+        if (!p->eliminated || (suddenDeath_ && inSet(suddenDeathSet_, s))) ++n;
+    }
+    return n;
+}
+
+void Match::updateForfeitWinner() {
+    forfeitWinner_ = -1;
+    std::vector<ScoreTotals> pool;
+    for (int s = 0; s < kMaxStations; ++s) {
+        const auto& p = participants_[static_cast<std::size_t>(s)];
+        if (!p || p->forfeited) continue;
+        const bool in = config_.mode.teams ? teamPools_[static_cast<std::size_t>(p->team == 1 ? 1 : 0)] > 0
+                                           : !p->eliminated || (suddenDeath_ && inSet(suddenDeathSet_, s));
+        if (in) pool.push_back({s, p->score, p->totalPlaced, p->roundsCleared, modePoints(s)});
+    }
+    if (!pool.empty()) forfeitWinner_ = bestByTotals(pool);
+}
+
+void Match::forceForfeitDecision(RoundDecision& d) {
+    // Whatever the round decided, the match ends: the players who left cannot be played.
+    int winner = forfeitWinner_;
+    if (winner < 0 && d.kind == DecisionKind::Winner && d.winner >= 0 && !participants_[static_cast<std::size_t>(d.winner)]->forfeited)
+        winner = d.winner;
+    d.rule = RuleCase::Forfeit;
+    d.subRule = RuleCase::None;
+    d.suddenDeath.clear();
+    d.kind = winner >= 0 ? DecisionKind::Winner : DecisionKind::NoWinner;
+    d.winner = winner;
+    if (winner >= 0 && config_.mode.teams) winningTeam_ = participants_[static_cast<std::size_t>(winner)]->team;
+}
+
+void Match::finishByForfeit() {
+    RoundDecision d;
+    forceForfeitDecision(d);
+    if (d.kind == DecisionKind::Winner) {
+        winner_ = d.winner;
+        emit(MatchEventType::Winner, d.winner);
+    } else {
+        emit(MatchEventType::NoWinner);
+    }
+    log::info("match: {} ended by forfeit -> {}", modeKey(config_.mode.id),
+              d.kind == DecisionKind::Winner ? "winner P" + std::to_string(d.winner + 1) : std::string("no winner"));
+    lastDecision_ = std::move(d);
+    suddenDeath_ = false;
+    suddenDeathSet_.clear();
+    phase_ = MatchPhase::Over;
+    phaseTime_ = 0.0;
+}
+
 std::int64_t Match::liveScore(int station) const {
     const auto& p = participants_[static_cast<std::size_t>(station)];
     if (!p) return 0;
@@ -745,6 +864,7 @@ std::vector<int> Match::standings() const {
         const Participant& pa = *participants_[static_cast<std::size_t>(a)];
         const Participant& pb = *participants_[static_cast<std::size_t>(b)];
         if (config_.mode.teams && winningTeam_ && (pa.team == *winningTeam_) != (pb.team == *winningTeam_)) return pa.team == *winningTeam_;
+        if (pa.forfeited != pb.forfeited) return !pa.forfeited; // players who left rank below everyone who stayed
         if (!lastStanding) {
             // Score modes: the mode's own count, then score, then needles placed.
             if (modePoints(a) != modePoints(b)) return modePoints(a) > modePoints(b);

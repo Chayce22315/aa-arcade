@@ -94,12 +94,21 @@ std::uint64_t stateHash(const Match& match) {
     h.add(r.angle);
     h.add(r.speed);
     h.add(r.accel);
+    int forfeits = 0; // a bit per station that left the match
     for (int s = 0; s < kMaxStations; ++s) {
         const auto& p = match.participant(s);
         h.add(p.has_value());
         if (!p) continue;
         addParticipant(h, *p);
         addField(h, match.field(s));
+        if (p->forfeited) forfeits |= 1 << s;
+    }
+    // Forfeits (online) enter the hash only once someone has left, so a match nobody left keeps the
+    // fingerprints the determinism gate recorded.
+    if (forfeits != 0) {
+        h.add(forfeits);
+        h.add(match.forfeitEnding());
+        h.add(match.forfeitWinner());
     }
     return h.value();
 }
