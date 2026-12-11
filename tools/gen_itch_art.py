@@ -4,6 +4,7 @@ gen_art.py and the game's own stroke font, so the page matches the 1.2.1 icon an
 
 - docs/itch/banner.png (960 x 300) and docs/itch/banner@2x.png (1920 x 600): the page banner
 - docs/itch/background.png (640 x 640): a seamless tile for the page background (set it to repeat)
+- docs/itch/cover.png (630 x 500): the cover image (itch shows it at 315 x 250 in browse)
 
     python tools/gen_itch_art.py
 """
@@ -22,6 +23,7 @@ import gen_art as art  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 
 BANNER_W, BANNER_H = 960, 300
+COVER_W, COVER_H = 630, 500
 TILE = 640
 
 TILE_PINE = (0.035, 0.135, 0.075)
@@ -267,36 +269,23 @@ def _snow(board: Board, flakes: int, salt: int, s: float, wrap: bool = False, qu
                             art._solid(art.SNOW, a), (fx - r, fy - r, fx + r, fy + r))
 
 
-def banner(scale: int) -> bytes:
-    """The page banner at 960 x 300 times scale: the festive spindle on the left, the title in the game's
-    own stroke font on the right, snow over a pine night."""
-    s = float(scale)
-    board = Board(BANNER_W * scale, BANNER_H * scale)
-    h = board.h
-    board.fill(lambda x, y: art.lerp(art.PINE_TOP, art.PINE_BOTTOM, art.smoothstep(0.0, 1.0, y / h)))
+def _glow(board: Board, gx: float, gy: float, gr: float, ga: float) -> None:
+    board.shape(lambda x, y: math.hypot(x - gx, y - gy) - gr,
+                lambda x, y: art.GLOW + (ga * math.exp(-((math.hypot(x - gx, y - gy) / (gr * 0.5)) ** 2)),),
+                (gx - gr, gy - gr, gx + gr, gy + gr))
 
-    core_x, core_y, size = 190 * s, 142 * s, 318 * s
-    title_cx = 640 * s
-    for gx, gy, gr, ga in ((core_x, core_y, 170 * s, 0.20), (title_cx, 120 * s, 260 * s, 0.07)):
-        board.shape(lambda x, y, gx=gx, gy=gy, gr=gr: math.hypot(x - gx, y - gy) - gr,
-                    lambda x, y, gx=gx, gy=gy, gr=gr, ga=ga: art.GLOW + (ga * math.exp(-((math.hypot(x - gx, y - gy) / (gr * 0.5)) ** 2)),),
-                    (gx - gr, gy - gr, gx + gr, gy + gr))
-    _snow(board, 90, 11, s, quiet=(370 * s, 40 * s, 915 * s, 250 * s))
 
-    hills = ((40, 470, 200), (300, 520, 250), (610, 500, 225), (900, 470, 205))
-    hills = [(x * s, y * s, r * s) for x, y, r in hills]
-    ground = 291 * s  # a flat bank along the bottom joins the drifts
+def _snow_bank(board: Board, hills, ground: float, shade_from: float, shade_to: float) -> None:
+    """Drifts (circles rising from below) joined by a flat bank from `ground` down; bluer lower down."""
+    top = min([ground] + [hy - hr for _, hy, hr in hills])
     board.shape(lambda x, y: min(ground - y, min(math.hypot(x - hx, y - hy) - hr for hx, hy, hr in hills)),
-                lambda x, y: art.lerp(art.SNOW, art.SNOW_SHADE, art.smoothstep(268 * s, 300 * s, y)) + (1.0,),
-                (0, 260 * s, board.w, board.h))
+                lambda x, y: art.lerp(art.SNOW, art.SNOW_SHADE, art.smoothstep(shade_from, shade_to, y)) + (1.0,),
+                (0, top, board.w, board.h))
 
-    cx, cy = art.CENTRE
-    art._festive_art(Placed(board, core_x - cx * size, core_y - cy * size, size), mono=False)
 
-    # The title, with a peppermint for the dot of the i.
-    cap, half = 92 * s, 6.6 * s
-    top = 52 * s
-    x0 = title_cx - measure("spindle", cap) / 2
+def _title(board: Board, cx: float, top: float, cap: float, half: float) -> None:
+    """"spindle" in the game's stroke font, centred on cx, with a peppermint for the dot of the i."""
+    x0 = cx - measure("spindle", cap) / 2
     white = art._solid(art.SNOW)
     for ch, strokes, pen in text_strokes("spindle", cap, x0, top):
         if ch == "i":
@@ -307,8 +296,52 @@ def banner(scale: int) -> bytes:
             r = cap * 0.13
             px, py = pen, top + 0.55 * cap / 6.0 - cap * 0.02
             art._peppermint(Placed(board, px - r, py - r, 2 * r), 0.5, 0.5, 0.5, mono=False)
+
+
+def _pine(board: Board) -> None:
+    h = board.h
+    board.fill(lambda x, y: art.lerp(art.PINE_TOP, art.PINE_BOTTOM, art.smoothstep(0.0, 1.0, y / h)))
+
+
+def _spindle(board: Board, core_x: float, core_y: float, size: float, next_needle: bool = True) -> None:
+    """The festive app icon's art with its core at (core_x, core_y), the art square `size` pixels across."""
+    cx, cy = art.CENTRE
+    art._festive_art(Placed(board, core_x - cx * size, core_y - cy * size, size), mono=False, next_needle=next_needle)
+
+
+def banner(scale: int) -> bytes:
+    """The page banner at 960 x 300 times scale: the festive spindle on the left, the title in the game's
+    own stroke font on the right, snow over a pine night."""
+    s = float(scale)
+    board = Board(BANNER_W * scale, BANNER_H * scale)
+    _pine(board)
+    core_x, core_y, size = 190 * s, 142 * s, 318 * s
+    title_cx = 640 * s
+    _glow(board, core_x, core_y, 170 * s, 0.20)
+    _glow(board, title_cx, 120 * s, 260 * s, 0.07)
+    _snow(board, 90, 11, s, quiet=(370 * s, 40 * s, 915 * s, 250 * s))
+    hills = [(x * s, y * s, r * s) for x, y, r in ((40, 470, 200), (300, 520, 250), (610, 500, 225), (900, 470, 205))]
+    _snow_bank(board, hills, 291 * s, 268 * s, 300 * s)
+    _spindle(board, core_x, core_y, size)
+    _title(board, title_cx, 52 * s, 92 * s, 6.6 * s)
+    white = art._solid(art.SNOW)
     draw_text(board, TAGLINE, 19 * s, title_cx, 196 * s, 1.45 * s, white, shadow=0.5)
     draw_text(board, VERSION_LINE, 13 * s, title_cx, 232 * s, 1.1 * s, art._solid(art.GOLD), shadow=0.5)
+    return board.png()
+
+
+def cover() -> bytes:
+    """The cover image at itch's recommended 630 x 500 (shown at 315 x 250 in browse): the festive
+    spindle big on top and the title underneath, bold enough to read at thumbnail size. The rising
+    needle is left out here so it does not crowd the peppermint on the i."""
+    board = Board(COVER_W, COVER_H)
+    _pine(board)
+    core_x, core_y, size = 315.0, 158.0, 350.0
+    _glow(board, core_x, core_y, 220.0, 0.24)
+    _snow(board, 60, 41, 1.0, quiet=(110.0, 300.0, 520.0, 450.0))
+    _snow_bank(board, [(10.0, 610.0, 165.0), (620.0, 615.0, 160.0), (315.0, 760.0, 290.0)], 478.0, 455.0, 500.0)
+    _spindle(board, core_x, core_y, size, next_needle=False)
+    _title(board, core_x, 318.0, 84.0, 6.4)
     return board.png()
 
 
@@ -377,7 +410,8 @@ def background() -> bytes:
 
 def outputs():
     out = Path("docs/itch")
-    return [(out / "banner.png", lambda: banner(1)), (out / "banner@2x.png", lambda: banner(2)), (out / "background.png", background)]
+    return [(out / "banner.png", lambda: banner(1)), (out / "banner@2x.png", lambda: banner(2)),
+            (out / "background.png", background), (out / "cover.png", cover)]
 
 
 def main() -> int:
