@@ -23,6 +23,7 @@ enum class Action {
     MenuBack,
     Options, // phones: the gear on attract opens the player options
     Pause,   // phones: the pause button during a solo match
+    Online,  // the attract screen: online play (docs/ONLINE.md)
     Count
 };
 

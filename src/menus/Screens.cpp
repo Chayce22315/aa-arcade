@@ -72,6 +72,8 @@ void drawArcade(const ScreenContext& c) {
         drawInitialsState(c);
         break;
     case arcade::ArcadeState::GameOver: drawGameOver(c); break;
+    case arcade::ArcadeState::OnlineMenu:
+    case arcade::ArcadeState::OnlineLobby: break;
     }
     drawAchievementToasts(c);
     creditLine(c);

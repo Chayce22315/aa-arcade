@@ -22,6 +22,8 @@ struct TouchContext {
     std::array<bool, 4> voting{};      // joined stations on the vote screen (Lobby): left / vote / right thirds
     bool gear = false;                 // the top-right corner opens the player options (Lobby, phones)
     bool pause = false;                // the top-right corner pauses a solo match (Playing, phones)
+    bool emote = false;                // online: the emote button left of that corner (Playing, phones)
+    bool emoteOpen = false;            // ... and its four choices below it, while they are showing
     std::array<float, 5> columnEdges{0.0f, 0.25f, 0.5f, 0.75f, 1.0f}; // normalized x of the column borders
 };
 
@@ -40,6 +42,11 @@ bool inServiceCorner(float nx, float ny);
 inline constexpr float kButtonCornerWidth = 0.09f;
 inline constexpr float kButtonCornerHeight = 0.14f;
 bool inButtonCorner(float nx, float ny);
+// Online, on phones: the emote button just left of the button corner and, while it is open, the four
+// emotes in a column under it (0..3). Taps there never fire; the app handles them.
+inline constexpr int kEmoteChoices = 4;
+bool inEmoteButton(float nx, float ny);
+std::optional<int> emoteChoiceAt(float nx, float ny);
 
 // The station column under nx (left of the first column counts as the first, right of the last as the last).
 int columnAt(const TouchContext& context, float nx);

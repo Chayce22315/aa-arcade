@@ -175,6 +175,9 @@ set(SPINDLE_EMBEDDED_FILES
   audio/boss_round.wav
   audio/pause_open.wav
   audio/pause_close.wav
+  audio/room_join.wav
+  audio/room_leave.wav
+  audio/emote.wav
   art/flame.png
   packs/starter.pack
   music/title.song
@@ -287,6 +290,14 @@ target_include_directories(spindle_relay_core PUBLIC server)
 target_link_libraries(spindle_relay_core PUBLIC spindle_net)
 spindle_set_warnings(spindle_relay_core)
 
+# Online play's screens and flow (arcade/OnlinePlay), and its ways to a relay: UDP, or the in-process
+# relay the self-test and the tests play through. Still no SDL.
+add_library(spindle_online STATIC
+  src/arcade/OnlinePlay.cpp
+  src/arcade/OnlineLinks.cpp)
+target_link_libraries(spindle_online PUBLIC spindle_relay_core)
+spindle_set_warnings(spindle_online)
+
 # ---------------------------------------------------------------- platform shell (SDL)
 if(SPINDLE_BUILD_GAME)
 add_library(spindle_platform STATIC
@@ -319,7 +330,7 @@ add_library(spindle_platform STATIC
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
   src/engine/GameServices.cpp)
-target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core SDL3::SDL3)
+target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core spindle_online SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
@@ -419,10 +430,11 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestLobby.cpp
     tests/TestRollback.cpp
     tests/TestOnline.cpp
+    tests/TestOnlinePlay.cpp
     tests/TestAimGuide.cpp
     tests/TestPractice.cpp
     tests/TestPause.cpp)
-  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core)
+  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)

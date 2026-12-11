@@ -171,6 +171,7 @@ void visitAll(Settings& s, V& v) {
     v.text("menu_select", s.systemKeys.menuSelect, false, "");
     v.text("menu_back", s.systemKeys.menuBack, false, "");
     v.text("pause", s.systemKeys.pause, false, "opens the pause menu (solo, practice, free play)");
+    v.text("online", s.systemKeys.online, false, "opens online play from the attract screen");
 
     v.section("Input", "Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftshoulder, ...).");
     v.choice("assignment", s.input.assignment, choices(kAssignmentChoices),
@@ -195,6 +196,7 @@ void visitAll(Settings& s, V& v) {
 
     v.section("Online", "Online play goes through a relay server (docs/ONLINE.md).");
     v.text("server", s.online.server, true, "relay host or host:port (port 47100 when left out); empty = the built-in relay");
+    v.text("name", s.online.name, true, "your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4");
 
     v.section("System", "");
     v.choice("log_level", s.system.logLevel, choices(kLogLevelChoices), "detail written to logs/spindle.log");

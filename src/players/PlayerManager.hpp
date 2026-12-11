@@ -9,7 +9,8 @@ namespace spindle::players {
 
 enum class GameMode { Singleplayer, Multiplayer, Demo };
 
-enum class SeatKind { Empty, Human, Bot };
+// Remote: a human playing on another device (online). Only Human seats are this device's players.
+enum class SeatKind { Empty, Human, Bot, Remote };
 
 struct Lineup {
     GameMode mode = GameMode::Singleplayer;
