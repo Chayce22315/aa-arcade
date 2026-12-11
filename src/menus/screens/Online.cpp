@@ -147,20 +147,39 @@ void drawKeypad(const ScreenContext& c, const arcade::OnlinePlay& o, const Rect&
     }
 }
 
-// Desktop: the wheel - the key under the cursor large, its neighbours fading away either side.
+// Desktop: the wheel - the key under the cursor large, its neighbours fading away either side
+// (spaced by their widths: "paste", "del" and "join" are words).
 void drawWheel(const ScreenContext& c, const arcade::OnlinePlay& o, float cx, float y, float size) {
     const auto& keys = o.keys();
     const int n = static_cast<int>(keys.size());
-    for (int d = -4; d <= 4; ++d) {
-        const int i = ((o.keyCursor() + d) % n + n) % n;
-        const auto& k = keys[static_cast<std::size_t>(i)];
-        const float fall = 1.0f - static_cast<float>(std::abs(d)) * 0.2f;
-        const float cap = (d == 0 ? size : size * 0.55f) * (k.action == arcade::KeyAction::Type ? 1.0f : 0.5f);
-        const float x = cx + static_cast<float>(d) * size * 1.15f;
-        c.r.text(k.label, {x, y + (size - cap) * 0.5f}, cap, (d == 0 ? kGold : colors::kWhite).withAlpha(d == 0 ? 1.0f : 0.5f * fall), Align::Center);
+    if (n == 0) return;
+    const auto keyAt = [&o, &keys, n](int d) -> const arcade::KeypadKey& {
+        return keys[static_cast<std::size_t>(((o.keyCursor() + d) % n + n) % n)];
+    };
+    const auto capOf = [size](int d, const arcade::KeypadKey& k) {
+        return (d == 0 ? size : size * 0.55f) * (k.action == arcade::KeyAction::Type ? 1.0f : 0.5f);
+    };
+    const auto draw = [&c, y, size](const arcade::KeypadKey& k, float x, float cap, Color col) {
+        c.r.text(k.label, {x, y + (size - cap) * 0.5f}, cap, col, Align::Center);
+    };
+    const float pad = size * 0.35f, arrow = size * 0.5f;
+    const float cap0 = capOf(0, keyAt(0));
+    const float half0 = render::measureText(keyAt(0).label, cap0) * 0.5f;
+    draw(keyAt(0), cx, cap0, kGold);
+    for (const int side : {-1, 1}) {
+        const auto fs = static_cast<float>(side);
+        c.r.text(side < 0 ? "<" : ">", {cx + fs * (half0 + pad * 0.5f + arrow * 0.25f), y + size * 0.25f}, arrow, kGold.withAlpha(0.6f), Align::Center);
+        float edge = cx + fs * (half0 + pad + arrow * 0.9f);
+        for (int step = 1; step <= 4; ++step) {
+            const int d = side * step;
+            const auto& k = keyAt(d);
+            const float cap = capOf(d, k);
+            const float w = render::measureText(k.label, cap);
+            const float fall = 1.0f - static_cast<float>(step) * 0.2f;
+            draw(k, edge + fs * w * 0.5f, cap, colors::kWhite.withAlpha(0.5f * fall));
+            edge += fs * (w + pad);
+        }
     }
-    c.r.text("<", {cx - size * 0.7f, y + size * 0.25f}, size * 0.5f, kGold.withAlpha(0.6f), Align::Center);
-    c.r.text(">", {cx + size * 0.7f, y + size * 0.25f}, size * 0.5f, kGold.withAlpha(0.6f), Align::Center);
 }
 
 void drawEntryPage(const ScreenContext& c, const arcade::OnlinePlay& o) {
@@ -242,7 +261,7 @@ void drawSeat(const ScreenContext& c, const arcade::OnlinePlay& o, int s, const 
 void drawLobbyPage(const ScreenContext& c, const arcade::OnlinePlay& o) {
     if (!o.client()) return;
     const float W = c.layout.width, H = c.layout.height, gap = px(c, 24.0f);
-    decorativeCircle(c, {W * 0.25f, H * 0.62f}, 1.1f, c.time);
+    decorativeCircle(c, {W * 0.75f, H * 0.5f}, 1.1f, c.time); // behind the card: the seats stay clear
     scrim(c, 0.6f);
     const float leftW = W * 0.5f - gap * 1.5f;
     const float x = gap;
@@ -291,6 +310,16 @@ std::string laneLabel(const arcade::OnlinePlay& o, int s) {
 }
 
 bool onlineLanes(const ScreenContext& c) { return c.online && c.online->client() && c.arcade.linked(); }
+
+// An emote pops in the lane's header, right of "Pn" and the name: clear of the round's word below.
+void laneEmotes(const ScreenContext& c, const arcade::OnlinePlay& o) {
+    for (const auto& p : o.emotePops()) {
+        if (p.station < 0 || p.station >= gameplay::kMaxStations) continue;
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(p.station)];
+        emoteBubble(c, {col.x + col.w * 0.62f, col.y + px(c, 86.0f)}, arcade::emoteText(p.emote),
+                    static_cast<float>(p.age / arcade::OnlinePlay::kEmoteSeconds), 0.85f);
+    }
+}
 
 void drawPhoneEmotes(const ScreenContext& c, const arcade::OnlinePlay& o) {
     const float W = c.layout.width, H = c.layout.height;
@@ -343,7 +372,7 @@ void drawOnlineBanner(const ScreenContext& c) {
     const Rect r{c.layout.width * 0.5f - w * 0.5f, px(c, 18.0f) - (1.0f - a) * h, w, h};
     c.r.fillRect(r, Color{0.05f, 0.06f, 0.09f, 0.94f * a});
     frame(c, r, std::max(1.0f, px(c, 2.0f)), (b.bad ? kBad : kOnlineAccent).withAlpha(a));
-    c.r.text(b.text, {r.x + w * 0.5f, r.y + (h - cap) * 0.5f}, fitCap(b.text, w - px(c, 40.0f), cap), colors::kWhite.withAlpha(a), Align::Center);
+    c.r.text(b.text, {r.x + w * 0.5f, r.y + (h - cap) * 0.5f}, fitCap(b.text, w - px(c, 40.0f), cap), (b.bad ? kBad : colors::kWhite).withAlpha(a), Align::Center);
 }
 
 void drawOnlineMenu(const ScreenContext& c) {
@@ -364,12 +393,7 @@ void drawOnlineLobby(const ScreenContext& c) {
 void drawOnlineMatch(const ScreenContext& c) {
     if (!onlineLanes(c)) return;
     const arcade::OnlinePlay& o = *c.online;
-    for (const auto& p : o.emotePops()) {
-        if (p.station < 0 || p.station >= gameplay::kMaxStations) continue;
-        const Rect& col = c.layout.columns[static_cast<std::size_t>(p.station)];
-        emoteBubble(c, {col.x + col.w * 0.5f, col.y + px(c, 185.0f)}, arcade::emoteText(p.emote),
-                    static_cast<float>(p.age / arcade::OnlinePlay::kEmoteSeconds));
-    }
+    laneEmotes(c, o);
     const int me = o.localStation();
     if (c.touchUi) {
         drawPhoneEmotes(c, o);
@@ -408,12 +432,7 @@ void drawOnlineResults(const ScreenContext& c) {
     c.r.text(line, {card.x + px(c, 30.0f), card.y + px(c, 26.0f)}, fitCap(line, cardW - px(c, 60.0f), capPx(c, 17.0f)),
              o.matchCounted() ? kPanelText : kBad);
     drawMenuRows(c, page, card.x, card.w, card.y + head, rowH, o.pageTime(), rowHits(c));
-    for (const auto& p : o.emotePops()) {
-        if (p.station < 0 || p.station >= gameplay::kMaxStations) continue;
-        const Rect& col = c.layout.columns[static_cast<std::size_t>(p.station)];
-        emoteBubble(c, {col.x + col.w * 0.5f, col.y + px(c, 150.0f)}, arcade::emoteText(p.emote),
-                    static_cast<float>(p.age / arcade::OnlinePlay::kEmoteSeconds));
-    }
+    laneEmotes(c, o);
 }
 
 } // namespace spindle::menus::screens

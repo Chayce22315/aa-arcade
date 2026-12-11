@@ -494,6 +494,7 @@ void OnlinePlay::startRoom(Pending what) {
         return;
     }
     endRoom();
+    banner_.reset(); // an old "no room with that code" does not follow into the next attempt
     link_ = std::move(link);
     pending_ = what;
     joining_ = what == Pending::Join;

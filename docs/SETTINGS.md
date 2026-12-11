@@ -232,7 +232,8 @@ Cabinet and service keys.
 | `menu_right` | `Right` | text |  |
 | `menu_select` | `Return` | text |  |
 | `menu_back` | `Backspace` | text |  |
-| `pause` | `P` | text | opens the pause menu (solo, practice, free play) |
+| `pause` | `P` | text | opens the pause menu (solo, practice, free play); over an online match, the menu that never stops it |
+| `online` | `O` | text | opens online play from the attract or insert coin screen; between rounds of an online match, says the chosen emote |
 
 Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 
@@ -247,7 +248,7 @@ Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftsh
 | `disconnect_action` | `pause` | pause \| continue | what a match does when a player's controller disconnects |
 | `gamepad_fire` | `a,b,x,y,leftshoulder,rightshoulder` | text | buttons that launch a needle |
 | `gamepad_start` | `start` | text | button that joins / starts |
-| `gamepad_coin` | `back` | text | button that inserts a coin, or none |
+| `gamepad_coin` | `back` | text | button that inserts a coin, or none; on free play back opens online play instead |
 | `p1_gamepad` | (empty) | text | controller GUID per station, used when assignment = fixed |
 | `p2_gamepad` | (empty) | text |  |
 | `p3_gamepad` | (empty) | text |  |
@@ -274,6 +275,7 @@ Online play goes through a relay server (docs/ONLINE.md).
 | Key | Default | Valid | Meaning |
 |---|---|---|---|
 | `server` | (empty) | text | relay host or host:port (port 47100 when left out); empty = the built-in relay |
+| `name` | (empty) | text | your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4 |
 
 A value that is not `host`, `host:port`, `[ipv6]` or `[ipv6]:port` is reported by the online menu
 and online play stays off until it is fixed. A build made without a built-in relay

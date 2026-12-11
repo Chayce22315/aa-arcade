@@ -80,7 +80,7 @@ void drawArcade(const ScreenContext& c) {
     case arcade::ArcadeState::OnlineLobby: drawOnlineLobby(c); break;
     }
     drawAchievementToasts(c);
-    creditLine(c);
+    if (!a.inOnline()) creditLine(c); // online is free play: credits wait for the next local game
     exitHint(c);
     if (c.touchUi) {
         if (a.state() == arcade::ArcadeState::Attract || a.state() == arcade::ArcadeState::InsertCoin) cornerButton(c, true);

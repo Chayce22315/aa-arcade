@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "arcade/DeterminismGate.hpp"
+#include "arcade/OnlineLinks.hpp"
 #include "collision/Collision.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/App.hpp"
@@ -1400,6 +1401,182 @@ void SelfTest::build() {
         check(A().highScores().serialize() == records->scores, "high scores changed");
         return true;
     });
+
+    // --- 1.2.1: online play - the menu, your name, a wrong code, a room with a friend (a second
+    // device in this process: the relay over a simulated network, 80 ms and 5 % loss), a CPU seat,
+    // the vote, a linked match with emotes, and what it counts. The network runs on simulation
+    // ticks, so nothing here depends on the clock or the date.
+    struct OnlineRecords {
+        std::string scores;
+        std::string replay;
+    };
+    auto onlineRecords = std::make_shared<OnlineRecords>();
+    auto O = [this]() -> arcade::OnlinePlay& { return app_.onlinePlay(); };
+    auto loopback = [O]() { return dynamic_cast<arcade::LoopbackLink*>(O().link()); };
+    // Selects the row with this label with the menu keys, then presses `key` on it.
+    const auto onlineRow = [this, O](std::string label, SDL_Scancode key) {
+        auto pressed = std::make_shared<int>(0);
+        return [this, O, label, key, pressed] {
+            if (*pressed > 0) return ++*pressed > 3;
+            if (tick_ % 3 != 0) return false;
+            const auto& page = O().menu();
+            int target = -1;
+            for (std::size_t i = 0; i < page.items().size(); ++i)
+                if (page.items()[i].label == label) target = static_cast<int>(i);
+            check(target >= 0, "no " + label + " row");
+            if (target < 0) return true;
+            if (page.selected() == target) {
+                tapKey(key);
+                *pressed = 1;
+            } else {
+                tapKey(target > page.selected() ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+            }
+            return false;
+        };
+    };
+    const auto typeOnline = [this](std::vector<SDL_Scancode> keys) {
+        auto n = std::make_shared<std::size_t>(0);
+        return [this, keys, n] {
+            if (*n >= keys.size()) return true;
+            if (tick_ % 4 == 0) tapKey(keys[(*n)++]);
+            return false;
+        };
+    };
+    add("online: note the records", once([A, onlineRecords] {
+        onlineRecords->scores = A().highScores().serialize();
+        const auto& r = A().replay(gameplay::ModeId::Battle);
+        onlineRecords->replay = r ? r->serialize() : std::string();
+    }));
+    add("online: a relay in this process, and a friend who joins the room", once([this, O] {
+        O().setLinkFactory([this](const arcade::OnlineSetup& setup, std::string&) -> std::unique_ptr<arcade::OnlineLink> {
+            arcade::LoopbackLink::Options o;
+            o.conditions = {80.0, 10.0, 0.05};
+            o.role = arcade::LoopbackLink::FriendRole::Join;
+            o.build = setup.build;
+            o.seed = 4242;
+            o.hostConfig = app_.arcadeMachine().configFor(gameplay::ModeId::Battle);
+            return std::make_unique<arcade::LoopbackLink>(o, app_.onlinePlay().levels());
+        });
+    }));
+    add("online: O on attract", taps(SDL_SCANCODE_O, 1));
+    waitFor("online: the online menu opens, with the lobby music", [A, O] {
+        return O().page() == arcade::OnlinePage::Menu && A().state() == ArcadeState::OnlineMenu && A().musicCue().scene == audio::MusicScene::Lobby;
+    }, 5);
+    add("online: its rows", [this, O, labels] {
+        check(labels(O().menu()) == "host a room, join a room, your name, back", "rows: " + labels(O().menu()));
+        check(!O().setupProblem().has_value(), "the loopback relay is not set up");
+        return true;
+    });
+    add("online: let it draw", settle(0.4));
+    shot("41_online_menu");
+    phoneShot("41_online_menu_phone");
+
+    add("online: your name", onlineRow("your name", SDL_SCANCODE_RETURN));
+    waitFor("online: the name page", [O] { return O().page() == arcade::OnlinePage::Name; }, 5);
+    add("online: type SPIN", typeOnline({SDL_SCANCODE_S, SDL_SCANCODE_P, SDL_SCANCODE_I, SDL_SCANCODE_N}));
+    waitFor("online: SPIN typed", [O] { return O().entry() == "SPIN"; }, 5);
+    add("online: left wraps to done", taps(SDL_SCANCODE_LEFT, 1));
+    add("online: done", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("online: the name is kept in the settings", [this, O] {
+        return O().page() == arcade::OnlinePage::Menu && app_.settings_.online.name == "SPIN" && O().setup().name == "SPIN";
+    }, 5);
+
+    add("online: join a room", onlineRow("join a room", SDL_SCANCODE_RETURN));
+    waitFor("online: the code page", [O] { return O().page() == arcade::OnlinePage::Code; }, 5);
+    add("online: type a code no room has", typeOnline({SDL_SCANCODE_B, SDL_SCANCODE_C, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H}));
+    waitFor("online: six letters, the cursor on join", [O] {
+        return O().entry() == "BCDFGH" && O().keys()[static_cast<std::size_t>(O().keyCursor())].action == arcade::KeyAction::Done;
+    }, 5);
+    add("online: join", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("online: the relay says there is no such room", [O] {
+        return O().page() == arcade::OnlinePage::Code && O().banner() && O().banner()->text == "no room with that code";
+    }, 15);
+    add("online: let it draw", settle(0.3));
+    shot("42_code_entry");
+    phoneShot("42_code_entry_phone");
+    add("online: back erases, then leaves the code page", taps(SDL_SCANCODE_BACKSPACE, 7));
+    waitFor("online: the online menu again", [O] { return O().page() == arcade::OnlinePage::Menu; }, 5);
+
+    add("online: host a room", onlineRow("host a room", SDL_SCANCODE_RETURN));
+    waitFor("online: the room is open", [A, O] {
+        return O().page() == arcade::OnlinePage::Lobby && A().state() == ArcadeState::OnlineLobby && O().hosting() && O().roomCode().size() == net::kCodeLength;
+    }, 15);
+    waitFor("online: the friend joins with the code", [O] { return O().client() && O().client()->roster().humans() == 2 && O().seatName(1) == "FRIEND"; }, 15);
+    add("online: a CPU in seat 3 (right on its row)", onlineRow("P3", SDL_SCANCODE_RIGHT));
+    waitFor("online: seat 3 is a CPU", [O] { return O().client()->roster().seats[2].kind == net::SeatKind::Cpu; }, 5);
+    add("online: vote", onlineRow("vote", SDL_SCANCODE_RETURN));
+    waitFor("online: everyone is ready", [O] { return O().client()->roster().seats[0].ready && O().client()->roster().allReady(); }, 10);
+    waitFor("online: a ping to the friend (the lobby pings once a second)", [O] { return O().pingMs(1).has_value(); }, 5);
+    add("online: the lobby shows the room", [this, O] {
+        check(O().seatName(0) == "SPIN", "seat 1 is " + std::string(O().seatName(0)));
+        return true;
+    });
+    add("online: let it draw", settle(0.4));
+    shot("43_online_lobby");
+    phoneShot("43_online_lobby_phone");
+
+    add("online: start", onlineRow("start", SDL_SCANCODE_RETURN));
+    waitFor("online: the linked match runs", [A, O] {
+        return O().page() == arcade::OnlinePage::Match && A().state() == ArcadeState::Playing && A().linked() && A().lineup().humans == 1 &&
+               A().lineup().seats[0] == players::SeatKind::Human && A().lineup().seats[1] == players::SeatKind::Remote &&
+               A().lineup().seats[2] == players::SeatKind::Bot;
+    }, 10);
+    add("online: it never pauses (P opens the live menu)", taps(SDL_SCANCODE_P, 1));
+    waitFor("online: the live menu is open", [this] { return app_.pauseMenu().isOpen() && app_.pauseMenu().context().live; }, 5);
+    add("online: the match runs on under it", [this, M] {
+        frozenTick_ = M()->tickCount();
+        return true;
+    });
+    add("online: a moment", settle(0.5));
+    add("online: still running", [this, M] {
+        check(M()->tickCount() > frozenTick_, "the online match stopped for the menu");
+        return true;
+    });
+    add("online: resume closes the menu", taps(SDL_SCANCODE_P, 1));
+    waitFor("online: the menu is closed", [this] { return !app_.pauseMenu().isOpen(); }, 5);
+    auto played = std::make_shared<bool>(false);
+    waitFor("online: round 1 plays, then ends (between rounds)", [this, M, O, played] {
+        drive({P::Spam, P::Idle, P::Idle, P::Idle});
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) *played = true;
+        return *played && O().emotesBetweenRounds();
+    }, 120);
+    add("online: right picks \"nice!\"", taps(SDL_SCANCODE_RIGHT, 1));
+    add("online: O says it", taps(SDL_SCANCODE_O, 1));
+    waitFor("online: it pops over this lane", [O] {
+        for (const auto& p : O().emotePops())
+            if (p.station == 0 && p.emote == net::Emote::Wow) return true;
+        return false;
+    }, 3);
+    add("online: let it draw", settle(0.2));
+    shot("44_online_match");
+    phoneShot("44_online_match_phone");
+    waitFor("online: play it out", [this, O] {
+        drive({P::Spam, P::Idle, P::Idle, P::Idle});
+        return O().page() == arcade::OnlinePage::Results;
+    }, 400);
+    waitFor("online: the friend's match is over too", [loopback] { return loopback() && loopback()->friendOver(); }, 20);
+    add("online: both devices ended on the same state, and it counted", [this, A, M, O, loopback, onlineRecords] {
+        const auto mine = O().lastMatchHash();
+        const auto theirs = loopback()->friendHash();
+        check(mine.has_value() && theirs.has_value() && *mine == *theirs,
+              std::format("hashes {:x} and {:x}", mine.value_or(0), theirs.value_or(0)));
+        check(M() && M()->phase() == gameplay::MatchPhase::Over, "the match is not over");
+        check(A().state() == ArcadeState::GameOver && A().linked(), "not on the online results");
+        check(O().matchCounted(), "the match did not count");
+        check(A().progress().earned(arcade::Achievement::LongDistance), "long distance not earned");
+        check(A().highScores().serialize() == onlineRecords->scores, "an online match changed the high scores");
+        const auto& r = A().replay(gameplay::ModeId::Battle);
+        check((r ? r->serialize() : std::string()) == onlineRecords->replay, "an online match changed the battle replay");
+        return true;
+    });
+    add("online: let the results draw", settle(0.5));
+    shot("44_online_results");
+    add("online: leave the room", onlineRow("leave room", SDL_SCANCODE_RETURN));
+    waitFor("online: back on the online menu, the room gone", [A, O] {
+        return O().page() == arcade::OnlinePage::Menu && A().state() == ArcadeState::OnlineMenu && !A().linked() && O().client() == nullptr;
+    }, 5);
+    add("online: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("online: attract again", [A, O] { return !O().isOpen() && A().state() == ArcadeState::Attract; }, 5);
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written
