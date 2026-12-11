@@ -12,9 +12,10 @@ namespace {
 
 UIViewController* topController() {
     UIWindow* window = nil;
-    for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
+    for (id scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-        for (UIWindow* w in ((UIWindowScene*)scene).windows)
+        UIWindowScene* windowScene = scene; // id converts without a cast (-Wold-style-cast)
+        for (UIWindow* w in windowScene.windows)
             if (w.isKeyWindow) window = w;
     }
     UIViewController* vc = window.rootViewController;
