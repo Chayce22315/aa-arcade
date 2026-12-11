@@ -319,6 +319,8 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
         for (float side : {-1.0f, 1.0f}) c.r.fillRect({centre.x + side * px(c, ball * 2.0f) - px(c, 2.5f), y - px(c, ball), px(c, 5.0f), px(c, ball * 2.0f)}, fg.withAlpha(0.7f));
     }
     if (left > 0 && f.twinArmed()) c.r.ring({centre.x, centre.y - px(c, L)}, px(c, ball), px(c, 1.6f), fg.withAlpha(0.55f));
+    // Christmas: a holly wreath with ornaments around the core of a Christmas match.
+    if (m.config().christmas) drawWreath(c, centre, core + px(c, 6.0f), 1.0f);
     // Gold: a gold halo around the core that shrinks away with the time left.
     if (f.gold(now)) {
         const double goldLeft = ticksToSeconds(now, f.goldUntilTick());
@@ -485,7 +487,8 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
         drawStationStatus(c, s, "on fire!", fireColor(c), 28);
     } else if (f.lastClaim() && now >= f.lastClaimTick() &&
                static_cast<double>(now - f.lastClaimTick()) * geom::kTickSeconds < 0.9) {
-        drawStationStatus(c, s, powerupLabel(*f.lastClaim()), colors::kWhite, 26);
+        const std::string label = powerupLabel(*f.lastClaim());
+        drawStationStatus(c, s, f.lastClaimWasPresent() ? "present: " + label : label, colors::kWhite, 26);
     }
     // A close call pops up next to the circle (no numbers: scores stay hidden till the round ends).
     if (p->closeCallTick > 0 && now >= p->closeCallTick && f.status() == gameplay::FieldStatus::Playing) {

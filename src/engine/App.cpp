@@ -87,7 +87,7 @@ bool App::touchUi() const { return platform::kMobile; }
 
 input::TouchContext App::touchContext() const {
     input::TouchContext c;
-    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen()) {
+    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen() || adventMenu_.isOpen()) {
         c.screen = input::TouchScreen::Ignore;
         return c;
     }
@@ -191,6 +191,8 @@ void App::pumpEvents() {
                     service_->back();
                 } else if (practiceMenu_.isOpen()) {
                     practiceMenu_.back();
+                } else if (adventMenu_.isOpen()) {
+                    adventMenu_.back();
                 } else if (pause_.isOpen()) {
                     pause_.back();
                 } else if (arcade_ && arcade_->state() == arcade::ArcadeState::Playing && arcade_->pauseAllowed()) {
@@ -215,6 +217,13 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_P && (e.key.mod & SDL_KMOD_SHIFT) != 0 && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() &&
                 service_ && !service_->isOpen() && !practiceMenu_.isOpen() && arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
                 openPractice();
+                break;
+            }
+            // Desktop: C on the attract screen opens the advent calendar during the Christmas event (free play).
+            if (e.key.scancode == SDL_SCANCODE_C && (e.key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT)) == 0 && !e.key.repeat && arcade_ &&
+                editor_ && !editor_->isOpen() && service_ && !service_->isOpen() && !practiceMenu_.isOpen() && !adventMenu_.isOpen() &&
+                adventAvailable()) {
+                openAdvent();
                 break;
             }
             input_.handleEvent(e);
@@ -267,7 +276,10 @@ void App::tick(std::uint64_t tickEndNs) {
     ++ticks_;
     clockSeconds_ += dt;
     input::TickInput in = input_.drain(tickEndNs);
-    if (ticks_ % static_cast<std::uint64_t>(gameplay::geom::kTickRate) == 1) arcade_->setToday(localIsoDate()); // today's tables roll over at midnight
+    if (ticks_ % static_cast<std::uint64_t>(gameplay::geom::kTickRate) == 1) {
+        arcade_->setToday(localIsoDate()); // today's tables roll over at midnight
+        updateEvents();                    // and the Christmas event starts and ends with the date
+    }
     for (int s : in.stationsLost) arcade_->stationDisconnected(s);
     for (int s : in.stationsRestored) arcade_->stationReconnected(s);
 
@@ -281,6 +293,8 @@ void App::tick(std::uint64_t tickEndNs) {
             editor_->update(in, dt);
         } else if (practiceMenu_.isOpen()) {
             updatePracticeMenu(in, dt);
+        } else if (adventMenu_.isOpen()) {
+            updateAdventMenu(in, dt);
         } else if (pause_.isOpen()) {
             updatePauseMenu(in, dt);
         } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Options)]) {
@@ -306,6 +320,8 @@ void App::tick(std::uint64_t tickEndNs) {
             lastPractice_.slowMotion = arcade_->practice().slowMotion;
             practiceMenu_.open(lastPractice_, practicePacks(), arcade_->practiceSessionStats());
         }
+        // A door of the advent calendar is over (or was left): the calendar comes back on that door.
+        if (auto r = arcade_->takeAdventEnded()) adventMenu_.open(arcade_->adventDoorsOpen(), r->door);
     }
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
@@ -368,7 +384,7 @@ void App::updateGameServices() {
     // Signs in once, on attract with no menu open: the service's sign-in screen never covers a match.
     // Never in the self-test, whose screenshots must not get a system prompt over them.
     if (!gameSignInStarted_ && !options_.selftest && arcade_->state() == arcade::ArcadeState::Attract && !service_->isOpen() &&
-        !editor_->isOpen() && !practiceMenu_.isOpen()) {
+        !editor_->isOpen() && !practiceMenu_.isOpen() && !adventMenu_.isOpen()) {
         gameSignInStarted_ = true;
         gameServices_->authenticate(SDL_GetPointerProperty(SDL_GetWindowProperties(display_.window()), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr));
     }
@@ -383,11 +399,13 @@ void App::updateGameServices() {
 void App::drawFrame(double subTick) {
     // The menus preview a theme before it is saved: the service menu's pickers, the pause menu's row.
     const render::ThemeId theme = service_->isOpen() ? service_->previewTheme()
-                                  : pause_.isOpen()  ? arcade_->resolveTheme(pause_.settings().appearance.theme)
+                                  : pause_.isOpen()  ? arcade_->drawnTheme(pause_.settings().appearance)
                                                      : arcade_->theme();
     renderer_->setTheme(&render::theme(theme));
     renderer_->begin(render::colors::kBlack);
-    menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_);
+    // Christmas: snow over the attract loop and behind the lanes, whatever the theme (none in the menus).
+    const bool snow = arcade_->christmasActive() && !service_->isOpen() && !(editor_->isOpen() && !editor_->testPlaying());
+    menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_, snow);
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
     } else if (editor_->isOpen() && !editor_->testPlaying()) {
@@ -397,6 +415,8 @@ void App::drawFrame(double subTick) {
                                 textures_.flame(), touchUi()};
         if (practiceMenu_.isOpen())
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
+        else if (adventMenu_.isOpen())
+            menus::drawAdventCalendar(ctx, adventMenu_, adventHits_);
         else if (pause_.isOpen())
             menus::drawPaused(ctx, pause_, pauseHits_);
         else
@@ -486,6 +506,80 @@ void App::openPractice() {
     audio_.play(audio::SoundId::MenuSelect);
 }
 
+void App::updateEvents(std::optional<std::string> date) {
+    const std::string today = date ? *date : localIsoDate();
+    const bool christmas = arcade::christmasActive(settings_.events.christmas, today);
+    const int doors = arcade::adventDoorsOpen(settings_.events.christmas, today);
+    // Only changes reach the machine, so a test hook that switched the event stays as it set it.
+    if (eventChristmas_ != christmas) {
+        if (eventChristmas_ || christmas) log::info("events: christmas {}", christmas ? "on" : "off");
+        eventChristmas_ = christmas;
+        arcade_->setChristmasActive(christmas);
+    }
+    if (eventDoors_ != doors) {
+        eventDoors_ = doors;
+        arcade_->setAdventDoorsOpen(doors);
+    }
+    if (adventMenu_.isOpen()) {
+        adventMenu_.setDoorsOpen(arcade_->adventDoorsOpen());
+        if (!arcade_->christmasActive()) adventMenu_.close(); // the event ended while it was up
+    }
+}
+
+// The advent calendar is a free game, like practice: from the title, on free play, while the event runs.
+bool App::adventAvailable() const {
+    return arcade_ && arcade_->christmasActive() && arcade_->adventDoorsOpen() > 0 && arcade_->state() == arcade::ArcadeState::Attract &&
+           settings_.arcade.freePlay;
+}
+
+void App::openAdvent() {
+    if (service_->isOpen()) service_->back(); // the calendar is a screen of its own
+    if (!adventAvailable()) return;
+    adventMenu_.open(arcade_->adventDoorsOpen());
+    audio_.play(audio::SoundId::Sleigh);
+}
+
+void App::updateAdventMenu(const input::TickInput& in, double dt) {
+    adventMenu_.update(dt);
+    arcade_->tickToasts(dt); // pop-ups from the last door keep playing over the calendar
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(adventHits_, tx * layout_.width, ty * layout_.height)) {
+            if (hit->first < 0) adventMenu_.back();
+            else adventMenu_.tapSlot(hit->first);
+        }
+    if (pressed(input::Action::MenuUp)) adventMenu_.move(0, -1);
+    if (pressed(input::Action::MenuDown)) adventMenu_.move(0, 1);
+    if (pressed(input::Action::MenuLeft)) adventMenu_.move(-1, 0);
+    if (pressed(input::Action::MenuRight)) adventMenu_.move(1, 0);
+    if (pressed(input::Action::MenuSelect)) adventMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) adventMenu_.back();
+    // A station's buttons: left / right walk the doors, fire or start plays.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) adventMenu_.step(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) adventMenu_.step(1);
+        if (!nav && (st[static_cast<std::size_t>(input::Action::Fire)] || st[static_cast<std::size_t>(input::Action::Start)])) adventMenu_.select();
+    }
+    for (const arcade::AdventMenuAction& a : adventMenu_.takeEvents()) {
+        switch (a.type) {
+        case arcade::AdventMenuEvent::Play:
+            audio_.play(a.sound);
+            if (arcade_->startAdvent(a.door)) {
+                adventMenu_.close();
+                return;
+            }
+            log::warn("advent: door {} cannot start", a.door);
+            break;
+        case arcade::AdventMenuEvent::Close:
+            adventMenu_.close();
+            audio_.play(a.sound);
+            return;
+        case arcade::AdventMenuEvent::Sound: audio_.play(a.sound); break;
+        }
+    }
+}
+
 // Every pack practice can pick: the built-in one, then the saved ones, each with its stage count.
 std::vector<arcade::PracticePack> App::practicePacks() {
     std::vector<std::string> files{"starter"};
@@ -556,6 +650,7 @@ void App::openPauseMenu() {
         const auto t = static_cast<render::ThemeId>(i);
         if (arcade_->progress().themeAvailable(t, arcade_->christmasActive())) c.themes.push_back(t);
     }
+    c.eventLooks = arcade_->eventLooks(settings_.appearance);
     if (c.practice) {
         c.aimGuide = arcade_->practice().aimGuide;
         c.slowMotion = arcade_->practice().slowMotion;

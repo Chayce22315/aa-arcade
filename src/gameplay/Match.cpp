@@ -25,6 +25,9 @@ Match::Match(const MatchConfig& config, const std::vector<ParticipantSpec>& part
     fieldConfig_.chainWindowTicks = static_cast<int>(std::lround(config_.fireChainWindow * geom::kTickRate));
     // A heat ring does nothing without the fire meter, so rounds never get one then.
     if (!config_.fireMeter) std::erase(config_.powerups, PowerupKind::Heat);
+    std::erase(config_.powerups, PowerupKind::Present); // never enabled directly: the event adds it
+    ringKinds_ = config_.powerups;
+    if (config_.christmas && !config_.powerups.empty()) ringKinds_.push_back(PowerupKind::Present);
     for (const ParticipantSpec& spec : participants) {
         if (spec.station < 0 || spec.station >= kMaxStations) continue;
         auto& slot = participants_[static_cast<std::size_t>(spec.station)];
@@ -98,23 +101,40 @@ FieldConfig Match::roundFieldConfig(Mutator m) const {
     return fc;
 }
 
+std::vector<PowerupKind> Match::presentContents(std::uint32_t seed, int round, const std::vector<PowerupKind>& enabled, int count) {
+    std::vector<PowerupKind> pool;
+    for (PowerupKind k : enabled)
+        if (k != PowerupKind::Present && !contains(pool, k)) pool.push_back(k);
+    std::vector<PowerupKind> out;
+    if (pool.empty() || count <= 0) return out;
+    // Its own stream (not the level script's or the junk's), so presents never move anything else.
+    scripting::Pcg32 rng((static_cast<std::uint64_t>(seed) << 20) ^ (static_cast<std::uint64_t>(std::max(0, round)) << 4) ^ 0xC0FFEEU,
+                         std::uint64_t{0x9E3779B97F4A7C15U});
+    for (int i = 0; i < count; ++i) out.push_back(pool[rng.next() % static_cast<std::uint32_t>(pool.size())]);
+    return out;
+}
+
 void Match::prepareRound() {
     // Powerup rings in normal rounds only: sudden death is decided by skill alone.
     static const std::vector<PowerupKind> kNone;
     // Boss rounds: the provider's boss level when it has one, else an ordinary round with no rings.
     boss_ = config_.mode.bossRounds && !suddenDeath_ && round_ % kBossEvery == 0;
     std::optional<LevelDef> bossLevel = boss_ ? levels_->bossLevel(round_, config_.seed) : std::nullopt;
-    level_ = bossLevel ? std::move(*bossLevel) : levels_->level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : config_.powerups);
+    level_ = bossLevel ? std::move(*bossLevel) : levels_->level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : ringKinds_);
     if (boss_) level_.pickups.clear();
     level_.round = round_;
     level_.junk = 0;
-    std::erase_if(level_.pickups, [&](const Pickup& p) { return suddenDeath_ || !contains(config_.powerups, p.kind); });
+    std::erase_if(level_.pickups, [&](const Pickup& p) { return suddenDeath_ || !contains(ringKinds_, p.kind); });
+    const auto presents = std::count_if(level_.pickups.begin(), level_.pickups.end(), [](const Pickup& p) { return p.kind == PowerupKind::Present; });
+    const std::vector<PowerupKind> inside = presents > 0 ? presentContents(config_.seed, round_, config_.powerups, static_cast<int>(presents))
+                                                         : std::vector<PowerupKind>{};
 
     // Chaos: one mutator for every station, kept only if the round stays playable with it.
     mutator_ = config_.mode.mutators && !suddenDeath_ ? rollMutator(config_.seed, round_) : Mutator::None;
     FieldConfig fieldConfig = roundFieldConfig(mutator_);
     LevelLimits limits = defaultLimits();
     limits.powerups.assign(kAllPowerups.begin(), kAllPowerups.end());
+    limits.powerups.push_back(PowerupKind::Present);
     limits.minSeparation = fieldConfig.minSeparation;
     double rotationScale = config_.rotationScale;
     switch (mutator_) {
@@ -182,6 +202,7 @@ void Match::prepareRound() {
             }
             pending = 0;
             f.begin(mine, fieldConfig);
+            if (!inside.empty()) f.fillPresents(inside);
             f.setCombo(suddenDeath_ ? 0 : p->carriedCombo);
         } else {
             f.reset();
@@ -294,6 +315,10 @@ void Match::tick(const std::array<int, kMaxStations>& fireRequests) {
                 sendJunk(s, 1);
         }
         p->bestCombo = std::max(p->bestCombo, f.combo());
+        for (PowerupKind inside : f.takePresents()) {
+            ++p->presentsOpened;
+            emit(MatchEventType::PresentOpened, s, static_cast<int>(inside));
+        }
         for (PowerupKind kind : f.takeClaims()) {
             ++p->powerupsClaimed;
             p->roundPoints += boosted(scoring::powerupPoints(round_), s, false);
@@ -704,6 +729,27 @@ void Match::newRingsForTest(int station) {
     armed.magnet = true;
     armed.twin = true;
     f.restoreCarry(armed, tick_);
+}
+
+void Match::presentForTest(int station) {
+    if (station < 0 || station >= kMaxStations || !participants_[static_cast<std::size_t>(station)]) return;
+    if (!contains(ringKinds_, PowerupKind::Present)) return;
+    Playfield& f = fields_[static_cast<std::size_t>(station)];
+    if (f.status() != FieldStatus::Playing) return;
+    const auto inside = presentContents(config_.seed, round_, config_.powerups, 1);
+    if (inside.empty()) return;
+    const auto clearance = [&f](double a) {
+        double c = geom::kPi;
+        for (double n : f.attachedAngles()) c = std::min(c, collision::angularDistance(a, n));
+        for (const PickupState& p : f.pickups()) c = std::min(c, collision::angularDistance(a, p.pickup.angle));
+        return c;
+    };
+    double best = 0.0;
+    for (int i = 0; i < 72; ++i) {
+        const double a = geom::kTwoPi * i / 72.0;
+        if (clearance(a) > clearance(best)) best = a;
+    }
+    f.addPickupForTest({best, PowerupKind::Present}, inside.front());
 }
 
 void Match::skipToRoundForTest(int round) {

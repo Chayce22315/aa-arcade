@@ -1,5 +1,6 @@
 #pragma once
 
+#include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
@@ -25,8 +26,9 @@ void drawArcade(const ScreenContext& ctx);
 
 // Themes and needle skins (docs/RULES.md "Themes and needle skins"), in screens/Appearance.cpp.
 // The renderer's theme's backdrop, drawn right after Renderer2D::begin, and its overlay (phosphor
-// scanlines), drawn last. Both are in the theme's final colours.
-void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& layout, double time);
+// scanlines), drawn last. Both are in the theme's final colours. eventSnow: the Christmas event's snow
+// falls over a theme that has none of its own.
+void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& layout, double time, bool eventSnow = false);
 void drawThemeOverlay(render::Renderer2D& r, const render::ScreenLayout& layout);
 // One needle from a circle's centre to its ball at `tip`, in a skin (screen pixels). col is the plain
 // needle colour; a skin's own colour replaces plain white, station accents and the crown rainbow stay.
@@ -48,5 +50,8 @@ using arcade::hitRow;
 void drawPaused(const ScreenContext& ctx, const arcade::PauseMenu& menu, MenuHits& hits);
 // Practice mode's setup screen (screens/Practice.cpp).
 void drawPracticeSetup(const ScreenContext& ctx, const arcade::PracticeMenu& menu, MenuHits& hits);
+// The Christmas advent calendar (screens/Advent.cpp): hits get one entry per door (index = its slot)
+// and one for the back button (index = -1).
+void drawAdventCalendar(const ScreenContext& ctx, const arcade::AdventMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

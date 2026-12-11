@@ -53,6 +53,7 @@ struct FlyingNeedle {
 struct PickupState {
     Pickup pickup;
     bool claimed = false;
+    PowerupKind contents = PowerupKind::Shield; // a present: the ring it opens into (the match fills it in)
 };
 
 // A needle burnt away (by a fire needle or a purge), kept briefly for the burst effect.
@@ -136,7 +137,10 @@ public:
     bool magnetArmed() const { return magnet_; }           // the next needle to land slides to its gap's middle
     bool twinArmed() const { return twin_; }               // the next needle to land sticks a twin opposite
     // Self-test: puts a ring on this circle (shot 31 shows the new rings).
-    void addPickupForTest(const Pickup& p) { pickups_.push_back({p, false}); }
+    void addPickupForTest(const Pickup& p, PowerupKind contents = PowerupKind::Shield) { pickups_.push_back({p, false, contents}); }
+    // Christmas: what this round's presents open into, in ring order (the match draws it once for every
+    // station). Rings that are not presents are skipped; extra entries are ignored.
+    void fillPresents(const std::vector<PowerupKind>& contents);
     // SPINDLE buff: touches bounce back like an unbreakable shield (the needle returns to the queue).
     void setUntouchable(bool on) { untouchable_ = on; }
     bool untouchable() const { return untouchable_; }
@@ -146,8 +150,9 @@ public:
     void restoreCarry(const PowerCarry& carry, std::uint64_t tick);
     bool gold(std::uint64_t tick) const { return goldUntil_ > tick; }
     std::uint64_t goldUntilTick() const { return goldUntil_; }
-    std::optional<PowerupKind> lastClaim() const { return lastClaim_; }
+    std::optional<PowerupKind> lastClaim() const { return lastClaim_; } // a present: what it opened into
     std::uint64_t lastClaimTick() const { return lastClaimTick_; }
+    bool lastClaimWasPresent() const { return lastClaimPresent_; }
     std::uint64_t shieldBreakTick() const { return shieldBreakTick_; }
     int claimedThisRound() const { return claimed_; }
 
@@ -169,7 +174,9 @@ public:
     std::uint32_t revision() const { return revision_; }
 
     // Claims, shield breaks, ignitions and burns since the last call (the match turns them into events).
+    // A present claims what it opened into; takePresents() lists those contents once more.
     std::vector<PowerupKind> takeClaims();
+    std::vector<PowerupKind> takePresents();
     // How each needle that stuck since the last call landed (the match turns them into points).
     std::vector<scoring::Placement> takePlacements();
     int takeShieldBreaks();
@@ -223,8 +230,10 @@ private:
     int claimed_ = 0;
     std::optional<PowerupKind> lastClaim_;
     std::uint64_t lastClaimTick_ = 0;
+    bool lastClaimPresent_ = false;
     std::uint64_t shieldBreakTick_ = 0;
     std::vector<PowerupKind> newClaims_;
+    std::vector<PowerupKind> newPresents_;
     int newShieldBreaks_ = 0;
 
     int combo_ = 0;

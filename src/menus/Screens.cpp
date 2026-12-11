@@ -57,6 +57,7 @@ void drawArcade(const ScreenContext& c) {
             break;
         case arcade::AttractPage::HighScores: drawHighScores(c); break;
         case arcade::AttractPage::Stats: drawStats(c); break;
+        case arcade::AttractPage::Holidays: drawHolidays(c); break;
         }
         break;
     case arcade::ArcadeState::InsertCoin: drawInsertCoin(c); break;
@@ -65,6 +66,7 @@ void drawArcade(const ScreenContext& c) {
         dividers(c);
         if (const gameplay::Match* m = a.match()) drawMatch(c, *m, false);
         if (a.practicing()) drawPracticePanel(c);
+        if (a.adventPlaying()) drawAdventPanel(c);
         if (a.pausedForDisconnect()) drawDisconnectOverlay(c); // the pause menu draws itself (App)
         break;
     case arcade::ArcadeState::Initials:

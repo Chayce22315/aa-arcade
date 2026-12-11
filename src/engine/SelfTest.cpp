@@ -43,6 +43,10 @@ config::Settings SelfTest::adjustSettings(config::Settings s) {
     s.display.fullscreen = config::FullscreenMode::Windowed;
     s.display.resolution = config::Resolution{false, 1280, 720};
     s.display.vsync = false;
+    // Christmas is pinned off whatever the date: only the Christmas steps switch it on (test hook), and
+    // the looks count as picked, so an unpicked cabinet does not dress up for the event.
+    s.events.christmas = config::EventSwitch::Off;
+    s.appearance.picked = true;
     return s;
 }
 
@@ -1398,6 +1402,135 @@ void SelfTest::build() {
         check(A().bookkeeping() == records->books, "bookkeeping changed");
         check(A().progress().serialize() == records->progress, "progress changed");
         check(A().highScores().serialize() == records->scores, "high scores changed");
+        return true;
+    });
+
+    // --- 1.2.1: Christmas (docs/RULES.md "Christmas"). Everything above ran with the event off; here the
+    // test hook switches it on with eleven advent doors open, whatever today's date is.
+    static constexpr int kDoorsOpen = 11;
+    auto triesBefore = std::make_shared<int>(0);
+    add("christmas: on (test hook), the looks never picked, eleven doors open, 3 tries", once([this, A, triesBefore] {
+        config::Settings s = app_.currentSettings();
+        *triesBefore = s.gameplay.tries;
+        s.gameplay.tries = 3; // P2 loses one in round 1 and plays on
+        s.appearance.picked = false;
+        s.appearance.theme = ThemeId::Classic;
+        s.appearance.needleSkin = NeedleSkin::Classic;
+        app_.commitSettings(s);
+        A().setChristmasActive(true);
+        A().setAdventDoorsOpen(kDoorsOpen);
+    }));
+    add("christmas: the cabinet dresses up - festive, candy canes, festive music", [this, A] {
+        check(A().theme() == ThemeId::Festive && A().needleSkin() == NeedleSkin::CandyCane,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        check(A().state() != ArcadeState::Attract || A().musicCue().scene == audio::MusicScene::Festive, "the attract music is not festive");
+        return true;
+    });
+    waitFor("christmas: the holidays card comes round", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Holidays; },
+            150);
+    add("christmas: let the greeting drop in", settle(1.6));
+    shot("39_christmas_attract");
+    phoneShot("39_christmas_attract_phone");
+    joinTwoKeyboardPlayers("christmas");
+    add("christmas: a christmas match, presents among the rings", [this, M] {
+        const gameplay::Match* m = M();
+        check(m && m->config().christmas, "the match is not a christmas one");
+        check(m && std::ranges::find(m->ringKinds(), gameplay::PowerupKind::Present) != m->ringKinds().end(), "no presents among the rings");
+        return true;
+    });
+    waitFor("christmas: round 2 under way, someone wears the crown", [this, A, M] {
+        const gameplay::Match* m = A().state() == ArcadeState::Playing ? M() : nullptr; // never the attract demo's
+        if (m && m->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, m->round() >= 2 ? P::Oracle : P::Spam, P::Idle, P::Idle});
+        return m && m->round() >= 2 && m->phase() == gameplay::MatchPhase::Playing && m->roundTime() > 0.8 && m->crownHolder() >= 0 &&
+               m->field(0).attachedAngles().size() >= 3;
+    }, 180);
+    add("christmas: a present on each circle (test hook)", once([A] {
+        if (auto* m = A().matchForTest()) {
+            m->presentForTest(0);
+            m->presentForTest(1);
+        }
+    }));
+    add("christmas: let them draw", settle(0.3));
+    add("christmas: P1's circle holds a wrapped present", [this, A, M] {
+        check(A().state() == ArcadeState::Playing && A().lineup().humans == 2, "not the players' match");
+        int presents = 0;
+        for (const auto& p : M()->field(0).pickups()) presents += p.pickup.kind == gameplay::PowerupKind::Present && !p.claimed ? 1 : 0;
+        check(presents >= 1, "no present on P1's circle");
+        return true;
+    });
+    shot("39_christmas_match");
+    phoneShot("39_christmas_match_phone");
+    // A two-player coin game cannot be paused (RULES "Pause"): both crash out instead.
+    waitFor("christmas: both crash out", [this, A] {
+        if (A().state() == ArcadeState::Playing) drive({P::Spam, P::Spam, P::Idle, P::Idle});
+        return A().state() == ArcadeState::GameOver || A().state() == ArcadeState::Initials || A().state() == ArcadeState::Attract;
+    }, 240);
+    waitFor("christmas: back to the title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 120);
+
+    // The advent calendar: a free game like practice, so free play; ten doors played before.
+    add("advent: free play", once([this] {
+        config::Settings s = app_.currentSettings();
+        s.arcade.freePlay = true;
+        app_.commitSettings(s);
+    }));
+    add("advent: doors 2 to 10 played before (quietly), all but 4 and 8 cleared", once([A] {
+        for (int d = 2; d < kDoorsOpen; ++d) (void)A().progress().recordDoor(d, 300 + 70 * d, d != 4 && d != 8);
+    }));
+    add("advent: on offer (the C key and the gear row)", [this] {
+        check(app_.adventAvailable(), "the advent calendar is not available");
+        return true;
+    });
+    add("advent: C opens the calendar", taps(SDL_SCANCODE_C, 1));
+    waitFor("advent: open on door 11, the newest", [this] { return app_.adventMenu().isOpen() && app_.adventMenu().selected() == kDoorsOpen; }, 5);
+    add("advent: let the doors come in", settle(0.8));
+    shot("40_advent");
+    phoneShot("40_advent_phone");
+    // Door 1 hangs top middle, door 11 second from the left in the fourth row: up 3, right 1.
+    add("advent: up three doors", taps(SDL_SCANCODE_UP, 3));
+    add("advent: right one door", taps(SDL_SCANCODE_RIGHT, 1));
+    add("advent: on door 1, not played yet", [this, A] {
+        check(app_.adventMenu().selected() == 1, std::format("on door {}", app_.adventMenu().selected()));
+        check(A().progress().door(1).best == 0 && !A().progress().door(1).cleared, "door 1 was played");
+        return true;
+    });
+    add("advent: enter plays door 1", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("advent: door 1 plays - P1 alone, a christmas match, three tries", [this, A, M] {
+        return A().adventPlaying() && A().adventDoor() == 1 && A().state() == ArcadeState::Playing && !app_.adventMenu().isOpen() && M() &&
+               M()->config().christmas && A().lineup().humans == 1 && A().adventTriesLeft() == 3;
+    }, 5);
+    waitFor("advent: a moment of play, two needles in (door 1 has four)", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing && M()->field(0).placed() < 2) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.2 && M()->field(0).placed() >= 2;
+    }, 30);
+    shot("40_advent_door");
+    waitFor("advent: the door is cleared, the calendar comes back on it", [this, A, M] {
+        if (A().state() == ArcadeState::Playing && M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return app_.adventMenu().isOpen() && A().state() == ArcadeState::Attract && !A().adventPlaying();
+    }, 120);
+    add("advent: door 1 is kept as cleared", [this, A] {
+        const auto d = A().progress().door(1);
+        check(d.cleared && d.best > 0, std::format("door 1: best {}, {}", d.best, d.cleared ? "cleared" : "not cleared"));
+        check(app_.adventMenu().selected() == 1, std::format("the calendar is on door {}", app_.adventMenu().selected()));
+        check(A().progress().doorsCleared() == 8, std::format("{} doors cleared", A().progress().doorsCleared()));
+        return true;
+    });
+    add("advent: let it draw", settle(0.8));
+    shot("40_advent_after");
+    add("advent: back closes it", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("advent: closed, on attract", [this, A] { return !app_.adventMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    add("christmas: over (test hook) - the looks, tries and coins as they were", once([this, A, triesBefore] {
+        A().setChristmasActive(false);
+        A().setAdventDoorsOpen(0);
+        config::Settings s = app_.currentSettings();
+        s.gameplay.tries = *triesBefore;
+        s.arcade.freePlay = false;
+        s.appearance.picked = true;
+        app_.commitSettings(s);
+    }));
+    add("christmas: classic again, no calendar", [this, A] {
+        check(A().theme() == ThemeId::Classic && A().needleSkin() == NeedleSkin::Classic,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        check(!app_.adventAvailable(), "the calendar is still on offer");
         return true;
     });
 }

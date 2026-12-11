@@ -70,6 +70,7 @@ Video output. Changes made in the service menu apply immediately.
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
 | `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch; a locked theme is drawn as classic |
 | `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures; a locked skin is drawn as classic |
+| `looks_picked` | `0` | 0 \| 1 | 1 = the theme and needle skin were picked (any picker sets it); while it is 0 the Christmas event draws festive with candy cane needles instead |
 
 `theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
 both with a live preview.
@@ -157,6 +158,17 @@ Easier to read, easier on the eyes.
 |---|---|---|---|
 | `accent_colors` | `0` | 0 \| 1 | 1 = each station gets its own colour (P1 cyan, P2 pink, P3 green, P4 orange) |
 | `reduce_flashes` | `0` | 0 \| 1 | 1 = softer fail flashes and no shaking |
+
+### [Events]
+
+Special events (RULES "Christmas"). `auto` follows this device's local date; `on` and `off` force an event.
+
+| Key | Default | Valid | Meaning |
+|---|---|---|---|
+| `christmas` | `auto` | auto \| on \| off | the Christmas event: festive looks, presents in the rings, the advent calendar. auto = 1 December to 6 January; forced on outside December, every advent door is open |
+
+Cabinets that force the event differently play different Christmas matches from the same daily code,
+since the event adds presents to the rings; cabinets on `auto` with the same date agree.
 
 ### [Modes]
 

@@ -18,6 +18,8 @@ enum class AssignmentMode { Auto, Fixed };
 enum class DisconnectAction { Pause, Continue };
 enum class LogLevelSetting { Error, Warn, Info, Debug };
 enum class RoundEndScreen { Full, Short, Off };
+// Special events (docs/SETTINGS.md "[Events]"): auto follows the device's local date, on and off force it.
+enum class EventSwitch { Auto, On, Off };
 
 struct Resolution {
     bool automatic = true;
@@ -51,6 +53,9 @@ struct Settings {
     struct Appearance {
         render::ThemeId theme = render::ThemeId::Classic;
         render::NeedleSkin needleSkin = render::NeedleSkin::Classic;
+        // Set once a theme or needle skin is picked in a menu. Until then the Christmas event dresses the
+        // cabinet in festive with candy cane needles (docs/DECISIONS.md "Event looks").
+        bool picked = false;
         bool operator==(const Appearance&) const = default;
     } appearance;
 
@@ -156,6 +161,11 @@ struct Settings {
         bool reduceFlashes = false; // softer fail flashes, no shaking
         bool operator==(const Accessibility&) const = default;
     } accessibility;
+
+    struct Events {
+        EventSwitch christmas = EventSwitch::Auto; // 1 December to 6 January by the local date
+        bool operator==(const Events&) const = default;
+    } events;
 
     struct Online {
         std::string server; // the relay, "host" or "host:port"; empty = the one built in (docs/ONLINE.md)

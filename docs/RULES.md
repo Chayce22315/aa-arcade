@@ -160,6 +160,8 @@ and the identical round conditions are untouched.
 - Bots take rings by the same rule: they only get a ring by landing a needle on it. With a twin armed
   they wait for a spot where both needles are safe (or the best there is when time runs short).
 - An armed magnet or twin is kept by the round-end safe, like a shield or a ghost.
+- During the Christmas event some rings are presents, which open into one of the switched-on rings
+  (see Christmas).
 
 ## Fire meter
 
@@ -478,6 +480,42 @@ Skins draw the needles stuck in a circle; the needle that was hit and a rival's 
 they read as such. Both are picked in the service menu's video page and the options behind the gear,
 with a live preview. A locked choice is kept in `settings.ini` but drawn as classic until it is earned.
 Themes and skins are only drawing: they change nothing in play.
+
+## Christmas
+
+From 1 December to 6 January, by the cabinet's local date, spindle holds a Christmas event. Operators
+can force it on or off (`[Events] christmas`, or "christmas event" in the service menu's game settings).
+
+- **The look.** A cabinet whose theme and needle skin were never picked wears the festive theme and
+  candy cane needles while the event runs. Picking a look anywhere (the service menu, the options
+  behind the gear, the pause menu) keeps that choice from then on, during the event and after it. Snow
+  falls over the attract screens and behind the lanes, the circles of a Christmas match wear a wreath
+  with baubles, and the crown wears a Santa hat. The attract loop adds a "happy holidays" card after the
+  title page, and the attract and insert coin music is a festive tune. With reduce flashes on the
+  baubles do not glint, the hat's pom-pom does not swing, and the greeting appears without dropping in
+  or sparkling.
+- **Presents.** In a Christmas match with rings on, some rings are presents (a red box with a bow; the
+  level script weights them to about a third of the rings). A needle that takes a present opens it into
+  one of the switched-on rings, which then works exactly as that ring; the claim label reads
+  "present: shield", and so on. What each present holds comes from the match's seed and the round (a
+  random stream of its own), so a round's presents hold the same on every station, and replays and
+  online matches play them the same. Bots take presents as they take any ring. A replay records the event
+  only when it was on, and an online match follows the host. Without the event nothing changes: no
+  presents, and the determinism fingerprints are the same as before.
+- **The advent calendar.** 25 doors, each a stage made for it (`data/packs/advent.pack`). Door N opens on
+  N December, and an open door stays playable until 6 January (on 1 to 6 January every door is open, as
+  they are whenever the event is forced on outside December).
+  - Opening it: during the event, on free play (it is a free game, like practice). C on the attract
+    screen on a desktop, or "advent calendar" in the gear menu on a phone; the holidays card says where.
+  - A door is played alone on station 1, with 3 tries: a crash ends a try, a clear ends the visit. The
+    best score and whether the door was cleared are kept per door in `progress.ini`, and a cleared door
+    gets a gold star on the calendar. When the visit is over the calendar comes back on that door.
+  - A door has no restart; quitting from the pause menu keeps the tries already finished. The calendar
+    is not a vote mode, its pack is not in practice's list, and a door records no credits, bookkeeping,
+    high scores, replays or standings.
+- **Achievements** (earned only while the event is on, kept for good): snowed in (finish a match or an
+  advent door), unwrapped (open 10 presents over the machine's lifetime), door opener (clear 5 doors) and
+  all wrapped up (clear all 25). Snowed in also unlocks the festive theme and candy cane needles for good.
 
 ## Standings
 
