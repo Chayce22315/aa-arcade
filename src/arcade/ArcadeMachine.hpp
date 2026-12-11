@@ -241,6 +241,7 @@ public:
     bool adventPlaying() const { return session_ == SoloSession::Advent; }
     int adventDoor() const { return advent_.door; }
     int adventTriesLeft() const { return advent_.triesLeft; }
+    std::int64_t adventBest() const { return advent_.best; } // this visit's best try so far
     struct AdventResult {
         int door = 0;
         bool cleared = false;   // this visit cleared it

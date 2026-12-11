@@ -74,6 +74,8 @@ public:
     void requestShutdown() override { requestQuit(0); }
     void openLevelEditor() override;
     void openPractice() override;
+    void openAdvent() override;
+    bool adventAvailable() const override;
     std::vector<std::string> packFiles() const override;
     std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
@@ -87,6 +89,10 @@ public:
     menus::LevelEditorScreen& levelEditor() { return *editor_; }
     arcade::PauseMenu& pauseMenu() { return pause_; }
     arcade::PracticeMenu& practiceMenu() { return practiceMenu_; }
+    arcade::AdventMenu& adventMenu() { return adventMenu_; }
+    // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
+    // when it changes. `date` replaces today's date (the self-test).
+    void updateEvents(std::optional<std::string> date = std::nullopt);
     const Paths& paths() const { return paths_; }
     std::uint64_t tickCount() const { return ticks_; }
     void requestQuit(int code);
@@ -115,6 +121,8 @@ private:
     void closePauseMenu();
     void updatePracticeMenu(const input::TickInput& in, double dt);
     void startPracticeFromMenu();
+    // The Christmas advent calendar (docs/RULES.md "Christmas").
+    void updateAdventMenu(const input::TickInput& in, double dt);
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     bool stationUsesPhone(int station) const; // a touch player on this phone (not a gamepad)
@@ -158,6 +166,10 @@ private:
     menus::MenuHits pauseHits_;    // where the last frame drew the menus' rows, for taps
     menus::MenuHits practiceHits_;
     arcade::PracticeSetup lastPractice_; // the setup screen opens on what was practised last
+    arcade::AdventMenu adventMenu_;
+    menus::MenuHits adventHits_;
+    std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
+    int eventDoors_ = -1;
 
     bool running_ = false;
     int exitCode_ = 0;

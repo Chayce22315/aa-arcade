@@ -233,6 +233,16 @@ void drawPowerupIcon(render::Renderer2D& r, gameplay::PowerupKind kind, Vec2 c, 
         r.fillCircle({c.x + radius * 0.4f, c.y}, radius * 0.17f, col);
         r.line({c.x - radius * 0.15f, c.y}, {c.x + radius * 0.15f, c.y}, std::max(1.0f, t * 0.6f), col.withAlpha(col.a * 0.6f));
         break;
+    case gameplay::PowerupKind::Present: { // a wrapped box: red paper, a ribbon both ways and a bow on top
+        const float b = radius * 0.42f;
+        const float top = c.y - b * 0.7f;
+        r.fillRect({c.x - b, top, 2.0f * b, b * 1.7f}, kPresentRed.withAlpha(col.a));
+        r.line({c.x, top}, {c.x, top + b * 1.7f}, std::max(1.0f, t * 0.8f), col);
+        r.line({c.x - b, top + b * 0.85f}, {c.x + b, top + b * 0.85f}, std::max(1.0f, t * 0.8f), col);
+        r.ring({c.x - b * 0.38f, top - b * 0.22f}, b * 0.3f, std::max(1.0f, t * 0.6f), col);
+        r.ring({c.x + b * 0.38f, top - b * 0.22f}, b * 0.3f, std::max(1.0f, t * 0.6f), col);
+        break;
+    }
     }
 }
 
@@ -249,6 +259,7 @@ const char* powerupBlurb(gameplay::PowerupKind kind) {
     case gameplay::PowerupKind::Ghost: return "next needle passes through";
     case gameplay::PowerupKind::Magnet: return "next needle slides to the gap's middle";
     case gameplay::PowerupKind::Twin: return "next needle sticks a twin opposite";
+    case gameplay::PowerupKind::Present: return "opens into a surprise ring";
     }
     return "";
 }
@@ -266,6 +277,7 @@ const char* powerupLabel(gameplay::PowerupKind kind) {
     case gameplay::PowerupKind::Ghost: return "ghost";
     case gameplay::PowerupKind::Magnet: return "magnet";
     case gameplay::PowerupKind::Twin: return "twin";
+    case gameplay::PowerupKind::Present: return "present";
     }
     return "";
 }
@@ -342,6 +354,57 @@ void drawCrown(const ScreenContext& c, Vec2 base, float size, Color col) {
     }
     for (Vec2 tip : {Vec2{x0, base.y - h * 0.7f}, Vec2{base.x, base.y - h}, Vec2{x1, base.y - h * 0.7f}})
         c.r.fillCircle({tip.x, tip.y - t * 0.6f}, t * 1.25f, royal ? colors::kWhite.withAlpha(col.a) : col);
+    if (c.arcade.christmasActive()) drawSantaHat(c, {base.x, base.y - h * 0.55f}, w, col.a);
+}
+
+void drawSantaHat(const ScreenContext& c, Vec2 brim, float w, float alpha) {
+    // A red cone leaning over to one side, a fur brim and a pom-pom that swings (still with reduce flashes).
+    const float swing = reduceFlashes(c) ? 0.0f : 0.06f * std::sin(static_cast<float>(c.time) * 2.4f);
+    const Vec2 tip{brim.x + w * (0.62f + swing), brim.y - w * 0.62f};
+    const float t = std::max(2.0f, w * 0.14f);
+    constexpr int kFan = 9;
+    for (int i = 0; i <= kFan; ++i) {
+        const float u = static_cast<float>(i) / kFan;
+        const Vec2 from{brim.x - w * 0.5f + w * u, brim.y};
+        const Vec2 mid{(from.x + tip.x) * 0.5f, (from.y + tip.y) * 0.5f - w * 0.06f};
+        c.r.line(from, mid, t, kSantaRed.withAlpha(alpha));
+        c.r.line(mid, tip, t * (0.4f + 0.6f * (1.0f - std::fabs(u - 0.5f))), kSantaRed.withAlpha(alpha));
+    }
+    c.r.line({brim.x - w * 0.56f, brim.y}, {brim.x + w * 0.56f, brim.y}, std::max(3.0f, w * 0.2f), colors::kWhite.withAlpha(alpha));
+    c.r.fillCircle(tip, std::max(2.5f, w * 0.13f), colors::kWhite.withAlpha(alpha));
+}
+
+void drawWreath(const ScreenContext& c, Vec2 centre, float radius, float alpha) {
+    const float t = std::max(2.0f, radius * 0.2f);
+    c.r.ring(centre, radius, t, kHollyGreen.withAlpha(0.8f * alpha));
+    constexpr int kLeaves = 16;
+    for (int i = 0; i < kLeaves; ++i) { // leaves laid around it, each tilted across the ring
+        const float a = kTau * static_cast<float>(i) / kLeaves;
+        const float in = radius - t * 0.55f, out = radius + t * 0.55f;
+        const Vec2 p0{centre.x + std::cos(a - 0.1f) * in, centre.y + std::sin(a - 0.1f) * in};
+        const Vec2 p1{centre.x + std::cos(a + 0.1f) * out, centre.y + std::sin(a + 0.1f) * out};
+        c.r.line(p0, p1, t * 0.75f, lerpColor(kHollyGreen, colors::kBlack, 0.3f).withAlpha(alpha));
+    }
+    constexpr int kOrnaments = 6;
+    const Color baubles[3] = {kSantaRed, kGold, colors::kWhite};
+    for (int i = 0; i < kOrnaments; ++i) { // baubles that glint in turn (steady with reduce flashes)
+        const float a = kTau * (static_cast<float>(i) + 0.5f) / kOrnaments;
+        const float glint = reduceFlashes(c) ? 1.0f : 0.7f + 0.3f * std::sin(static_cast<float>(c.time) * 2.5f + static_cast<float>(i) * 1.7f);
+        c.r.fillCircle({centre.x + std::cos(a) * radius, centre.y + std::sin(a) * radius}, t * 0.62f, baubles[i % 3].withAlpha(glint * alpha));
+    }
+}
+
+void drawSnow(render::Renderer2D& r, const render::ScreenLayout& l, double time, int flakes, Color col) {
+    const float s = l.scale;
+    const float span = l.height + 20.0f * s;
+    for (int i = 0; i < flakes; ++i) {
+        const float speed = kSnowSpeed * (0.5f + effectNoise(0x5E0, i));
+        const float y0 = effectNoise(0x5E1, i) * span;
+        const float y = std::fmod(y0 + static_cast<float>(time) * speed * s, span) - 10.0f * s;
+        const float x = effectNoise(0x5E2, i) * l.width + kSnowSway * s * std::sin(static_cast<float>(time) * (0.6f + effectNoise(0x5E3, i)) + static_cast<float>(i));
+        const float k = effectNoise(0x5E4, i);
+        r.fillCircle({x, y}, (kSnowMinRadius + (kSnowMaxRadius - kSnowMinRadius) * k) * s, col.withAlpha(col.a * (kSnowMinAlpha + (kSnowMaxAlpha - kSnowMinAlpha) * k)));
+    }
 }
 
 void frame(const ScreenContext& c, const Rect& r, float t, Color col) {
