@@ -95,6 +95,7 @@ MenuItem PauseMenu::toggle(std::string label, bool& ref, PauseEventType changed)
 }
 
 render::ThemeId PauseMenu::shownTheme() const {
+    if (context_.eventLooks && !edit_.appearance.picked) return render::ThemeId::Festive;
     const auto& t = context_.themes;
     return std::find(t.begin(), t.end(), edit_.appearance.theme) != t.end() ? edit_.appearance.theme : render::ThemeId::Classic;
 }
@@ -164,7 +165,10 @@ void PauseMenu::build(PausePage page) {
                 const auto at = std::find(t.begin(), t.end(), shownTheme());
                 const auto n = static_cast<std::ptrdiff_t>(t.size());
                 const std::ptrdiff_t i = at == t.end() ? 0 : ((at - t.begin()) + (dir < 0 ? n - 1 : 1)) % n;
+                // Picking keeps the needles the event drew (candy canes) instead of the stored ones.
+                if (context_.eventLooks && !edit_.appearance.picked) edit_.appearance.needleSkin = render::NeedleSkin::CandyCane;
                 edit_.appearance.theme = t[static_cast<std::size_t>(i)];
+                edit_.appearance.picked = true;
                 emit(PauseEventType::PreviewTheme, audio::SoundId::ThemeSwitch);
             };
             rows.push_back(std::move(theme));

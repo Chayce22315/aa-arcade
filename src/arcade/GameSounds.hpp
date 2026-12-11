@@ -37,6 +37,7 @@ inline audio::SoundId ringSound(gameplay::PowerupKind kind) {
     case PowerupKind::Ghost: return SoundId::RingGhost;
     case PowerupKind::Magnet: return SoundId::RingMagnet;
     case PowerupKind::Twin: return SoundId::RingTwin;
+    case PowerupKind::Present: return SoundId::RingPresent;
     }
     return SoundId::Powerup;
 }

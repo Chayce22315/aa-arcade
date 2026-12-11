@@ -130,6 +130,7 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
 
     LevelLimits limits = baseLimits;
     limits.powerups.assign(kAllPowerups.begin(), kAllPowerups.end()); // a pack may use any ring
+    limits.powerups.push_back(PowerupKind::Present);                     // (presents only show in a Christmas match)
     for (std::size_t i = 0; i < drafts.size(); ++i) {
         const Draft& d = drafts[i];
         if (!d.needles) return fail(std::format("level {} (line {}): needles is missing", i + 1, d.line));
@@ -190,6 +191,12 @@ std::string packFileName(std::string_view name) {
 
 std::optional<LevelPack> starterPack() {
     const auto text = assets::embeddedText("packs/starter.pack");
+    if (!text) return std::nullopt;
+    return parseLevelPack(*text, defaultLimits(), nullptr);
+}
+
+std::optional<LevelPack> adventPack() {
+    const auto text = assets::embeddedText("packs/advent.pack");
     if (!text) return std::nullopt;
     return parseLevelPack(*text, defaultLimits(), nullptr);
 }

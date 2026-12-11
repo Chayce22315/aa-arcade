@@ -41,6 +41,7 @@ void addField(StateHasher& h, const Playfield& f) {
         h.add(p.pickup.angle);
         h.add(static_cast<int>(p.pickup.kind));
         h.add(p.claimed);
+        if (p.pickup.kind == PowerupKind::Present) h.add(static_cast<int>(p.contents)); // Christmas matches only
     }
     h.add(f.ballRadius());
     h.add(f.minSeparation());

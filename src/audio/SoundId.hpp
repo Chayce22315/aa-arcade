@@ -72,6 +72,8 @@ enum class SoundId {
     BossRound,
     PauseOpen,
     PauseClose,
+    RingPresent, // Christmas: a present opens
+    Sleigh,      // Christmas: the holidays card and the advent calendar
     Count
 };
 enum class SoundCategory { Sfx, Ui };
@@ -149,6 +151,8 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::BossRound, "audio/boss_round.wav", SoundCategory::Sfx, "boss round"},
     {SoundId::PauseOpen, "audio/pause_open.wav", SoundCategory::Ui, "pause"},
     {SoundId::PauseClose, "audio/pause_close.wav", SoundCategory::Ui, "resume"},
+    {SoundId::RingPresent, "audio/ring_present.wav", SoundCategory::Sfx, "ring: present"},
+    {SoundId::Sleigh, "audio/sleigh.wav", SoundCategory::Ui, "sleigh bells"},
 }};
 
 } // namespace spindle::audio

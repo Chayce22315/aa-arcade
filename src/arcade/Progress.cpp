@@ -243,7 +243,44 @@ std::string Progress::serialize() const {
     for (std::size_t i = 0; i < kLookCount; ++i) out += std::format("{} = {}\n", lookKey(static_cast<Look>(i)), looks_[i] ? 1 : 0);
     out += "\n[Gauntlet]\n; the most stages anyone got through, per level pack\nbest = ";
     for (std::size_t i = 0; i < gauntlet_.size(); ++i) out += std::format("{}{}:{}", i ? ", " : "", gauntlet_[i].first, gauntlet_[i].second);
+    out += std::format("\n\n[Christmas]\n; presents opened, and each advent door played: door:best score (* = cleared)\npresents = {}\ndoors = ", presents_);
+    bool firstDoor = true;
+    for (std::size_t i = 0; i < doors_.size(); ++i) {
+        const DoorResult& d = doors_[i];
+        if (!d.cleared && d.best == 0) continue;
+        out += std::format("{}{}:{}{}", firstDoor ? "" : ", ", i + 1, d.best, d.cleared ? "*" : "");
+        firstDoor = false;
+    }
     out += "\n";
+    return out;
+}
+
+std::vector<Achievement> Progress::addPresents(int n) {
+    std::vector<Achievement> out;
+    if (n <= 0) return out;
+    presents_ += static_cast<std::uint64_t>(n);
+    if (presents_ >= static_cast<std::uint64_t>(christmas::kUnwrapped)) award(Achievement::Unwrapped, out);
+    return out;
+}
+
+Progress::DoorResult Progress::door(int door) const {
+    if (door < 1 || door > christmas::kDoors) return {};
+    return doors_[static_cast<std::size_t>(door - 1)];
+}
+
+int Progress::doorsCleared() const {
+    return static_cast<int>(std::count_if(doors_.begin(), doors_.end(), [](const DoorResult& d) { return d.cleared; }));
+}
+
+std::vector<Achievement> Progress::recordDoor(int door, std::int64_t score, bool cleared) {
+    std::vector<Achievement> out;
+    if (door < 1 || door > christmas::kDoors) return out;
+    DoorResult& d = doors_[static_cast<std::size_t>(door - 1)];
+    d.best = std::max(d.best, std::max<std::int64_t>(0, score));
+    d.cleared = d.cleared || cleared;
+    const int n = doorsCleared();
+    if (n >= christmas::kDoorOpener) award(Achievement::DoorOpener, out);
+    if (n >= christmas::kDoors) award(Achievement::AllWrappedUp, out);
     return out;
 }
 
@@ -304,6 +341,24 @@ Progress Progress::parse(const config::IniDocument& doc) {
             if (const std::size_t colon = token.rfind(':'); colon != std::string_view::npos) {
                 const auto stages = config::parseInteger(token.substr(colon + 1));
                 if (stages && *stages > 0 && *stages <= gameplay::kMaxPackLevels) p.noteGauntlet(config::trim(token.substr(0, colon)), static_cast<int>(*stages));
+            }
+            if (comma == std::string_view::npos) break;
+            rest.remove_prefix(comma + 1);
+        }
+    }
+    p.presents_ = readNumber<std::uint64_t>(doc, "Christmas", "presents");
+    if (auto doors = doc.get("Christmas", "doors")) {
+        std::string_view rest = *doors;
+        while (!rest.empty()) {
+            const std::size_t comma = rest.find(',');
+            std::string_view token = config::trim(rest.substr(0, comma));
+            const bool cleared = !token.empty() && token.back() == '*';
+            if (cleared) token.remove_suffix(1);
+            if (const std::size_t colon = token.find(':'); colon != std::string_view::npos) {
+                const auto door = config::parseInteger(config::trim(token.substr(0, colon)));
+                const auto best = config::parseInteger(config::trim(token.substr(colon + 1)));
+                if (door && best && *door >= 1 && *door <= christmas::kDoors && *best >= 0)
+                    p.doors_[static_cast<std::size_t>(*door - 1)] = {static_cast<std::int64_t>(*best), cleared};
             }
             if (comma == std::string_view::npos) break;
             rest.remove_prefix(comma + 1);

@@ -23,7 +23,10 @@ enum class PowerupKind {
     Gold,   // this station's needles score double for a few seconds
     Ghost,  // the next needle this station fires passes through everything and sticks even when it overlaps
     Magnet, // the next needle that lands slides into the middle of the gap it landed in (if that is close)
-    Twin    // the next needle that lands also sticks a twin exactly opposite it (a taken spot is a miss)
+    Twin,   // the next needle that lands also sticks a twin exactly opposite it (a taken spot is a miss)
+    // Christmas only (docs/RULES.md "Christmas"): opens into one of the enabled rings, drawn per match
+    // from its seed. Never in kAllPowerups: it cannot be switched on in [Gameplay] powerups.
+    Present
 };
 
 inline constexpr std::array<PowerupKind, 11> kAllPowerups{PowerupKind::Shield, PowerupKind::Skip,  PowerupKind::Slim,  PowerupKind::Mend,
@@ -55,10 +58,12 @@ inline constexpr double kMagnetReach = 12.0 * 3.14159265358979323846 / 180.0;
 } // namespace powerup
 
 std::string_view powerupName(PowerupKind kind);
+// Any kind's name, "present" included (level packs and the level script may place one).
 std::optional<PowerupKind> parsePowerup(std::string_view name);
 
-// "shield, skip" -> {Shield, Skip}; duplicates removed, canonical order. Unknown names are skipped
-// and appended to *unknown when given. "none" or an empty list yields no powerups.
+// "shield, skip" -> {Shield, Skip}; duplicates removed, canonical order. Unknown names (and "present",
+// which only the event adds) are skipped and appended to *unknown when given. "none" or an empty list
+// yields no powerups.
 std::vector<PowerupKind> parsePowerupList(std::string_view list, std::vector<std::string>* unknown = nullptr);
 std::string formatPowerupList(const std::vector<PowerupKind>& kinds);
 bool contains(const std::vector<PowerupKind>& kinds, PowerupKind kind);

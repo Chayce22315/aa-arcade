@@ -492,6 +492,31 @@ def pause_close() -> list[float]:
     swish = filtered_noise(337, 0.14, lambda t: 1500 + 24000 * t, 0.22, attack=0.03, release=0.06)
     return mix(a, at(0.06, b), swish)
 
+
+def jingle(seed: int, base: float) -> list[float]:
+    # one shake of sleigh bells: a few inharmonic high partials over a short metallic hiss
+    bells = [tone(lambda t, f=base * r: f, 0.16, ((1, 0.5), (2.76, 0.2), (5.4, 0.08)), attack=0.0008, release=0.06, decay=0.045)
+             for r in (1.0, 1.19, 1.47)]
+    hiss = filtered_noise(seed, 0.06, lambda t: 9000.0, 0.3, attack=0.0005, release=0.03)
+    return mix(*bells, hiss)
+
+
+def ring_present() -> list[float]:
+    # Christmas: a present ring opens: a paper rustle, a bell shake and a rising two-note chime
+    rustle = filtered_noise(347, 0.16, lambda t: 2500 + 3000 * math.sin(t * 90), 0.45, attack=0.01, release=0.05)
+    chime = lambda f, d: tone(lambda t: f, d, ((1, 0.7), (2, 0.2), (3, 0.08)), attack=0.002, release=0.12, decay=0.15)
+    return mix(rustle, at(0.1, jingle(349, 2350.0)), at(0.12, chime(1046.5, 0.25)), at(0.2, chime(1568.0, 0.35)))
+
+
+def sleigh() -> list[float]:
+    # Christmas: sleigh bells passing by, swelling in and fading out
+    shakes = []
+    for i in range(12):
+        when = 0.075 * i
+        level = math.sin(math.pi * (i + 0.5) / 12)
+        shakes.append(at(when, [v * level for v in jingle(353 + i, 2200.0 + 90 * (i % 3))]))
+    return mix(*shakes)
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -555,6 +580,8 @@ RECIPES = {
     # 1.2.1
     "pause_open": pause_open,
     "pause_close": pause_close,
+    "ring_present": ring_present,
+    "sleigh": sleigh,
 }
 
 

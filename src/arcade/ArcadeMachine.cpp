@@ -35,6 +35,8 @@ ArcadeMachine::ArcadeMachine(const config::Settings& settings, gameplay::LevelPr
       credits_(creditConfigFrom(settings)), rng_(entropy, 0x5851F42D4C957F2DULL) {
     if (auto starter = gameplay::starterPack()) packLevels_.setPack(std::move(*starter));
     else log::error("arcade: the built-in starter pack is missing or broken; the gauntlet plays a fallback round");
+    adventPack_ = gameplay::adventPack();
+    if (!adventPack_) log::error("arcade: the built-in advent pack is missing or broken; the advent calendar stays shut");
     enter(ArcadeState::Attract);
 }
 
@@ -58,10 +60,20 @@ render::NeedleSkin ArcadeMachine::resolveSkin(render::NeedleSkin wanted) const {
     return progress_.skinAvailable(wanted, christmasActive_) ? wanted : render::NeedleSkin::Classic;
 }
 
+render::ThemeId ArcadeMachine::drawnTheme(const config::Settings::Appearance& a) const {
+    return eventLooks(a) ? render::ThemeId::Festive : resolveTheme(a.theme);
+}
+
+render::NeedleSkin ArcadeMachine::drawnSkin(const config::Settings::Appearance& a) const {
+    return eventLooks(a) ? render::NeedleSkin::CandyCane : resolveSkin(a.needleSkin);
+}
+
 render::ThemeId ArcadeMachine::stepTheme(int dir) {
     const render::ThemeId next = progress_.cycleTheme(theme(), dir, christmasActive_);
-    if (next != settings_.appearance.theme) {
+    if (next != settings_.appearance.theme || !settings_.appearance.picked) {
         settings_.appearance.theme = next;
+        if (eventLooks(settings_.appearance)) settings_.appearance.needleSkin = render::NeedleSkin::CandyCane; // the needles stay as they were drawn
+        settings_.appearance.picked = true;
         sound(audio::SoundId::ThemeSwitch);
         ArcadeEvent e;
         e.type = ArcadeEventType::SaveAppearance;
@@ -169,7 +181,7 @@ void ArcadeMachine::tickResume(double dt) {
 }
 
 bool ArcadeMachine::canRestart() const {
-    if (state_ != ArcadeState::Playing || !match_) return false;
+    if (state_ != ArcadeState::Playing || !match_ || session_ == SoloSession::Advent) return false;
     return session_ != SoloSession::None || settings_.arcade.freePlay;
 }
 
@@ -180,6 +192,7 @@ bool ArcadeMachine::restartMatch() {
     switch (session_) {
     case SoloSession::TestPlay: beginTestMatch(); break;
     case SoloSession::Practice: beginPracticeAttempt(); break;
+    case SoloSession::Advent: return false; // a door's tries are its own: no free restarts
     case SoloSession::None:
         log::info("arcade: match restarted");
         bookkeeping_.playSeconds += static_cast<std::uint64_t>(matchSeconds_);
@@ -194,6 +207,7 @@ void ArcadeMachine::quitMatch() {
     switch (session_) {
     case SoloSession::TestPlay: finishTestPlay(true); return;
     case SoloSession::Practice: finishPractice(); return;
+    case SoloSession::Advent: finishAdvent(); return; // the attempts already over still count
     case SoloSession::None: break;
     }
     // Nothing from an abandoned game is kept but the time it was played.
@@ -299,6 +313,7 @@ void ArcadeMachine::enterAttractPage(AttractPage p) {
         events_.push_back(e);
     }
     if (p == AttractPage::Demo) startDemo();
+    if (p == AttractPage::Holidays) sound(audio::SoundId::Sleigh, true); // an attract sound: quiet when they are off
     if (p != AttractPage::Demo) {
         match_.reset();
         for (auto& b : bots_) b.reset();
@@ -335,6 +350,7 @@ gameplay::MatchConfig ArcadeMachine::matchConfig(bool demo, gameplay::ModeId mod
     c.rotationScale = settings_.gameplay.rotationSpeedScale;
     c.needleScale = settings_.gameplay.needleSpeedScale;
     if (settings_.gameplay.powerups) c.powerups = gameplay::parsePowerupList(settings_.gameplay.powerupTypes);
+    c.christmas = christmasActive_; // presents join the rings (docs/RULES.md "Christmas")
     c.fireMeter = settings_.gameplay.fireMeter;
     c.fireCombo = settings_.gameplay.fireCombo;
     c.fireSeconds = settings_.gameplay.fireSeconds;
@@ -497,6 +513,76 @@ bool ArcadeMachine::takePracticeEnded() {
     return ended;
 }
 
+bool ArcadeMachine::startAdvent(int door) {
+    if (state_ != ArcadeState::Attract || serviceOpen_ || door < 1 || door > adventDoorsOpen()) return false;
+    gameplay::LevelPack one;
+    one.name = "advent";
+    gameplay::LevelDef level = adventPack_->levels[static_cast<std::size_t>(door - 1)];
+    level.round = 1;
+    one.levels.push_back(std::move(level));
+    soloLevels_.setPack(std::move(one));
+    enter(ArcadeState::Playing);
+    session_ = SoloSession::Advent;
+    advent_ = {door, christmas::kAdventTries, 0, false, false};
+    adventEnded_.reset();
+    adventSeed_ = settings_.gameplay.seed != 0 ? settings_.gameplay.seed : (rng_.next() | 1u); // every try: the same presents
+    beginAdventAttempt();
+    log::info("arcade: advent calendar, door {}", door);
+    return true;
+}
+
+// One try at the door: a one-round match whose pips show the tries left.
+void ArcadeMachine::beginAdventAttempt() {
+    currentMode_ = gameplay::ModeId::Gauntlet;
+    beginSoloLineup();
+    gameplay::MatchConfig c = matchConfig(false, gameplay::ModeId::Gauntlet);
+    c.mode.target = 1;
+    c.tries = advent_.triesLeft;
+    c.startRound = 1;
+    c.seed = adventSeed_;
+    c.christmas = true;
+    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), soloLevels_);
+    updatePause();
+}
+
+void ArcadeMachine::adventMatchOver() {
+    const gameplay::Participant* p = match_ && match_->participant(0) ? &*match_->participant(0) : nullptr;
+    const bool cleared = p && p->roundsCleared > 0;
+    advent_.played = true;
+    advent_.cleared = advent_.cleared || cleared;
+    advent_.best = std::max(advent_.best, p ? p->score : 0);
+    --advent_.triesLeft;
+    if (!cleared && advent_.triesLeft > 0) {
+        beginAdventAttempt();
+        return;
+    }
+    finishAdvent();
+}
+
+// The door's visit is over (cleared, out of tries, or left from the pause menu): the best attempt goes
+// into progress and the calendar comes back. Pop-ups earned on the way keep playing over it.
+void ArcadeMachine::finishAdvent() {
+    if (advent_.played) {
+        earned(0, progress_.recordDoor(advent_.door, advent_.best, advent_.cleared));
+        if (christmasActive_) earned(0, progress_.earn(Achievement::SnowedIn));
+        events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, 0});
+    }
+    adventEnded_ = AdventResult{advent_.door, advent_.cleared, advent_.best, advent_.played};
+    log::info("arcade: advent door {} {} (best {})", advent_.door, advent_.cleared ? "cleared" : "not cleared", advent_.best);
+    session_ = SoloSession::None;
+    const auto toasts = toasts_;
+    const auto queued = toastQueue_;
+    enter(ArcadeState::Attract);
+    toasts_ = toasts;
+    toastQueue_ = queued;
+}
+
+std::optional<ArcadeMachine::AdventResult> ArcadeMachine::takeAdventEnded() {
+    auto r = std::move(adventEnded_);
+    adventEnded_.reset();
+    return r;
+}
+
 // A drill attempt is over: a clear moves on to the next round, a miss plays this one again. A run that
 // is over ends practice.
 void ArcadeMachine::practiceMatchOver() {
@@ -593,6 +679,10 @@ void ArcadeMachine::endMatch() {
         practiceMatchOver();
         return;
     }
+    if (session_ == SoloSession::Advent) {
+        adventMatchOver();
+        return;
+    }
     MatchResult r;
     r.mode = lineup_.mode;
     r.lineup = lineup_;
@@ -624,6 +714,7 @@ void ArcadeMachine::endMatch() {
             const StationProgress sp = stationProgress(s);
             earned(s, progress_.update(sp));
             earned(s, progress_.addMatch(sp, match_->participant(s)->roundsCleared));
+            if (christmasActive_) earned(s, progress_.earn(Achievement::SnowedIn)); // a match during the event
             if (gameplay::modeRules(currentMode_).levelPack) { // the pack's best run: stages got through
                 const gameplay::Participant& p = *match_->participant(s);
                 const int stages = p.eliminated ? std::max(0, p.eliminatedRound - 1) : match_->roundsPlayed();
@@ -696,7 +787,9 @@ ArcadeMachine::MusicCue ArcadeMachine::musicCue() const {
     if (serviceOpen_) return {MusicScene::Off, 0.0f};
     switch (state_) {
     case ArcadeState::Attract:
-    case ArcadeState::InsertCoin: return {settings_.audio.attractSound ? MusicScene::Title : MusicScene::Off, 0.0f};
+    case ArcadeState::InsertCoin:
+        if (!settings_.audio.attractSound) return {MusicScene::Off, 0.0f};
+        return {christmasActive_ ? MusicScene::Festive : MusicScene::Title, 0.0f};
     case ArcadeState::GameOver:
     case ArcadeState::Initials: return {MusicScene::Results, 0.0f};
     case ArcadeState::Vote: return {MusicScene::Match, 0.3f};
@@ -1080,6 +1173,15 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
         case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
         case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
         case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;
+        case gameplay::MatchEventType::PresentOpened:
+            sound(audio::SoundId::RingPresent, demo);
+            haptic(HapticKind::Tick, e.station, demo);
+            // Presents count toward 'unwrapped' for humans in a game or an advent door, while the event runs.
+            if (!demo && christmasActive_ && human(e.station) && (session_ == SoloSession::None || session_ == SoloSession::Advent)) {
+                earned(e.station, progress_.addPresents(1));
+                events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, e.station});
+            }
+            break;
         case gameplay::MatchEventType::ShieldBroke: sound(audio::SoundId::Shield, demo); break;
         case gameplay::MatchEventType::Ignited:
             sound(audio::SoundId::Ignite, demo);
@@ -1110,7 +1212,11 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
     case ArcadeState::Attract: {
         switch (attractPage_) {
         case AttractPage::Title:
-            if (pageTime_ >= kTitleTime) enterAttractPage(whatsNewPending() ? AttractPage::WhatsNew : AttractPage::HowTo);
+            if (pageTime_ >= kTitleTime)
+                enterAttractPage(christmasActive_ ? AttractPage::Holidays : whatsNewPending() ? AttractPage::WhatsNew : AttractPage::HowTo);
+            break;
+        case AttractPage::Holidays:
+            if (pageTime_ >= kHolidaysTime) enterAttractPage(whatsNewPending() ? AttractPage::WhatsNew : AttractPage::HowTo);
             break;
         case AttractPage::WhatsNew:
             if (pageTime_ >= kWhatsNewTime) enterAttractPage(AttractPage::HowTo);

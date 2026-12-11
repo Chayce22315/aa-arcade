@@ -58,6 +58,7 @@ std::string Replay::serialize() const {
                        bits(c.rotationScale), bits(c.needleScale), gameplay::formatPowerupList(c.powerups), c.fireMeter ? 1 : 0, c.fireCombo,
                        bits(c.fireSeconds));
     out += std::format("fire_chain_window = {}\ntally = {}\nmode_target = {}\n", bits(c.fireChainWindow), tallyName(c.tally), c.mode.target);
+    if (c.christmas) out += "christmas = 1\n"; // only when on: every replay from before the event reads the same
     out += "seats = ";
     for (std::size_t i = 0; i < participants.size(); ++i)
         out += std::format("{}{}:{}", i ? "," : "", participants[i].station, participants[i].kind == gameplay::ParticipantKind::Bot ? "bot" : "human");
@@ -117,6 +118,7 @@ std::optional<Replay> Replay::parse(std::string_view text, std::string* error) {
         else if (key == "needle_scale") ok = real(value, c.needleScale) && c.needleScale > 0.0 && c.needleScale <= kMaxScale;
         else if (key == "powerups") c.powerups = gameplay::parsePowerupList(value);
         else if (key == "fire_meter") c.fireMeter = value == "1";
+        else if (key == "christmas") c.christmas = value == "1";
         else if (key == "fire_combo") ok = number(value, c.fireCombo) && c.fireCombo >= 1 && c.fireCombo <= kMaxFireCombo;
         else if (key == "fire_seconds") ok = real(value, c.fireSeconds) && c.fireSeconds >= 0.0 && c.fireSeconds <= kMaxDelay;
         else if (key == "fire_chain_window") ok = real(value, c.fireChainWindow) && c.fireChainWindow >= 0.0 && c.fireChainWindow <= kMaxDelay;

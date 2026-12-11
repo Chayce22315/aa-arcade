@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "arcade/Events.hpp"
 #include "config/IniDocument.hpp"
 #include "gameplay/Modes.hpp"
 #include "render/Theme.hpp"
@@ -146,6 +147,21 @@ public:
     int gauntletBest(std::string_view pack) const;
     // Records a gauntlet run; returns true when it beats the pack's best.
     bool noteGauntlet(std::string_view pack, int stages);
+    // Christmas (docs/RULES.md "Christmas"). Presents humans opened, for good; returns 'unwrapped'
+    // when that reaches christmas::kUnwrapped (the machine only counts presents during the event).
+    std::uint64_t presentsOpened() const { return presents_; }
+    std::vector<Achievement> addPresents(int n);
+    // The advent calendar: each door's best score and whether it was ever cleared (doors 1..25).
+    struct DoorResult {
+        std::int64_t best = 0;
+        bool cleared = false;
+        bool operator==(const DoorResult&) const = default;
+    };
+    DoorResult door(int door) const;
+    int doorsCleared() const;
+    // A finished door: keeps the best score and the clear; returns 'door opener' and 'all wrapped up'
+    // once enough doors are cleared.
+    std::vector<Achievement> recordDoor(int door, std::int64_t score, bool cleared);
     void reset() { *this = Progress{}; }
 
     std::string serialize() const;
@@ -159,6 +175,8 @@ private:
     std::array<bool, kLookCount> looks_{}; // chosen (only shown when unlocked)
     LifetimeStats stats_;
     std::vector<std::pair<std::string, int>> gauntlet_; // sorted by pack name, at most kMaxGauntletPacks
+    std::uint64_t presents_ = 0;
+    std::array<DoorResult, christmas::kDoors> doors_{};
 };
 
 } // namespace spindle::arcade

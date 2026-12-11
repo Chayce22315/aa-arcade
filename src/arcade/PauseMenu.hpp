@@ -41,6 +41,8 @@ struct PauseContext {
     bool live = false;
     // The themes on offer now (unlocked ones, in order); empty: no theme row.
     std::vector<render::ThemeId> themes;
+    // Christmas dresses a cabinet whose looks were never picked: festive and candy canes (docs/DECISIONS.md).
+    bool eventLooks = false;
     bool aimGuide = true;      // practice toggles as they are now
     bool slowMotion = false;
 };

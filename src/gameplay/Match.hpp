@@ -48,6 +48,7 @@ struct Participant {
     int roundsCleared = 0;
     int totalPlaced = 0;
     int powerupsClaimed = 0;
+    int presentsOpened = 0; // Christmas: present rings taken (each also counts in powerupsClaimed)
     int ignitions = 0;    // times this player caught fire
     int burnt = 0;        // needles their fire needles and purges burnt away
     int carriedCombo = 0; // fire-meter combo banked by clearing the previous round
@@ -108,6 +109,10 @@ struct MatchConfig {
 
     // The game mode: how rounds are scored and how the match ends.
     ModeRules mode{};
+
+    // Christmas (docs/RULES.md "Christmas"): present rings join the enabled rings. Recorded in replays
+    // and sent by the host online, so a match plays the same everywhere whatever the date there.
+    bool christmas = false;
     bool operator==(const MatchConfig&) const = default;
 };
 
@@ -140,7 +145,8 @@ enum class MatchEventType {
     SpindleStarted, // station: reached the SPINDLE rank, the buff is on
     SpindleEnded,   // station: the buff ran out (or a miss ended it)
     Bounced,        // station: the SPINDLE buff bounced a touch back
-    BossRound       // value = round number: this round is a boss round (after RoundReady)
+    BossRound,      // value = round number: this round is a boss round (after RoundReady)
+    PresentOpened   // station, value = the PowerupKind inside (a PowerupClaimed of that kind follows)
 };
 
 struct MatchEvent {
@@ -218,6 +224,14 @@ public:
     void skipToRoundForTest(int round);
     // Self-test: puts a magnet and a twin ring on the station's circle (in its widest gaps) and arms both.
     void newRingsForTest(int station);
+    // Self-test: puts a present on the station's circle (in its widest gap), opening into the round's
+    // first present ring. Christmas matches with rings on only.
+    void presentForTest(int station);
+    // The ring kinds rounds may hold: the enabled rings, plus presents in a Christmas match with rings on.
+    const std::vector<PowerupKind>& ringKinds() const { return ringKinds_; }
+    // What the presents of a round open into, in ring order (the same for every station). Pure: a
+    // function of the seed, the round and the enabled rings, so tests can check it without a match.
+    static std::vector<PowerupKind> presentContents(std::uint32_t seed, int round, const std::vector<PowerupKind>& enabled, int count);
     // A boss round: every score in it counts double (docs/RULES.md "Boss rounds").
     bool bossRound() const { return boss_; }
     // Bounty: the station whose live score reached the target first (-1 = nobody yet).
@@ -250,6 +264,7 @@ private:
     void emit(MatchEventType type, int station = -1, int value = 0) { events_.push_back({type, station, value}); }
 
     MatchConfig config_;
+    std::vector<PowerupKind> ringKinds_; // config_.powerups, plus Present in a Christmas match
     LevelProvider* levels_; // never null; a pointer so a Match can be copied and assigned
     FieldConfig fieldConfig_;
     std::array<std::optional<Participant>, kMaxStations> participants_{};

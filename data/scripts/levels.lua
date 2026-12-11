@@ -73,6 +73,17 @@ local function place_pickups(round, prepins, limits)
     candidates[i], candidates[j] = candidates[j], candidates[i]
   end
 
+  -- Christmas: a present ring is in the list only during the event; it is drawn about a third of the
+  -- time. The pool is built without random calls, so a list without presents draws exactly as before.
+  local pool = kinds
+  local has_present = false
+  for _, k in ipairs(kinds) do if k == "present" then has_present = true end end
+  if has_present then
+    pool = {}
+    for _, k in ipairs(kinds) do pool[#pool + 1] = k end
+    for _ = 1, math.max(0, math.floor((#kinds - 1) / 2)) do pool[#pool + 1] = "present" end
+  end
+
   local out = {}
   local once = { mend = true, heat = true } -- kinds that appear at most once per round
   local used = {}
@@ -83,7 +94,7 @@ local function place_pickups(round, prepins, limits)
       if angle_gap(a, q.angle) < apart then ok = false break end
     end
     if ok then
-      local kind = kinds[math.random(1, #kinds)]
+      local kind = pool[math.random(1, #pool)]
       if once[kind] then
         if used[kind] then kind = nil else used[kind] = true end
       end
