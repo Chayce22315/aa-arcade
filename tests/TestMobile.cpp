@@ -133,7 +133,7 @@ constexpr int kSecond = gameplay::geom::kTickRate;
 
 } // namespace
 
-TEST_CASE(arcade_background_suspends_the_match_until_a_player_presses) {
+TEST_CASE(arcade_background_suspends_the_match_until_resumed) {
     gameplay::LevelScript levels;
     config::Settings s = config::Settings::mobileDefaults();
     s.gameplay.seed = 77;
@@ -155,18 +155,26 @@ TEST_CASE(arcade_background_suspends_the_match_until_a_player_presses) {
     const std::uint64_t frozen = m.match()->tickCount();
     for (int i = 0; i < 2 * kSecond; ++i) m.tick({});
     CHECK_EQ(m.match()->tickCount(), frozen);
-    // A bot's station pressing does not wake it; the human's fire does, without launching a needle.
-    arcade::ArcadeInput botPress;
-    botPress.stations[0].firePresses = 1;
-    m.tick(botPress);
-    CHECK(m.suspended());
+    // The pause menu has the controls now: presses at the stations do nothing to the match.
     const int launchedBefore = m.match()->field(1).needlesLeft();
     arcade::ArcadeInput fire;
     fire.stations[1].firePresses = 1;
+    fire.stations[0].firePresses = 1;
     m.tick(fire);
-    CHECK(!m.suspended());
+    CHECK(m.suspended());
     CHECK_EQ(m.match()->field(1).needlesLeft(), launchedBefore);
-    for (int i = 0; i < kSecond; ++i) m.tick({});
+    // Resuming counts 3-2-1 with the match still frozen, then it plays on.
+    m.resume();
+    CHECK(!m.suspended());
+    const bool counting = m.match()->phase() == gameplay::MatchPhase::Playing;
+    if (counting) {
+        CHECK(m.resuming());
+        CHECK_EQ(m.resumeCount(), 3);
+        for (int i = 0; i < kSecond; ++i) m.tick({});
+        CHECK_EQ(m.match()->tickCount(), frozen);
+    }
+    for (int i = 0; i < 2 * kSecond; ++i) m.tick({});
+    CHECK(!m.resuming());
     CHECK(m.match()->tickCount() > frozen);
 }
 

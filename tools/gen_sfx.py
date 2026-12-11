@@ -477,6 +477,21 @@ def menu_back() -> list[float]:
     return concat(a, b, gap=0.01)
 
 
+def pause_open() -> list[float]:
+    # the pause menu slides in: a soft falling two-note chime over a short airy swish
+    a = tone(lambda t: 880.0, 0.12, ((1, 0.8), (2, 0.15)), attack=0.004, release=0.05, decay=0.09)
+    b = tone(lambda t: 659.25, 0.22, ((1, 0.8), (2, 0.15)), attack=0.004, release=0.1, decay=0.14)
+    swish = filtered_noise(331, 0.16, lambda t: 5000 - 22000 * t, 0.25, attack=0.02, release=0.08)
+    return mix(a, at(0.07, b), swish)
+
+
+def pause_close() -> list[float]:
+    # back to the game: the same two notes rising
+    a = tone(lambda t: 659.25, 0.1, ((1, 0.8), (2, 0.15)), attack=0.004, release=0.04, decay=0.08)
+    b = tone(lambda t: 987.77, 0.2, ((1, 0.8), (2, 0.15)), attack=0.004, release=0.09, decay=0.12)
+    swish = filtered_noise(337, 0.14, lambda t: 1500 + 24000 * t, 0.22, attack=0.03, release=0.06)
+    return mix(a, at(0.06, b), swish)
+
 RECIPES = {
     "needle_hit": needle_hit,
     "fail": fail,
@@ -537,6 +552,9 @@ RECIPES = {
     "ring_magnet": ring_magnet,
     "ring_twin": ring_twin,
     "boss_round": boss_round,
+    # 1.2.1
+    "pause_open": pause_open,
+    "pause_close": pause_close,
 }
 
 

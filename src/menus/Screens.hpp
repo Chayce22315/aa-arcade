@@ -1,6 +1,8 @@
 #pragma once
 
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/PauseMenu.hpp"
+#include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
@@ -36,5 +38,15 @@ void drawAppearancePreview(render::Renderer2D& r, render::NeedleSkin skin, rende
 // An achievement's line-art icon inside a circle of `radius` (screen pixels), in screens/
 // AchievementIcons.cpp: on the pop-up's medal, the stats page, and exported by the self-test.
 void drawAchievementIcon(render::Renderer2D& r, arcade::Achievement a, render::Vec2 centre, float radius, render::Color col);
+
+// Where a touch menu's rows were drawn in the last frame, for taps (arcade/PauseMenu.hpp).
+using MenuRowHit = arcade::MenuRowHit;
+using MenuHits = arcade::MenuHits;
+using arcade::hitRow;
+
+// The pause menu over the frozen match: the frame frosted behind a card of rows (screens/Pause.cpp).
+void drawPaused(const ScreenContext& ctx, const arcade::PauseMenu& menu, MenuHits& hits);
+// Practice mode's setup screen (screens/Practice.cpp).
+void drawPracticeSetup(const ScreenContext& ctx, const arcade::PracticeMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

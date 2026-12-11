@@ -170,6 +170,7 @@ void visitAll(Settings& s, V& v) {
     v.text("menu_right", s.systemKeys.menuRight, false, "");
     v.text("menu_select", s.systemKeys.menuSelect, false, "");
     v.text("menu_back", s.systemKeys.menuBack, false, "");
+    v.text("pause", s.systemKeys.pause, false, "opens the pause menu (solo, practice, free play)");
 
     v.section("Input", "Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftshoulder, ...).");
     v.choice("assignment", s.input.assignment, choices(kAssignmentChoices),

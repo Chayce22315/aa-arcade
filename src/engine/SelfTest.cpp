@@ -1213,6 +1213,193 @@ void SelfTest::build() {
     waitFor("picker: on the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; });
     add("picker: exit without saving", serviceSelect("exit without saving"));
     waitFor("picker: closed, the cabinet still draws classic", [this, A] { return !app_.serviceMenu().isOpen() && A().theme() == ThemeId::Classic; }, 5);
+
+    // The same screen in a phone-shaped window (20:9), then back to the size it had. Desktop only: on a
+    // phone or a simulator the window is the screen and cannot be resized.
+    const auto phoneShot = [&](const std::string& name) { // [&]: nothing is used on a phone
+        if constexpr (!platform::kMobile) {
+            constexpr int kPhoneW = 1200, kPhoneH = 540;
+            auto before = std::make_shared<std::pair<int, int>>(0, 0);
+            // The layout is in pixels (a high-density screen doubles them): compare shapes, not sizes.
+            const auto shaped = [this](int w, int h) {
+                const auto& l = app_.layout();
+                return l.height > 0.0f && std::abs(l.width / l.height - static_cast<float>(w) / static_cast<float>(h)) < 0.01f;
+            };
+            add(name + ": a phone-shaped window", once([this, before] {
+                SDL_GetWindowSize(app_.display().window(), &before->first, &before->second);
+                SDL_SetWindowSize(app_.display().window(), kPhoneW, kPhoneH);
+            }));
+            waitFor(name + ": the layout follows", [shaped] { return shaped(kPhoneW, kPhoneH); }, 3);
+            add(name + ": let it draw", settle(0.2));
+            shot(name);
+            add(name + ": the window as it was", once([this, before] { SDL_SetWindowSize(app_.display().window(), before->first, before->second); }));
+            waitFor(name + ": the layout is back", [shaped, before] { return shaped(before->first, before->second); }, 3);
+        }
+    };
+    const auto labels = [](const menus::MenuPage& page) {
+        std::string out;
+        for (const auto& item : page.items()) out += (out.empty() ? "" : ", ") + item.label;
+        return out;
+    };
+
+    // --- 1.2.1: the pause menu over a solo coin game
+    add("pause: insert a coin", taps(SDL_SCANCODE_5, 1));
+    waitFor("pause: 1 credit", [A] { return A().credits().credits() == 1; });
+    add("pause: P1 start", [this] { tapKey(SDL_SCANCODE_1); return true; });
+    waitFor("pause: the vote screen", [A] { return A().state() == ArcadeState::Vote && A().joined()[0]; }, 5);
+    add("pause: P1 votes battle (start again)", taps(SDL_SCANCODE_1, 1));
+    waitFor("pause: a second of play", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.0;
+    }, 30);
+    add("pause: the pause key (P)", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu opens over the match", [this, A] { return app_.pauseMenu().isOpen() && A().suspended(); }, 5);
+    auto pausedAt = std::make_shared<double>(0.0);
+    add("pause: note the round clock", once([M, pausedAt] { *pausedAt = M() ? M()->roundTime() : 0.0; }));
+    add("pause: let the card and its rows come in", settle(0.5));
+    add("pause: a coin game offers no restart, and the match stands still", [this, M, pausedAt, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(rows == "resume, options, how to play, quit to title", "rows: " + rows);
+        check(M() && M()->roundTime() == *pausedAt, "the match moved while paused");
+        return true;
+    });
+    shot("35_pause_menu");
+    phoneShot("35_pause_menu_phone");
+    add("pause: P again resumes", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu closes and the count starts", [this, A] { return !app_.pauseMenu().isOpen() && A().resuming(); }, 5);
+    add("pause: let the count reach 2", settle(0.75));
+    add("pause: counting 3-2-1, the match still waiting", [this, A, M, pausedAt] {
+        check(A().resumeCount() == 2, std::format("count {}", A().resumeCount()));
+        check(M() && M()->roundTime() == *pausedAt, "the match moved during the count");
+        return true;
+    });
+    shot("35_pause_resume");
+    waitFor("pause: after the count the match moves again", [A, M, pausedAt] { return !A().resuming() && M() && M()->roundTime() > *pausedAt; }, 5);
+    add("pause: pause again", taps(SDL_SCANCODE_P, 1));
+    waitFor("pause: the menu is open", [this] { return app_.pauseMenu().isOpen(); }, 5);
+    add("pause: down to options", taps(SDL_SCANCODE_DOWN, 1));
+    add("pause: open options", taps(SDL_SCANCODE_RETURN, 1));
+    add("pause: the options end with the theme row", [this, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, back"), "rows: " + rows);
+        return true;
+    });
+    add("pause: up twice (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 2));
+    add("pause: right previews midnight", taps(SDL_SCANCODE_RIGHT, 1));
+    add("pause: let the card and its rows come in", settle(0.5));
+    add("pause: midnight drawn while the menu is open, not saved yet", [this, A] {
+        check(app_.pauseMenu().shownTheme() == render::ThemeId::Midnight, std::format("row shows {}", render::themeKey(app_.pauseMenu().shownTheme())));
+        check(A().theme() == render::ThemeId::Classic, "the theme was saved before the menu closed");
+        return true;
+    });
+    shot("35_pause_options");
+    add("pause: left, back to classic", taps(SDL_SCANCODE_LEFT, 1));
+    add("pause: back to the main page", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("pause: on the main page, resume selected", [this] {
+        return app_.pauseMenu().page() == arcade::PausePage::Main && app_.pauseMenu().menu().selected() == 0;
+    }, 3);
+    add("pause: up wraps to quit to title", taps(SDL_SCANCODE_UP, 1));
+    add("pause: select asks first", taps(SDL_SCANCODE_RETURN, 1));
+    add("pause: a confirm page that starts on no", [this] {
+        const auto& p = app_.pauseMenu();
+        check(p.page() == arcade::PausePage::ConfirmQuit && p.menu().selected() == 1, "not asking, or not on no");
+        return true;
+    });
+    add("pause: up to yes", taps(SDL_SCANCODE_UP, 1));
+    add("pause: select quits", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("pause: back on attract, the game left behind", [this, A] { return A().state() == ArcadeState::Attract && !app_.pauseMenu().isOpen(); }, 5);
+
+    // --- 1.2.1: practice mode - the setup, the aim guide, its pause rows, and nothing recorded
+    struct Records {
+        arcade::Bookkeeping books;
+        std::string progress, scores;
+    };
+    auto records = std::make_shared<Records>();
+    add("practice: note the records", once([A, records] {
+        records->books = A().bookkeeping();
+        records->progress = A().progress().serialize();
+        records->scores = A().highScores().serialize();
+    }));
+    add("practice: open the setup (as the gear row and Shift+P do on free play)", once([this] { app_.openPractice(); }));
+    add("practice: the setup opens on start, with the packs", [this] {
+        const auto& pm = app_.practiceMenu();
+        check(pm.isOpen(), "the practice setup did not open");
+        check(pm.menu().items()[static_cast<std::size_t>(pm.menu().selected())].label == "start", "not on start");
+        check(pm.packs().size() == 2 && pm.packs()[0].file == "starter" && pm.packs()[1].file == "my-pack",
+              std::format("{} pack(s)", pm.packs().size()));
+        return true;
+    });
+    add("practice: up to the round row", taps(SDL_SCANCODE_UP, 6));
+    add("practice: round 3 (right twice)", taps(SDL_SCANCODE_RIGHT, 2));
+    add("practice: round 3 chosen", [this] {
+        check(app_.practiceMenu().setup().round == 3, std::format("round {}", app_.practiceMenu().setup().round));
+        return true;
+    });
+    add("practice: back down to start", taps(SDL_SCANCODE_DOWN, 6));
+    add("practice: start", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("practice: round 3 plays, P1 alone", [this, A, M] {
+        return A().practicing() && A().state() == ArcadeState::Playing && !app_.practiceMenu().isOpen() && A().lineup().humans == 1 && M() &&
+               M()->round() == 3;
+    }, 5);
+    waitFor("practice: a moment of play, the aim guide showing", [this, M] {
+        if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return M() && M()->phase() == gameplay::MatchPhase::Playing && M()->roundTime() > 1.2 && M()->field(0).placed() > 0;
+    }, 30);
+    add("practice: the panel counts the throws", [this, A] {
+        check(A().practiceRoundStats().throws > 0 && A().practiceRoundStats().attempts > 0,
+              std::format("{} throws in {} attempts", A().practiceRoundStats().throws, A().practiceRoundStats().attempts));
+        return true;
+    });
+    shot("36_practice_play");
+    add("practice: pause (P)", taps(SDL_SCANCODE_P, 1));
+    waitFor("practice: the pause menu is open", [this] { return app_.pauseMenu().isOpen(); }, 5);
+    add("practice: let it come in", settle(0.5));
+    add("practice: the practice rows", [this, labels] {
+        const std::string rows = labels(app_.pauseMenu().menu());
+        check(rows == "resume, restart round, previous round, next round, aim guide, slow motion, options, how to play, end practice", "rows: " + rows);
+        return true;
+    });
+    // Taps the middle of the pause menu row with this label, where the last frame drew it.
+    const auto tapPauseRow = [this](std::string label) {
+        return [this, label] {
+            bool found = false;
+            for (const auto& h : app_.pauseHits_)
+                if (app_.pauseMenu().menu().items()[static_cast<std::size_t>(h.index)].label == label) {
+                    tapScreen((h.x0 + h.x1) * 0.5f / app_.layout().width, (h.y0 + h.y1) * 0.5f / app_.layout().height);
+                    found = true;
+                }
+            check(found, "no " + label + " row on screen");
+            return true;
+        };
+    };
+    add("practice: tap the slow motion row", tapPauseRow("slow motion"));
+    add("practice: let the tap land", settle(0.1));
+    add("practice: slow motion is on", [this, A] {
+        check(A().practice().slowMotion && app_.pauseMenu().slowMotion(), "the tap did not turn slow motion on");
+        return true;
+    });
+    shot("36_practice_paused");
+    add("practice: let the menu draw again", settle(0.1));
+    add("practice: tap end practice", tapPauseRow("end practice"));
+    waitFor("practice: the setup comes back with the session", [this, A] {
+        return app_.practiceMenu().isOpen() && app_.practiceMenu().last().has_value() && A().state() == ArcadeState::Attract;
+    }, 5);
+    add("practice: it remembers the round and the toggles", [this] {
+        const auto& s = app_.practiceMenu().setup();
+        check(s.round >= 3 && s.slowMotion && s.aimGuide, std::format("round {}", s.round));
+        return true;
+    });
+    add("practice: let it draw", settle(0.4));
+    shot("36_practice");
+    phoneShot("36_practice_phone");
+    add("practice: back closes it", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("practice: closed, on attract", [this, A] { return !app_.practiceMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    add("practice: nothing was recorded (no game, score, progress or achievement)", [this, A, records] {
+        check(A().bookkeeping() == records->books, "bookkeeping changed");
+        check(A().progress().serialize() == records->progress, "progress changed");
+        check(A().highScores().serialize() == records->scores, "high scores changed");
+        return true;
+    });
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

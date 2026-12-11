@@ -229,7 +229,7 @@ void Renderer2D::popTransform() {
     transforms_.pop_back();
 }
 
-bool Renderer2D::beginLayer(int slot, int w, int h) {
+bool Renderer2D::beginLayer(int slot, int w, int h, bool smooth) {
     if (!layersSupported_ || activeLayer_ >= 0 || slot < 0 || slot >= kLayerSlots || w <= 0 || h <= 0) return false;
     Layer& l = layers_[static_cast<std::size_t>(slot)];
     if (!l.texture || l.w != w || l.h != h) {
@@ -242,9 +242,9 @@ bool Renderer2D::beginLayer(int slot, int w, int h) {
         }
         l.w = w;
         l.h = h;
-        SDL_SetTextureScaleMode(l.texture, SDL_SCALEMODE_NEAREST);
         SDL_SetTextureBlendMode(l.texture, SDL_BLENDMODE_BLEND);
     }
+    SDL_SetTextureScaleMode(l.texture, smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
     flush();
     if (!SDL_SetRenderTarget(renderer_, l.texture)) {
         SDL_Log("render: cannot draw into a layer (%s); layers drawn flat", SDL_GetError());

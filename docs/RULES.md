@@ -323,6 +323,52 @@ phone ("make levels"), or on a desktop by pressing E on the attract screen while
   to the built-in pack). "Play it in the gauntlet" saves and sets `[Modes] gauntlet_pack` to it.
 - Exiting with unsaved changes asks for a second exit.
 
+## Pause
+
+The pause menu stops the match where it is.
+
+- **Who can pause:** a solo game, practice and test play always; a game of two or more players only on
+  free play (pausing a coin game for everyone would be one player's call).
+- **How:** the pause key (`[Keys.System] pause`, P by default), start on a playing station, the pause
+  button on a phone (one touch player), or Android's back button. A phone going to the background
+  pauses too, and the menu is waiting when it comes back.
+- **The menu** shows the match frozen behind frosted glass, what is paused (the mode, the round, each
+  player's score and tries) and its rows: *resume*; *restart* (practice, test play and free-play games;
+  a game asks first, since its score is lost); *options* (volume, game sounds, music, vibration on a
+  phone, gamepad rumble, reduce flashes, player colours, and the theme, stepping through the unlocked
+  ones with the frozen match shown in it at once: kept when the menu closes); *how to play*;
+  *quit to title* (asks first; the question starts on "no"). Menu up / down and select, a station's
+  left / right and fire, or a tap pick a row; start, the pause key or back resume.
+- **Resuming** counts 3-2-1 before the circle turns again. A pause in a ready pause or on a round end
+  screen picks up where it stopped, with no count.
+- **Quitting** keeps nothing of the game but its play time in the bookkeeping: no results, high
+  scores, replays, achievements or standings. Test play goes back to the editor, practice to its setup.
+- Coins inserted while the game is paused still count.
+
+## Practice
+
+A free game for learning rounds: no credit is used and nothing is counted.
+
+- **Opening it** (free play only; on a coin cabinet it would be a free game): "practice" in the gear
+  menu on a phone, or Shift+P on the attract screen on a desktop. The title says where it is.
+- **The setup:** what to practise (*any round*, 1 to 99; *boss rounds*, 10, 20, ... 90; or *a level
+  pack*, the built-in one or a saved one, from any stage), the round, the style, the circle's speed
+  (50 to 150 % in steps of 10), the rings (none, as in the game, or only one kind), the aim guide and
+  slow motion. Start plays it alone on station 1. The setup opens on what was practised last.
+- **Drill (endless):** one round with one try, the same layout every time. A clear moves on to the
+  next round, a miss plays the same round again, until you leave.
+- **Run (3 tries):** a game from that round with three tries, under battle rules (a pack under
+  gauntlet rules, to the pack's end). When it is over, the setup comes back with the session's numbers.
+- **The aim guide** shows where the next needle would stand if thrown now: green, or red with a cross
+  when it would touch.
+- **Slow motion** plays at half speed; no press is lost.
+- **The panel** over the empty stations counts this round's tries, clears (and the clear rate),
+  streak, best and last clear times, needles thrown and close calls, and the session's clears.
+- **Its pause menu** adds *restart round*, *previous round*, *next round*, the aim guide and slow
+  motion; *end practice* goes back to the setup.
+- Nothing is recorded: no bookkeeping, high scores, replays, achievements, standings or Game Center
+  scores.
+
 ## High scores
 
 - Each game mode keeps an **all-time** top 10 and a **today** top 10 (today's tables empty themselves
@@ -448,11 +494,11 @@ On a phone or tablet the screen is the cabinet: the four stations are its four c
 - **One player** (usually a phone against bots): tap anywhere to fire.
 - **Several players** (around a tablet): each player taps their own column; taps on a bot's column do
   nothing. Every finger counts on its own, so players can tap at the same time.
-- **Pause:** in a match with one human, a pause button sits in the top-right corner; tapping it pauses
-  like leaving the app does.
+- **Pause:** in a match with one human, a pause button sits in the top-right corner; it opens the
+  pause menu (see "Pause"), whose rows are tapped.
 - **Options:** the gear in the top-right corner of attract opens the player options.
-- **Leaving the app** (home button, a call) pauses a running match; it shows `paused` and continues when
-  a player taps (that tap does not launch a needle). Rules, timers and tie-breaks are unchanged.
+- **Leaving the app** (home button, a call) pauses a running match: the pause menu is open when the
+  app comes back, and *resume* counts 3-2-1. Rules, timers and tie-breaks are unchanged.
 - **Initials:** a column shooting initials splits into thirds: tap the left third for the previous
   letter, the right third for the next, the middle to shoot it. When the only human left is entering
   initials, the whole screen splits that way.

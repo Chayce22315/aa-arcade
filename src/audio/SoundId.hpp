@@ -70,6 +70,8 @@ enum class SoundId {
     RingMagnet,
     RingTwin,
     BossRound,
+    PauseOpen,
+    PauseClose,
     Count
 };
 enum class SoundCategory { Sfx, Ui };
@@ -145,6 +147,8 @@ inline constexpr std::array<SoundInfo, static_cast<std::size_t>(SoundId::Count)>
     {SoundId::RingMagnet, "audio/ring_magnet.wav", SoundCategory::Sfx, "ring: magnet"},
     {SoundId::RingTwin, "audio/ring_twin.wav", SoundCategory::Sfx, "ring: twin"},
     {SoundId::BossRound, "audio/boss_round.wav", SoundCategory::Sfx, "boss round"},
+    {SoundId::PauseOpen, "audio/pause_open.wav", SoundCategory::Ui, "pause"},
+    {SoundId::PauseClose, "audio/pause_close.wav", SoundCategory::Ui, "resume"},
 }};
 
 } // namespace spindle::audio

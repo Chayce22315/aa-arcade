@@ -16,6 +16,7 @@
 #include "arcade/Progress.hpp"
 #include "arcade/Replay.hpp"
 #include "arcade/InitialsEntry.hpp"
+#include "arcade/Practice.hpp"
 #include "arcade/VoteBox.hpp"
 #include "audio/SoundId.hpp"
 #include "bots/BotController.hpp"
@@ -33,6 +34,8 @@ enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver 
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
 enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats };
+// A one-player match outside the coin game: the level editor's test play, or practice mode.
+enum class SoloSession { None, TestPlay, Practice };
 
 struct StationButtons {
     int firePresses = 0;
@@ -91,10 +94,28 @@ public:
     bool serviceOpen() const { return serviceOpen_; }
     void stationDisconnected(int station);
     void stationReconnected(int station);
-    // The app went to the background (phone call, home button): a running match pauses until a
-    // player presses start or fire, so nobody comes back to a round already in motion.
+    // The app went to the background (phone call, home button): a running match pauses and the pause
+    // menu opens, so nobody comes back to a round already in motion.
     void suspend();
+    // The match is paused behind the pause menu (docs/RULES.md "Pause").
     bool suspended() const { return suspended_; }
+    // Whether the pause key or a playing station's start may pause: solo, practice and test play
+    // always, a match with several players only on free play.
+    bool pauseAllowed() const;
+    bool requestPause();
+    // Closes the pause: a match in play counts 3-2-1 (resumeCount) before it moves again.
+    void resume();
+    bool resuming() const { return resumeLeft_ > 0.0; }
+    int resumeCount() const;        // 3, 2, 1 while counting back in, else 0
+    double resumeFraction() const;  // 0..1 through the number being shown
+    // Practice, test play and free-play games can start over; a coin game cannot restart for free.
+    bool canRestart() const;
+    bool restartMatch();
+    // Leaves the match without saving anything: test play goes back to the editor, practice back to
+    // its setup screen, a game back to the title.
+    void quitMatch();
+    static constexpr double kResumeStepSeconds = 0.6; // per number of the resume count. Uncalibrated.
+    static constexpr int kResumeFrom = 3;
 
     ArcadeState state() const { return state_; }
     AttractPage attractPage() const { return attractPage_; }
@@ -182,10 +203,23 @@ public:
         int placed = 0;
     };
     bool startTestPlay(gameplay::LevelDef level);
-    bool testPlaying() const { return testPlay_; }
+    bool testPlaying() const { return session_ == SoloSession::TestPlay; }
+    SoloSession soloSession() const { return session_; }
     void abortTestPlay();
     std::optional<TestPlayResult> takeTestPlayResult();
     const gameplay::LevelPack& gauntletPack() const { return packLevels_.pack(); }
+    // Practice (docs/RULES.md "Practice"): from the attract screen only. A pack source needs the pack.
+    bool startPractice(const PracticeSetup& setup, std::optional<gameplay::LevelPack> pack = std::nullopt);
+    bool practicing() const { return session_ == SoloSession::Practice; }
+    const PracticeSetup& practice() const { return practice_; }
+    int practiceStages() const { return soloLevels_.size(); } // a pack source's stage count
+    void setPracticeOptions(bool aimGuide, bool slowMotion);
+    // Previous / next round (bosses step to the next boss); the attempt starts again there.
+    bool practiceStep(int delta);
+    const PracticeStats& practiceRoundStats() const { return practiceRound_; }
+    const PracticeStats& practiceSessionStats() const { return practiceSession_; }
+    // True once after practice ended (a run is over, or the player left): the app shows the setup again.
+    bool takePracticeEnded();
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
     // The achievement a station just earned, shown in its column for a few seconds.
@@ -317,11 +351,28 @@ private:
     bool tallyCrown_ = false;
     int countSaid_ = 0; // the ready pause's 3-2-1 already counted out loud (0 = none)
     bool serviceOpen_ = false;
-    bool testPlay_ = false;
-    gameplay::PackLevelProvider testLevels_;
+    SoloSession session_ = SoloSession::None;
+    gameplay::PackLevelProvider soloLevels_; // test play's one level, or the pack being practised
     std::optional<TestPlayResult> testResult_;
     void finishTestPlay(bool aborted);
+    void beginSoloLineup();
+    void beginTestMatch();
+    PracticeSetup practice_;
+    PracticeStats practiceRound_;
+    PracticeStats practiceSession_;
+    std::uint32_t practiceSeed_ = 1;
+    std::uint64_t practiceRoundStart_ = 0;
+    bool practiceEnded_ = false;
+    int slowPhase_ = 0;
+    std::array<int, gameplay::kMaxStations> slowFire_{}; // slow motion: presses waiting for the match's next tick
+    void beginPracticeAttempt();
+    void practiceMatchOver();
+    void finishPractice();
+    void practiceEvent(const gameplay::MatchEvent& e);
     bool suspended_ = false;
+    double resumeLeft_ = 0.0;
+    int resumeSaid_ = 0;
+    void tickResume(double dt);
     std::vector<ArcadeEvent> events_;
 };
 

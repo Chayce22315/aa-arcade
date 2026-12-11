@@ -67,8 +67,13 @@ public:
     // Off-screen layers: everything drawn between beginLayer and endLayer goes into a w x h texture
     // (one per slot, kept between frames) instead of the screen. beginLayer returns false when the
     // renderer has no render targets; nothing is redirected then. endLayer returns the texture,
-    // filtered with nearest-neighbour sampling, so drawing it bigger gives chunky pixels.
-    bool beginLayer(int slot, int w, int h);
+    // filtered with nearest-neighbour sampling, so drawing it bigger gives chunky pixels (smooth: linear
+    // filtering instead, so a small layer drawn big comes out soft).
+    bool beginLayer(int slot, int w, int h, bool smooth = false);
+    // Slots 0..3 belong to the stations' lanes; kOverlaySlot and the kOverlaySlots - 1 after it to
+    // full-screen overlays (the pause menu's frost, made in passes).
+    static constexpr int kOverlaySlot = 4;
+    static constexpr int kOverlaySlots = 3;
     SDL_Texture* endLayer();
     void releaseLayers(); // the GPU device was reset: textures are made again on next use
     bool layersSupported() const { return layersSupported_; }
@@ -94,7 +99,7 @@ private:
         int w = 0;
         int h = 0;
     };
-    static constexpr int kLayerSlots = 4;
+    static constexpr int kLayerSlots = kOverlaySlot + kOverlaySlots;
 
     SDL_Renderer* renderer_ = nullptr;
     std::vector<Transform> transforms_;

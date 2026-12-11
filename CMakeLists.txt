@@ -173,6 +173,8 @@ set(SPINDLE_EMBEDDED_FILES
   audio/ring_magnet.wav
   audio/ring_twin.wav
   audio/boss_round.wav
+  audio/pause_open.wav
+  audio/pause_close.wav
   art/flame.png
   packs/starter.pack
   music/title.song
@@ -222,6 +224,7 @@ add_library(spindle_core STATIC
   src/gameplay/LevelDef.cpp
   src/gameplay/LevelScript.cpp
   src/gameplay/Playfield.cpp
+  src/gameplay/AimGuide.cpp
   src/gameplay/MatchRules.cpp
   src/gameplay/Scoring.cpp
   src/gameplay/StyleMeter.cpp
@@ -244,6 +247,9 @@ add_library(spindle_core STATIC
   src/arcade/InitialsEntry.cpp
   src/arcade/VoteBox.cpp
   src/arcade/ArcadeMachine.cpp
+  src/arcade/Practice.cpp
+  src/arcade/PauseMenu.cpp
+  src/arcade/PracticeMenu.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
@@ -307,6 +313,8 @@ add_library(spindle_platform STATIC
   src/menus/screens/Lobby.cpp
   src/menus/screens/Results.cpp
   src/menus/screens/StyleHud.cpp
+  src/menus/screens/Pause.cpp
+  src/menus/screens/Practice.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
@@ -410,7 +418,10 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestRelay.cpp
     tests/TestLobby.cpp
     tests/TestRollback.cpp
-    tests/TestOnline.cpp)
+    tests/TestOnline.cpp
+    tests/TestAimGuide.cpp
+    tests/TestPractice.cpp
+    tests/TestPause.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

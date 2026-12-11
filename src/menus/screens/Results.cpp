@@ -133,12 +133,6 @@ void drawGameOver(const ScreenContext& c) {
     }
 }
 
-void drawSuspendedOverlay(const ScreenContext& c) {
-    scrim(c, 0.86f);
-    textAt(c, "paused", midX(c), areaY(c, 430), 60, colors::kWhite);
-    if (blink(c.time)) textAt(c, c.touchUi ? "tap to continue" : "press start or fire to continue", midX(c), areaY(c, 540), 26, colors::kWhite);
-}
-
 void drawDisconnectOverlay(const ScreenContext& c) {
     scrim(c, 0.88f);
     float y = 380;

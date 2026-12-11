@@ -41,6 +41,9 @@ void drawTitle(const ScreenContext& c) {
     textAt(c, kTagline, cx, areaY(c, 372), 22, colors::kDim);
     textAt(c, std::format("v{}", kVersion), cx, areaY(c, 1010), 14, colors::kFaint);
     if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 900), 40, colors::kWhite);
+    // Practice is a free game: where to find it, on free play (docs/RULES.md "Practice").
+    if (c.arcade.settings().arcade.freePlay && t > 1.5)
+        textAt(c, c.touchUi ? "practice: in the gear menu" : "shift + P: practice", cx, areaY(c, 970), 16, colors::kDim);
 }
 
 // Once after an update: what this version brought, one line each, popping in one after another.
