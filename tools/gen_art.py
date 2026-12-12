@@ -351,7 +351,7 @@ def _peppermint(cv: _Canvas, bx: float, by: float, r: float, mono: bool) -> None
     cv.shape(lambda x, y: math.hypot(x - bx, y - by) - r * 0.17, _solid(SNOW), _disc_box(bx, by, r * 0.17))
 
 
-def _festive_art(cv: _Canvas, mono: bool) -> None:
+def _festive_art(cv: _Canvas, mono: bool, next_needle: bool = True) -> None:
     """The classic core and needles dressed up: candy-cane needles, peppermint tips, a holly wreath with
     baubles and a Santa hat. mono draws the same silhouette in plain white (Android themed icons)."""
     cx, cy = CENTRE
@@ -426,7 +426,8 @@ def _festive_art(cv: _Canvas, mono: bool) -> None:
 
     for tx, ty in tips:
         _peppermint(cv, tx, ty, ball, mono)
-    _peppermint(cv, cx, cy + 0.43, ball, mono)  # the next needle on its way up
+    if next_needle:
+        _peppermint(cv, cx, cy + 0.43, ball, mono)  # the next needle on its way up
 
 
 def festive_icon(size: int, layer: str, scale: float = 1.0) -> bytes:
