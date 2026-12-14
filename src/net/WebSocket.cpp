@@ -256,22 +256,20 @@ WsUpgradeReply parseUpgradeReply(std::string_view bytes, std::string_view key) {
 // ---------------------------------------------------------------- frames
 
 std::vector<std::uint8_t> wsClientFrame(WsOpcode op, std::span<const std::uint8_t> payload, const std::array<std::uint8_t, 4>& mask) {
-    std::vector<std::uint8_t> f;
-    f.reserve(payload.size() + 14);
-    f.push_back(static_cast<std::uint8_t>(0x80u | static_cast<std::uint8_t>(op)));
+    // Sized once and written by index: GCC 15 at -O2 misreads push_back growth here as a bad free.
     const std::uint64_t n = payload.size();
-    if (n < 126) {
-        f.push_back(static_cast<std::uint8_t>(0x80u | n));
-    } else if (n <= 0xFFFF) {
-        f.push_back(static_cast<std::uint8_t>(0x80u | 126u));
-        f.push_back(static_cast<std::uint8_t>(n >> 8));
-        f.push_back(static_cast<std::uint8_t>(n));
+    const std::size_t lengthBytes = n < 126 ? 0 : n <= 0xFFFF ? 2 : 8;
+    std::vector<std::uint8_t> f(2 + lengthBytes + mask.size() + payload.size());
+    std::size_t at = 0;
+    f[at++] = static_cast<std::uint8_t>(0x80u | static_cast<std::uint8_t>(op));
+    if (lengthBytes == 0) {
+        f[at++] = static_cast<std::uint8_t>(0x80u | n);
     } else {
-        f.push_back(static_cast<std::uint8_t>(0x80u | 127u));
-        for (int i = 7; i >= 0; --i) f.push_back(static_cast<std::uint8_t>(n >> (8 * i)));
+        f[at++] = static_cast<std::uint8_t>(0x80u | (lengthBytes == 2 ? 126u : 127u));
+        for (std::size_t i = lengthBytes; i-- > 0;) f[at++] = static_cast<std::uint8_t>(n >> (8 * i));
     }
-    f.insert(f.end(), mask.begin(), mask.end());
-    for (std::size_t i = 0; i < payload.size(); ++i) f.push_back(static_cast<std::uint8_t>(payload[i] ^ mask[i % 4]));
+    for (const std::uint8_t m : mask) f[at++] = m;
+    for (std::size_t i = 0; i < payload.size(); ++i) f[at++] = static_cast<std::uint8_t>(payload[i] ^ mask[i % 4]);
     return f;
 }
 
