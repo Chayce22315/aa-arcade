@@ -26,6 +26,8 @@ struct Endpoint {
         e.port = 0;
         return e;
     }
+    // 127.0.0.0/8 or ::1: this machine.
+    bool isLoopback() const;
     std::string toString() const;
     static Endpoint memory(std::uint32_t id);
     static Endpoint ipv4(std::uint8_t a, std::uint8_t b, std::uint8_t c, std::uint8_t d, std::uint16_t port);

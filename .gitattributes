@@ -1,0 +1,3 @@
+# Windows batch files and the relay bundle's readme keep Windows line endings in every checkout.
+server/relay/windows/*.bat text eol=crlf
+server/relay/windows/*.txt text eol=crlf

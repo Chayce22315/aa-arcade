@@ -28,6 +28,22 @@ jobs:
       - name: Unit tests
         run: build\msvc-x64\Release\spindle_tests.exe
 
+      - name: Online end to end on Windows (a real relay, real sockets, four players)
+        # The Windows relay players download (docs/ONLINE.md "Hosting on a Windows PC"), checked the same
+        # way as on Linux: PASS when every device and the offline replay of the confirmed presses agree.
+        shell: pwsh
+        run: |
+          $bin = 'build\msvc-x64\Release'
+          & "$bin\spindle_relay.exe" --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $relay = Start-Process -FilePath "$bin\spindle_relay.exe" -ArgumentList '--port', '47123', '--bind', '127.0.0.1' -PassThru -NoNewWindow -RedirectStandardOutput relay-out.txt -RedirectStandardError relay-err.txt
+          Start-Sleep -Seconds 1
+          & "$bin\spindle_net_e2e.exe" --relay 127.0.0.1:47123 --players 4 --timeout 120
+          $status = $LASTEXITCODE
+          Stop-Process -Id $relay.Id -Force -ErrorAction SilentlyContinue
+          Get-Content relay-out.txt, relay-err.txt -ErrorAction SilentlyContinue
+          exit $status
+
       - name: Data checks
         run: |
           python tools/gen_sfx.py --check
@@ -62,6 +78,23 @@ jobs:
         with:
           name: spindle-windows-x64
           path: spindle-windows-x64.zip
+
+      - name: Package the relay (hosting online play from a Windows PC)
+        if: success()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force relay-dist | Out-Null
+          Copy-Item build\msvc-x64\Release\spindle_relay.exe relay-dist\
+          Copy-Item server\relay\windows\* relay-dist\
+          Copy-Item LICENSE, docs\ONLINE.md relay-dist\
+          Compress-Archive -Path relay-dist\* -DestinationPath spindle-relay-windows-x64.zip -Force
+
+      - name: Upload the relay
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spindle-relay-windows-x64
+          path: spindle-relay-windows-x64.zip
 
       - name: Upload self-test results
         if: always()
@@ -326,6 +359,10 @@ jobs:
           path: dist
       - uses: actions/download-artifact@v4
         with:
+          name: spindle-relay-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
           name: spindle-linux-x64
           path: dist
       - uses: actions/download-artifact@v4
@@ -346,7 +383,7 @@ jobs:
           VERSION=$(sed -n 's/^project(spindle VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)
           [ -n "$VERSION" ] || { echo "no project VERSION in CMakeLists.txt"; exit 1; }
           TAG="v$VERSION"
-          FILES=(dist/spindle-windows-x64.zip dist/spindle-linux-x64.tar.gz dist/spindle-android.apk dist/spindle-ios-unsigned.ipa)
+          FILES=(dist/spindle-windows-x64.zip dist/spindle-linux-x64.tar.gz dist/spindle-android.apk dist/spindle-ios-unsigned.ipa dist/spindle-relay-windows-x64.zip)
           ls -la "${FILES[@]}"
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "updating $TAG with the build of ${GITHUB_SHA}"

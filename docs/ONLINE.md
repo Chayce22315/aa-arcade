@@ -176,7 +176,10 @@ spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms 4096] [--stats-second
 
 - `--bind` defaults to `::` (IPv6 and IPv4); if the host has no IPv6 it falls back to IPv4 alone.
   `SPINDLE_RELAY_BIND` in the environment sets the default.
-- It stops on SIGINT or SIGTERM and tells every room the relay is going away.
+- It stops on SIGINT or SIGTERM (Windows: Ctrl+C, Ctrl+Break, closing its window, signing out or
+  shutting down) and tells every room the relay is going away.
+- It builds and runs on Linux and Windows. Each release has `spindle-relay-windows-x64.zip`, the
+  Windows relay ready to run (below).
 - Bandwidth: in a match each device sends about 60 packets a second, each forwarded to up to three
   others. The e2e check's 4-player match moved 1.2 MB in 22 s, about 55 KB a second for the room;
   rooms in the lobby send almost nothing.
@@ -185,6 +188,41 @@ spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms 4096] [--stats-second
 
 Open **UDP 47100** inbound (or the `--port` you chose). Nothing else: the relay makes no outbound
 connections and has no TCP port.
+
+### Hosting on a Windows PC
+
+No server and no card: the relay runs on a PC you already have, and online play works while that PC
+is on and awake. It uses a few MB of memory and very little CPU; your upload speed is the limit, at
+about 0.44 Mbit/s (55 KB a second) per 4-player match, so a 10 Mbit/s upload carries about 20 matches
+at once.
+
+1. Download `spindle-relay-windows-x64.zip` from the newest release and unzip it anywhere: one
+   `spindle_relay.exe` (no installer, no DLLs), two start files, a readme and this guide. The first
+   time, Windows may say "Windows protected your PC" because the program is not signed: *More info*,
+   then *Run anyway*.
+2. Choose how players reach it:
+   - **A playit.gg tunnel** (the easiest): no router settings, it works behind CGNAT, and players never
+     see your home address. Make a free account on playit.gg, install their Windows app and link it
+     to your account. Add a **UDP** tunnel to local address `127.0.0.1`, port `47100`. The tunnel's
+     public address (a host name and a port) is the relay's address. Then start
+     `start-relay-playit.bat`: it listens on `127.0.0.1` only, so nothing but the playit app can reach
+     it. playit.gg's pages and free plan change, so follow their current steps and check that UDP
+     tunnels are in the free plan.
+   - **Port forwarding**: forward UDP 47100 on your router to this PC and start
+     `start-relay-network.bat`. Windows asks once about its firewall: allow private networks. The
+     relay's address is your public IP address, or a free dynamic DNS name (such as DuckDNS) that
+     follows it when it changes. This does not work behind **CGNAT**, where your provider shares one
+     public address between many homes: if the WAN address on your router's status page differs from
+     what a "what is my IP" site shows, or starts with `100.64.` to `100.127.`, use a tunnel.
+   - **Friends at your place**: start `start-relay-network.bat`, and each player sets
+     `[Online] server = 192.168.1.20` (this PC's IPv4 address from `ipconfig`) in `settings.ini`.
+3. Leave the window open. Ctrl+C or closing it stops the relay, after it tells every room. Turn sleep
+   off while you host (Settings, System, Power), or the relay sleeps with the PC.
+4. Point the game at it ("Pointing the game at it", below).
+
+Behind a tunnel, every player arrives from the tunnel app on `127.0.0.1`, each on its own local
+port, so the relay counts its per-address limits per port for loopback sources ("Limits and abuse
+rules").
 
 ### Docker
 
@@ -237,6 +275,10 @@ read-only system.
 | a room without match traffic for | 15 minutes is closed |
 | payload per DATA | 480 bytes; datagrams over 512 bytes are dropped |
 
+- **Loopback sources count per port**: from `127.x.x.x` or `::1` the limits apply per address and
+  port. A tunnel app on the relay's machine (playit.gg and the like) forwards every player from
+  there, each on its own local port; per address, one busy player would limit everyone. Nothing from
+  the internet can arrive from a loopback address.
 - **No amplification**: before a device holds a token, the relay never answers with more bytes than
   it was sent (CREATE and JOIN are padded to 32 bytes for this). Packets with a wrong token get a
   short error or nothing.
@@ -272,7 +314,8 @@ without reading them.
   `42_code_entry`, `43_online_lobby` and `44_online_match` (with phone-shaped copies on desktops).
 - Real sockets: `spindle_relay --port 47123 --bind 127.0.0.1` and then
   `spindle_net_e2e --relay 127.0.0.1:47123 --players 4`. It prints every device's final tick and hash
-  and `PASS` when they all equal the offline replay of the host's confirmed presses.
+  and `PASS` when they all equal the offline replay of the host's confirmed presses. CI runs it on
+  Linux and, with the MSVC build players download, on Windows.
 - Fuzzing (clang): configure with `-DSPINDLE_BUILD_FUZZERS=ON -DSPINDLE_BUILD_GAME=OFF` (docs/BUILDING.md
   "Sanitizers and fuzzing"), build `net_protocol_fuzz` and run `build/fuzz/fuzz/net_protocol_fuzz` with a
   corpus folder, e.g. `-max_total_time=180 -max_len=600`.

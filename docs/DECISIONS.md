@@ -409,3 +409,12 @@ match so far.
 standing together. Online, each device sets its vote on the lobby's *vote* row (which also marks it
 ready), the roster shows everyone's, and the host's *start* counts them, a tie going to the host's
 random pick. Nobody waits for a countdown, and the host can still start before everyone has voted.
+
+**The relay runs on Windows too, and loopback sources are limited per port.** A first relay is often
+a home PC: no server, no card, and the PC is already on while its owner plays. Docker on Windows
+needs WSL2 and a few GB of memory for a program that needs a few MB, so the relay builds as a plain
+`.exe` (the same sockets code the game uses, `BCryptGenRandom` for codes and tokens) and each release
+ships it with start files. Home PCs often sit behind CGNAT, and a tunnel app on the same PC
+(playit.gg and the like) gets around it by forwarding every player from `127.0.0.1`, each on its own
+local port. Per-address limits would then count all players as one, so loopback sources are counted
+per address and port; the internet cannot send from a loopback address, so this opens nothing to it.

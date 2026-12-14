@@ -32,7 +32,9 @@ bool RelayRooms::Bucket::take(std::uint64_t nowUs, std::uint64_t cost, std::uint
 RelayRooms::RelayRooms(Random random, RelayLimits limits) : random_(std::move(random)), limits_(limits) {}
 
 RelayRooms::HostState* RelayRooms::host(const net::Endpoint& from, std::uint64_t nowUs) {
-    const net::Endpoint key = from.hostOnly();
+    // A loopback source is a tunnel on this machine (playit.gg and the like) forwarding every player,
+    // each from its own local port: limit those per port, or one busy player would limit them all.
+    const net::Endpoint key = from.isLoopback() ? from : from.hostOnly();
     auto it = hosts_.find(key);
     if (it == hosts_.end()) {
         if (hosts_.size() >= limits_.maxTrackedHosts) return nullptr; // fail closed under a flood of addresses

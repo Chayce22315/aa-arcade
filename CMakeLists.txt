@@ -37,8 +37,9 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
-# Online play (docs/ONLINE.md): the relay server builds on desktop Linux, where it is deployed.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT SPINDLE_MOBILE)
+# Online play (docs/ONLINE.md): the relay server builds on desktop Linux (servers) and Windows (hosting
+# from a home PC).
+if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND NOT SPINDLE_MOBILE)
   set(SPINDLE_RELAY_DEFAULT ON)
 else()
   set(SPINDLE_RELAY_DEFAULT OFF)
@@ -474,4 +475,12 @@ if(SPINDLE_BUILD_RELAY)
   add_executable(spindle_net_e2e server/relay/NetE2e.cpp)
   target_link_libraries(spindle_net_e2e PRIVATE spindle_relay_core)
   spindle_set_warnings(spindle_net_e2e)
+  if(WIN32)
+    target_link_libraries(spindle_relay PRIVATE bcrypt) # BCryptGenRandom for room codes and tokens
+  endif()
+  if(MINGW)
+    # One .exe with no DLLs beside it (MSVC builds use the static runtime already).
+    target_link_options(spindle_relay PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_options(spindle_net_e2e PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
 endif()
