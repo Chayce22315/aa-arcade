@@ -209,7 +209,8 @@ at once.
      it. playit.gg's pages and free plan change, so follow their current steps and check that UDP
      tunnels are in the free plan.
    - **Port forwarding**: forward UDP 47100 on your router to this PC and start
-     `start-relay-network.bat`. Windows asks once about its firewall: allow private networks. The
+     `start-relay-network.bat`. Windows asks once about its firewall: allow private networks, and make
+   sure your home network is set to *Private* (Settings, Network & internet, its properties). The
      relay's address is your public IP address, or a free dynamic DNS name (such as DuckDNS) that
      follows it when it changes. This does not work behind **CGNAT**, where your provider shares one
      public address between many homes: if the WAN address on your router's status page differs from
