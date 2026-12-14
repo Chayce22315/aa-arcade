@@ -1,7 +1,9 @@
 # Building and testing
 
 Requirements: CMake 3.25 or newer, a C++20 compiler, Python 3.9+ for the tools (not for the build),
-and network access at configure time to fetch SDL 3.4.20 (or a local copy, see below).
+and network access at configure time to fetch SDL 3.4.20 and Mbed TLS 3.6.8 (both pinned by SHA-256;
+or local copies, see below). The Cloudflare relay in `server/cloudflare` needs Node.js 22.18 or newer
+instead (docs/ONLINE.md "A Cloudflare relay").
 
 ## Windows (MSVC, the reference build)
 
@@ -117,7 +119,8 @@ build/core/spindle_tests
 | `SPINDLE_WARNINGS_AS_ERRORS` | `ON` | `/W4 /WX` or `-Wall -Wextra ... -Werror` on spindle's own code |
 | `FETCHCONTENT_SOURCE_DIR_SDL3` | - | use an already extracted `SDL3-3.4.20` source folder (offline builds) |
 | `SPINDLE_BUILD_RELAY` | `ON` on desktop Linux and Windows, else `OFF` | build the `spindle_relay` server and the `spindle_net_e2e` check (docs/ONLINE.md) |
-| `SPINDLE_RELAY_ADDRESS` | empty | the relay built into the game as its default, `host` or `host:port` |
+| `SPINDLE_RELAY_ADDRESS` | empty | the relay built into the game as its default: `host`, `host:port`, or a `wss://` address (the Cloudflare relay) |
+| `FETCHCONTENT_SOURCE_DIR_MBEDTLS` | - | use an already extracted `mbedtls-3.6.8` source folder (offline builds) |
 | `SPINDLE_BUILD_FUZZERS` | `OFF` | clang only: build the libFuzzer harnesses in `fuzz/` (see "Sanitizers and fuzzing") |
 
 ## Tests
@@ -209,7 +212,11 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 
 `.github/workflows/build.yml` builds with MSVC on `windows-latest`, runs the unit tests, the data checks
 and the headless self-test, and uploads `spindle-windows-x64.zip` and the self-test screenshots as
-artifacts. A second job builds the core on Linux and runs the unit tests. A third builds the whole game on
+artifacts. A second job builds the core on Linux and runs the unit tests. The *Cloudflare relay* job
+type-checks and tests `server/cloudflare`, then plays a four-player match through it under
+`wrangler dev` with `spindle_net_e2e`, over `ws://` and over `wss://` (a throwaway certificate
+authority), and smoke-tests it; `.github/workflows/deploy-relay.yml` deploys it, only when started by
+hand. A third builds the whole game on
 Linux (SDL with its X11, Wayland, ALSA and PulseAudio backends, which it loads at run time), runs the
 tests and the headless self-test, and uploads `spindle-linux-x64.tar.gz` (the executable, README, licence
 and docs; it needs a glibc at least as new as the runner's Ubuntu).

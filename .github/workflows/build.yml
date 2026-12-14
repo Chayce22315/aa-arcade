@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 # The online relay built into every build as its default (docs/ONLINE.md "Hosting a relay"): set the
-# repository variable SPINDLE_RELAY_ADDRESS (host or host:port) once the relay runs. Unset, the builds
-# ship without one and players type a server into settings.ini.
+# repository variable SPINDLE_RELAY_ADDRESS (host, host:port, or wss://... for the Cloudflare relay)
+# once the relay runs. Unset, the builds ship without one and players type a server into settings.ini.
 env:
   SPINDLE_RELAY_ADDRESS: ${{ vars.SPINDLE_RELAY_ADDRESS }}
 
@@ -120,6 +120,57 @@ jobs:
         run: |
           python3 tools/gen_sfx.py --check
           python3 tools/gen_art.py --check
+
+  cloudflare-relay:
+    # server/cloudflare (docs/ONLINE.md "A Cloudflare relay"): its tests, then the game's own client
+    # playing a four-player match through it under wrangler dev, over ws:// and over wss://.
+    name: Cloudflare relay (Worker + end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/cloudflare/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build the end-to-end player
+        working-directory: .
+        run: |
+          cmake -S . -B build/e2e -DCMAKE_BUILD_TYPE=Release -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_BUILD_RELAY=ON
+          cmake --build build/e2e --target spindle_net_e2e --parallel
+      - name: A throwaway certificate authority for wss://localhost
+        run: |
+          mkdir -p "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca.key -out ca.pem -days 2 \
+            -subj "/CN=spindle CI CA" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign"
+          openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key.pem -out leaf.csr -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n" > ext.cnf
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out cert.pem -days 2 -extfile ext.cnf
+      - name: End to end through the Worker (ws:// and wss://)
+        run: |
+          npx wrangler dev --port 8787 --ip 127.0.0.1 > "$RUNNER_TEMP/wrangler-ws.log" 2>&1 &
+          npx wrangler dev --port 8788 --ip 127.0.0.1 --local-protocol https \
+            --https-key-path "$RUNNER_TEMP/tls/key.pem" --https-cert-path "$RUNNER_TEMP/tls/cert.pem" > "$RUNNER_TEMP/wrangler-wss.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8787/ > /dev/null && curl -sf --cacert "$RUNNER_TEMP/tls/ca.pem" https://localhost:8788/ > /dev/null && break
+            sleep 1
+          done
+          npm run smoke -- ws://127.0.0.1:8787
+          ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 4 --timeout 120
+          ../../build/e2e/spindle_net_e2e --relay wss://localhost:8788 --ca-file "$RUNNER_TEMP/tls/ca.pem" --players 4 --seed 11 --timeout 120
+      - name: wrangler logs
+        if: always()
+        run: tail -n 60 "$RUNNER_TEMP"/wrangler-*.log || true
 
   linux-game:
     name: Linux x64 (game + self-test)
@@ -342,7 +393,7 @@ jobs:
     # that release's files and moves its tag to the new commit. The file names never change, so
     # https://github.com/<owner>/<repo>/releases/latest/download/<file> always serves the newest build.
     name: Release (main only)
-    needs: [windows-msvc, linux-core, linux-game, android, android-selftest, ios]
+    needs: [windows-msvc, linux-core, cloudflare-relay, linux-game, android, android-selftest, ios]
     if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15

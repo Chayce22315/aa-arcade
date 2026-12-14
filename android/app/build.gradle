@@ -3,7 +3,7 @@ plugins {
 }
 
 // -Pspindle.ndkVersion=..., -Pspindle.cmakeVersion=..., -Pspindle.abis=arm64-v8a,x86_64 override these;
-// -Pspindle.relayAddress=host[:port] builds in an online relay (docs/ONLINE.md).
+// -Pspindle.relayAddress=host[:port] or =wss://host builds in an online relay (docs/ONLINE.md).
 def spindleProp = { String name, String fallback -> (project.findProperty(name) ?: fallback).toString() }
 
 // Release signing comes from the environment so the keystore never enters the repository:

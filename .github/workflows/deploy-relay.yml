@@ -1,0 +1,53 @@
+name: deploy relay
+
+# Puts server/cloudflare on your Cloudflare account (docs/ONLINE.md "A Cloudflare relay"). It runs only
+# when started by hand (Actions > deploy relay > Run workflow) and needs two repository secrets:
+#   CLOUDFLARE_API_TOKEN   an API token made from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  the account ID from the Workers & Pages overview page
+# Deploying replaces the Worker named spindle-relay on that account.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy the Cloudflare relay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/cloudflare/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Tests
+        run: |
+          npm run typecheck
+          npm test
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first (docs/ONLINE.md)."
+            exit 1
+          fi
+          npx wrangler deploy
+      - name: Smoke test (the SPINDLE_RELAY_ADDRESS variable, when it is a wss:// address)
+        env:
+          RELAY: ${{ vars.SPINDLE_RELAY_ADDRESS }}
+        run: |
+          case "$RELAY" in
+            ws://*|wss://*) sleep 5; npm run smoke -- "$RELAY" ;;
+            *) echo "SPINDLE_RELAY_ADDRESS is not a wss:// address; skipping the smoke test" ;;
+          esac

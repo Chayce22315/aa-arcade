@@ -19,7 +19,7 @@
 
 // One device's online play: the room on the relay (host or join by code), the lobby over reliable
 // channels (guests talk to the host only), and the match: input sent to every other device through
-// the relay 60 times a second, a RollbackSession, time sync, and the host's drops. No UI and no SDL;
+// the relay 60 times a second (20 over a WebSocket relay), a RollbackSession, time sync, and the host's drops. No UI and no SDL;
 // the game calls update() every frame and stepMatch() every simulation tick. docs/ONLINE.md.
 namespace spindle::net {
 
@@ -28,6 +28,8 @@ inline constexpr std::uint64_t kHandshakeTimeoutUs = 5'000'000;
 inline constexpr std::uint64_t kRelayPingUs = 1'000'000;
 inline constexpr std::uint64_t kRelaySilenceUs = 10'000'000; // no PONG for this long: the relay is gone
 inline constexpr std::uint64_t kInputSendUs = 16'667;        // input packets at 60 Hz
+// Over a WebSocket relay every message is billed and TCP already resends what is lost: 20 Hz.
+inline constexpr std::uint64_t kWebSocketInputSendUs = 50'000;
 inline constexpr std::uint64_t kDropSeconds = 10;            // the host drops a device silent this long in a match
 inline constexpr std::uint64_t kDropUs = kDropSeconds * 1'000'000;
 inline constexpr std::uint64_t kHostSilenceUs = kDropUs + 5'000'000; // a guest gives up on a silent host
@@ -42,6 +44,7 @@ struct ClientConfig {
     std::string name;
     StateHasher hasher = &gameplay::stateHash; // null: no desync check
     std::uint64_t seed = 1; // request nonces
+    std::uint64_t inputSendUs = kInputSendUs; // how often match input goes out
 };
 
 enum class ClientState {
