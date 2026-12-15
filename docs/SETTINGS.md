@@ -286,11 +286,12 @@ Online play goes through a relay server (docs/ONLINE.md).
 
 | Key | Default | Valid | Meaning |
 |---|---|---|---|
-| `server` | (empty) | text | relay host or host:port (port 47100 when left out); empty = the built-in relay |
+| `server` | (empty) | text | relay host or host:port (port 47100 when left out), or a wss:// relay (Cloudflare); empty = the built-in relay |
 | `name` | (empty) | text | your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4 |
 
-A value that is not `host`, `host:port`, `[ipv6]` or `[ipv6]:port` is reported by the online menu
-and online play stays off until it is fixed. A build made without a built-in relay
+A value that is not `host`, `host:port`, `[ipv6]`, `[ipv6]:port` or a `ws://` / `wss://` address
+(`wss://spindle-relay.example.workers.dev`, docs/ONLINE.md "A Cloudflare relay") is reported by the
+online menu and online play stays off until it is fixed. A build made without a built-in relay
 (`SPINDLE_RELAY_ADDRESS` empty, docs/ONLINE.md) needs this set to play online.
 
 ### [System]

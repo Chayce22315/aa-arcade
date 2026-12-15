@@ -9,6 +9,7 @@
 #include "gameplay/Geometry.hpp"
 #include "gameplay/StateHash.hpp"
 #include "net/Protocol.hpp"
+#include "net/RelayAddress.hpp"
 
 namespace spindle::arcade {
 
@@ -48,7 +49,7 @@ std::string_view closeMessage(net::CloseReason reason) {
 
 std::optional<std::string> relayProblem(std::string_view setting, std::string_view builtIn) {
     if (setting.empty() && builtIn.empty()) return std::string(kNotSetUpMessage);
-    if (!net::relayAddress(setting, builtIn)) return std::format("the online server \"{}\" isn't an address", setting.empty() ? builtIn : setting);
+    if (!net::relayTarget(setting, builtIn)) return std::format("the online server \"{}\" isn't an address", setting.empty() ? builtIn : setting);
     return std::nullopt;
 }
 
@@ -137,12 +138,14 @@ std::string filterCodeText(std::string_view text) {
     return out;
 }
 
-std::unique_ptr<OnlineLink> makeUdpLink(const OnlineSetup& setup, std::string& why) {
+std::unique_ptr<OnlineLink> makeRelayLink(const OnlineSetup& setup, std::string& why) {
     if (auto problem = relayProblem(setup.relaySetting, setup.builtInRelay)) {
         why = *problem;
         return nullptr;
     }
-    return std::make_unique<UdpLink>(*net::relayAddress(setup.relaySetting, setup.builtInRelay));
+    const net::RelayTarget target = *net::relayTarget(setup.relaySetting, setup.builtInRelay);
+    if (target.ws) return std::make_unique<WsLink>(*target.ws);
+    return std::make_unique<UdpLink>(*target.udp);
 }
 
 // ------------------------------------------------------------------ the flow
@@ -486,7 +489,7 @@ void OnlinePlay::paste(std::string_view text) {
 
 void OnlinePlay::startRoom(Pending what) {
     std::string why;
-    std::unique_ptr<OnlineLink> link = linkFactory_ ? linkFactory_(setup_, why) : makeUdpLink(setup_, why);
+    std::unique_ptr<OnlineLink> link = linkFactory_ ? linkFactory_(setup_, why) : makeRelayLink(setup_, why);
     if (!link) {
         log::info("online: cannot start: {}", why);
         showBanner(why.empty() ? std::string(kNotSetUpMessage) : why, true);
@@ -508,6 +511,7 @@ void OnlinePlay::openClient() {
     c.build = setup_.build;
     c.name = setup_.name;
     c.seed = (static_cast<std::uint64_t>(rng_.next()) << 32) | rng_.next() | 1u;
+    c.inputSendUs = link_->inputSendUs();
     client_ = std::make_unique<net::OnlineClient>(*link_->transport(), c);
     if (pending_ == Pending::Host)
         client_->host(nowUs_);

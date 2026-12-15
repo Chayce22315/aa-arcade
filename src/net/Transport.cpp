@@ -23,6 +23,14 @@ std::string Endpoint::toString() const {
     return "none";
 }
 
+bool Endpoint::isLoopback() const {
+    if (kind == Kind::Ipv4) return addr[0] == 127;
+    if (kind != Kind::Ipv6) return false;
+    for (std::size_t i = 0; i < 15; ++i)
+        if (addr[i] != 0) return false;
+    return addr[15] == 1;
+}
+
 Endpoint Endpoint::memory(std::uint32_t id) {
     Endpoint e;
     e.kind = Kind::Memory;

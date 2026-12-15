@@ -11,11 +11,14 @@
 #include "net/SimNetwork.hpp"
 #include "net/Transport.hpp"
 #include "net/UdpSocket.hpp"
+#include "net/WebSocket.hpp"
+#include "net/WebSocketTransport.hpp"
 #include "relay/InProcessRelay.hpp"
 
 // The ways online play reaches a relay (docs/ONLINE.md "Playing online"): a real UDP socket to the
-// [Online] server (or the relay built into this build), or a relay running inside the process over a
-// simulated network with a scripted second player, which the self-test and the tests play against.
+// [Online] server (or the relay built into this build), a WebSocket to a ws:// or wss:// relay (a
+// Cloudflare Worker), or a relay running inside the process over a simulated network with a scripted
+// second player, which the self-test and the tests play against.
 namespace spindle::arcade {
 
 class OnlineLink {
@@ -30,6 +33,8 @@ public:
     virtual bool failed() const = 0;
     // This device opened a room (the loopback's second player joins it).
     virtual void roomOpened(const std::string& /*code*/) {}
+    // How often match input goes out (net::ClientConfig::inputSendUs).
+    virtual std::uint64_t inputSendUs() const { return net::kInputSendUs; }
 };
 
 // A UDP socket to a relay at host:port, looked up on a worker thread.
@@ -47,6 +52,21 @@ private:
     std::unique_ptr<net::UdpTransport> transport_;
     net::Endpoint relay_;
     bool failed_ = false;
+};
+
+// A WebSocket relay (ws:// or wss://): the connection runs on its own thread, so there is nothing to
+// look up first and nothing fails up front; an unreachable relay shows as the room never opening.
+class WsLink final : public OnlineLink {
+public:
+    explicit WsLink(net::WsUrl url);
+    std::uint64_t pump(std::uint64_t wallUs) override { return wallUs; }
+    net::Transport* transport() override { return &transport_; }
+    net::Endpoint relay() const override { return net::webSocketRelayEndpoint(); }
+    bool failed() const override { return false; }
+    std::uint64_t inputSendUs() const override { return net::kWebSocketInputSendUs; }
+
+private:
+    net::WebSocketTransport transport_;
 };
 
 // The relay in this process over a SimNetwork, and a second device on it (the "friend") that plays a

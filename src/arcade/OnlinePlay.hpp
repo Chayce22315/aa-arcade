@@ -105,10 +105,10 @@ struct OnlineSetup {
     bool touch = false;       // phones: the keypad instead of the wheel
 };
 
-// Makes the way to the relay for a new room (UDP to the setting's relay unless the self-test or a
-// test installs a loopback). Null with a reason when there is none.
+// Makes the way to the relay for a new room (UDP or a WebSocket to the setting's relay, unless the
+// self-test or a test installs a loopback). Null with a reason when there is none.
 using LinkFactory = std::function<std::unique_ptr<OnlineLink>(const OnlineSetup&, std::string& why)>;
-std::unique_ptr<OnlineLink> makeUdpLink(const OnlineSetup& setup, std::string& why);
+std::unique_ptr<OnlineLink> makeRelayLink(const OnlineSetup& setup, std::string& why);
 
 class OnlinePlay {
 public:

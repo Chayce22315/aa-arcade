@@ -37,16 +37,21 @@ set(SPINDLE_BUNDLE_ID "io.itch.chayce22315.spindle" CACHE STRING "Application id
 set(SPINDLE_IOS_TEAM_ID "" CACHE STRING "Apple development team id for signed iOS device builds (empty: simulator / unsigned)")
 option(SPINDLE_BUILD_GAME "Build the SDL3 platform layer and spindle executable" ON)
 option(SPINDLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in spindle code" ON)
-# Online play (docs/ONLINE.md): the relay server builds on desktop Linux, where it is deployed.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT SPINDLE_MOBILE)
+# Online play (docs/ONLINE.md): the relay server builds on desktop Linux (servers) and Windows (hosting
+# from a home PC).
+if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND NOT SPINDLE_MOBILE)
   set(SPINDLE_RELAY_DEFAULT ON)
 else()
   set(SPINDLE_RELAY_DEFAULT OFF)
 endif()
 option(SPINDLE_BUILD_RELAY "Build the spindle_relay server and the spindle_net_e2e check" ${SPINDLE_RELAY_DEFAULT})
-set(SPINDLE_RELAY_ADDRESS "" CACHE STRING "The relay built into the game as its default (host or host:port); empty: none")
-if(SPINDLE_RELAY_ADDRESS AND NOT SPINDLE_RELAY_ADDRESS MATCHES "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(:[0-9]+)?$")
-  message(FATAL_ERROR "SPINDLE_RELAY_ADDRESS must be host or host:port, got '${SPINDLE_RELAY_ADDRESS}'")
+set(SPINDLE_RELAY_ADDRESS "" CACHE STRING
+  "The relay built into the game as its default (host, host:port, or a ws:// or wss:// URL); empty: none")
+if(SPINDLE_RELAY_ADDRESS AND NOT SPINDLE_RELAY_ADDRESS MATCHES "^((wss?|WSS?)://)?(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+)(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$")
+  message(FATAL_ERROR "SPINDLE_RELAY_ADDRESS must be host, host:port, or wss://host[:port][/path], got '${SPINDLE_RELAY_ADDRESS}'")
+endif()
+if(SPINDLE_RELAY_ADDRESS MATCHES "^[A-Za-z0-9._-]+(:[0-9]+)?/")
+  message(FATAL_ERROR "SPINDLE_RELAY_ADDRESS: a path needs ws:// or wss:// in front, got '${SPINDLE_RELAY_ADDRESS}'")
 endif()
 option(SPINDLE_BUILD_FUZZERS "clang only: build the libFuzzer harnesses in fuzz/" OFF)
 
@@ -91,6 +96,25 @@ endif()
 
 # ---------------------------------------------------------------- Lua
 add_subdirectory(third_party/lua-5.4.7)
+
+# ---------------------------------------------------------------- Mbed TLS (wss:// relays, docs/ONLINE.md)
+include(FetchContent)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(USE_SHARED_MBEDTLS_LIBRARY OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON CACHE BOOL "" FORCE)
+set(GEN_FILES OFF CACHE BOOL "" FORCE)
+# Its cmake_minimum_required predates CMP0091; NEW makes it follow CMAKE_MSVC_RUNTIME_LIBRARY (/MT).
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+# Official Mbed TLS 3.6 LTS release asset, pinned by SHA-256.
+FetchContent_Declare(mbedtls
+  URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+  URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SYSTEM)
+FetchContent_MakeAvailable(mbedtls)
 
 # ---------------------------------------------------------------- generated sources
 set(SPINDLE_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -200,7 +224,8 @@ set(SPINDLE_EMBEDDED_FILES
   determinism/bounty.replay
   determinism/boss.replay
   determinism/gauntlet.replay
-  determinism/golden.txt)
+  determinism/golden.txt
+  certs/cacert.pem)
 spindle_embed_files(
   OUTPUT ${SPINDLE_GENERATED_DIR}/spindle/EmbeddedData.cpp
   BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -279,12 +304,19 @@ add_library(spindle_net STATIC
   src/net/ReliableChannel.cpp
   src/net/Lobby.cpp
   src/net/RollbackSession.cpp
-  src/net/OnlineClient.cpp)
+  src/net/OnlineClient.cpp
+  src/net/WebSocket.cpp
+  src/net/RelayAddress.cpp)
 target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
 if(WIN32)
   target_link_libraries(spindle_net PUBLIC ws2_32)
 endif()
 spindle_set_warnings(spindle_net)
+
+# A relay over a WebSocket (ws://, or wss:// through Mbed TLS): the transport a Cloudflare relay takes.
+add_library(spindle_wss STATIC src/net/WebSocketTransport.cpp)
+target_link_libraries(spindle_wss PUBLIC spindle_net PRIVATE MbedTLS::mbedtls)
+spindle_set_warnings(spindle_wss)
 
 # The relay's room logic, without sockets: the spindle_relay server, the tests and the self-test's
 # in-process relay all use it.
@@ -295,12 +327,12 @@ target_include_directories(spindle_relay_core PUBLIC server)
 target_link_libraries(spindle_relay_core PUBLIC spindle_net)
 spindle_set_warnings(spindle_relay_core)
 
-# Online play's screens and flow (arcade/OnlinePlay), and its ways to a relay: UDP, or the in-process
-# relay the self-test and the tests play through. Still no SDL.
+# Online play's screens and flow (arcade/OnlinePlay), and its ways to a relay: UDP, a WebSocket, or the
+# in-process relay the self-test and the tests play through. Still no SDL.
 add_library(spindle_online STATIC
   src/arcade/OnlinePlay.cpp
   src/arcade/OnlineLinks.cpp)
-target_link_libraries(spindle_online PUBLIC spindle_relay_core)
+target_link_libraries(spindle_online PUBLIC spindle_relay_core spindle_wss)
 spindle_set_warnings(spindle_online)
 
 # ---------------------------------------------------------------- platform shell (SDL)
@@ -436,6 +468,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestGameServices.cpp
     tests/TestMatchNet.cpp
     tests/TestNetProtocol.cpp
+    tests/TestWebSocket.cpp
     tests/TestRelay.cpp
     tests/TestLobby.cpp
     tests/TestRollback.cpp
@@ -445,7 +478,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestPractice.cpp
     tests/TestPause.cpp
     tests/TestEvents.cpp)
-  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_online)
+  target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
     target_link_options(spindle_tests PRIVATE -static -static-libgcc -static-libstdc++)
@@ -472,6 +505,14 @@ if(SPINDLE_BUILD_RELAY)
   spindle_set_warnings(spindle_relay)
   # Real sockets end to end: players in one process play a match through a running relay.
   add_executable(spindle_net_e2e server/relay/NetE2e.cpp)
-  target_link_libraries(spindle_net_e2e PRIVATE spindle_relay_core)
+  target_link_libraries(spindle_net_e2e PRIVATE spindle_relay_core spindle_wss)
   spindle_set_warnings(spindle_net_e2e)
+  if(WIN32)
+    target_link_libraries(spindle_relay PRIVATE bcrypt) # BCryptGenRandom for room codes and tokens
+  endif()
+  if(MINGW)
+    # One .exe with no DLLs beside it (MSVC builds use the static runtime already).
+    target_link_options(spindle_relay PRIVATE -static -static-libgcc -static-libstdc++)
+    target_link_options(spindle_net_e2e PRIVATE -static -static-libgcc -static-libstdc++)
+  endif()
 endif()

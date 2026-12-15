@@ -390,6 +390,44 @@ TEST_CASE(relay_bounds_its_per_address_table) {
     CHECK_EQ(h.send(addr(9), create()).size(), 1u);
 }
 
+TEST_CASE(relay_limits_tunnelled_players_per_port) {
+    // A tunnel agent on the relay's machine forwards every player from 127.x or ::1, each on its own
+    // local port: those are limited per port, everything else per address.
+    Endpoint v6;
+    v6.kind = Endpoint::Kind::Ipv6;
+    v6.addr[15] = 1;
+    CHECK(Endpoint::ipv4(127, 0, 0, 1, 1).isLoopback());
+    CHECK(Endpoint::ipv4(127, 9, 8, 7, 1).isLoopback());
+    CHECK(v6.isLoopback());
+    CHECK(!Endpoint::ipv4(10, 0, 0, 1, 1).isLoopback());
+    CHECK(!Endpoint::ipv4(128, 0, 0, 1, 1).isLoopback());
+    CHECK(!Endpoint::memory(1).isLoopback());
+    Endpoint v6other = v6;
+    v6other.addr[0] = 0x20;
+    CHECK(!v6other.isLoopback());
+
+    Harness h;
+    const int players = relay::kCreatesPerMinute * 4;
+    for (int i = 0; i < players; ++i) {
+        Endpoint from = i % 2 ? v6 : Endpoint::ipv4(127, 0, 0, 1, 0);
+        from.port = static_cast<std::uint16_t>(40000 + i);
+        const auto ok = only(h.send(from, create()), from);
+        REQUIRE(ok && ok->type == RelayType::Created);
+    }
+    CHECK_EQ(h.rooms.roomCount(), static_cast<std::size_t>(players));
+    CHECK_EQ(h.rooms.stats().rateLimited, 0u);
+
+    // One port is still held to the limits.
+    const Endpoint same = Endpoint::ipv4(127, 0, 0, 1, 50000);
+    for (int i = 0; i < relay::kCreatesPerMinute; ++i) {
+        const auto ok = only(h.send(same, create(static_cast<std::uint32_t>(100 + i))), same);
+        REQUIRE(ok && ok->type == RelayType::Created);
+    }
+    const auto limited = only(h.send(same, create(200)), same);
+    REQUIRE(limited && limited->type == RelayType::Error);
+    CHECK(limited->error == RelayError::RateLimited);
+}
+
 TEST_CASE(relay_in_process_over_the_sim_network) {
     net::SimNetwork sim(3);
     sim.setConditions({.latencyMs = 10.0});

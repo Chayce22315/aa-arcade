@@ -2,8 +2,10 @@
 
 Up to four devices play one match together over the internet. One player hosts: the relay gives the
 room a six-letter code, the host sends it to friends, and they join the host's lobby with it. Every
-packet goes through a small UDP relay, so nobody needs to open a port, and the relay never sees
-anything but opaque bytes and room bookkeeping.
+packet goes through a small relay, so nobody needs to open a port, and the relay never sees anything
+but opaque bytes and room bookkeeping. The relay is either `spindle_relay` (UDP, a program you run)
+or the same rules as a Cloudflare Worker that the game reaches over a secure WebSocket (`wss://`,
+"A Cloudflare relay" below).
 
 The netcode is rollback: every device simulates the whole match itself, applies its own presses at
 once, predicts the others (no press), and replays from the last agreed tick when their real input
@@ -95,7 +97,10 @@ leave, counts for nothing.
 | `spindle_relay` | `server/relay/main.cpp` | the relay server: `RelayRooms` on a UDP socket |
 | `spindle_net_e2e` | `server/relay/NetE2e.cpp` | plays a match between 2-4 players in one process through a running relay on real sockets and checks every device's state hash against an offline replay |
 | `net_protocol_fuzz` | `fuzz/net_protocol_fuzz.cpp` | libFuzzer harness for every decoder and the relay's room logic |
-| `spindle_online` (SDL-free library) | `src/arcade/OnlinePlay.*`, `src/arcade/OnlineLinks.*` | the game's side: the online pages and their rows, code and name entry, the lobby, running the linked match into `ArcadeMachine`, emotes, results and messages; `UdpLink` to a real relay and `LoopbackLink` (an `InProcessRelay` and a scripted second device on a `SimNetwork`) |
+| `spindle_online` (SDL-free library) | `src/arcade/OnlinePlay.*`, `src/arcade/OnlineLinks.*` | the game's side: the online pages and their rows, code and name entry, the lobby, running the linked match into `ArcadeMachine`, emotes, results and messages; `UdpLink` to a real relay, `WsLink` to a WebSocket relay and `LoopbackLink` (an `InProcessRelay` and a scripted second device on a `SimNetwork`) |
+| WebSocket pieces (in `spindle_net`) | `src/net/WebSocket.*`, `src/net/RelayAddress.*` | pure and tested without a network: `ws://` / `wss://` addresses, SHA-1 and base64 for the upgrade, the upgrade request and the check of its reply, client frames and a frame reader that refuses anything a server may not send; `relayTarget` picks UDP or WebSocket from the setting |
+| `spindle_wss` | `src/net/WebSocketTransport.*` | `WebSocketTransport`: a `Transport` whose worker thread owns one TCP connection at a time, with TLS by Mbed TLS 3.6 for `wss://` (certificates checked against the Mozilla roots built in from `data/certs/cacert.pem`) |
+| Cloudflare relay | `server/cloudflare/` | the relay as a Worker plus one Durable Object per room, in TypeScript: `protocol.ts` (the packets), `room.ts` (`RelayRooms`' rules, no Cloudflare in it), `limits.ts`, `index.ts` (routing and the Durable Object); tests run with `node --test` |
 
 ## How a session runs
 
@@ -112,8 +117,8 @@ leave, counts for nothing.
 3. **Start.** The host builds the match setup (mode, tries, seed, line-up) and sends it as replay text
    (`arcade::Replay`'s format without presses), plus the level pack text when it is not the built-in
    levels. The host itself plays from the text parsed back, so nothing outside the text can differ.
-4. **Match.** Each device sends its stations' presses 60 times a second to every other device (one
-   DATA, many recipients), starting from the oldest tick any receiver still lacks, at most 256 ticks
+4. **Match.** Each device sends its stations' presses 60 times a second (20 through a WebSocket
+   relay, whose free plan counts messages) to every other device (one DATA, many recipients), starting from the oldest tick any receiver still lacks, at most 256 ticks
    per station and 480 bytes per packet. The host's CPU seats are its own stations: it runs their
    bots and sends their presses like a player's.
 5. **End.** A match is over on a device when it is over in the simulation and every station's input
@@ -162,10 +167,16 @@ tick, clock stamp, per-slot echoes for round-trip times, per-station acknowledge
 state hash with its tick and drop count, and per-station runs of presses), PING and PONG. Lobby
 messages are capped at 64 KB; the setup text at 8 KB and a level pack at 48 KB.
 
+Over a WebSocket relay every relay packet above is one binary WebSocket message, byte for byte the
+same.
+
 Room codes are 6 letters from `BCDFGHJKLMNPQRSTVWXZ` (no vowels, so no words, and nothing that looks
 like a digit): 64 million codes. Typing is forgiving: lower case, spaces and dashes are accepted.
 
 ## Hosting a relay
+
+No PC to leave on? "A Cloudflare relay" (below) runs the relay on Cloudflare's free plan instead, with
+no card. The rest of this section is `spindle_relay`, the UDP relay you run yourself.
 
 The relay is one small process with no disk state. Rooms live in its memory, so **run exactly one
 instance** behind an address: two instances behind one name would split rooms between them.
@@ -176,7 +187,10 @@ spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms 4096] [--stats-second
 
 - `--bind` defaults to `::` (IPv6 and IPv4); if the host has no IPv6 it falls back to IPv4 alone.
   `SPINDLE_RELAY_BIND` in the environment sets the default.
-- It stops on SIGINT or SIGTERM and tells every room the relay is going away.
+- It stops on SIGINT or SIGTERM (Windows: Ctrl+C, Ctrl+Break, closing its window, signing out or
+  shutting down) and tells every room the relay is going away.
+- It builds and runs on Linux and Windows. Each release has `spindle-relay-windows-x64.zip`, the
+  Windows relay ready to run (below).
 - Bandwidth: in a match each device sends about 60 packets a second, each forwarded to up to three
   others. The e2e check's 4-player match moved 1.2 MB in 22 s, about 55 KB a second for the room;
   rooms in the lobby send almost nothing.
@@ -185,6 +199,42 @@ spindle_relay [--port 47100] [--bind ADDRESS] [--max-rooms 4096] [--stats-second
 
 Open **UDP 47100** inbound (or the `--port` you chose). Nothing else: the relay makes no outbound
 connections and has no TCP port.
+
+### Hosting on a Windows PC
+
+No server and no card: the relay runs on a PC you already have, and online play works while that PC
+is on and awake. It uses a few MB of memory and very little CPU; your upload speed is the limit, at
+about 0.44 Mbit/s (55 KB a second) per 4-player match, so a 10 Mbit/s upload carries about 20 matches
+at once.
+
+1. Download `spindle-relay-windows-x64.zip` from the newest release and unzip it anywhere: one
+   `spindle_relay.exe` (no installer, no DLLs), two start files, a readme and this guide. The first
+   time, Windows may say "Windows protected your PC" because the program is not signed: *More info*,
+   then *Run anyway*.
+2. Choose how players reach it:
+   - **A playit.gg tunnel** (the easiest): no router settings, it works behind CGNAT, and players never
+     see your home address. Make a free account on playit.gg, install their Windows app and link it
+     to your account. Add a **UDP** tunnel to local address `127.0.0.1`, port `47100`. The tunnel's
+     public address (a host name and a port) is the relay's address. Then start
+     `start-relay-playit.bat`: it listens on `127.0.0.1` only, so nothing but the playit app can reach
+     it. playit.gg's pages and free plan change, so follow their current steps and check that UDP
+     tunnels are in the free plan.
+   - **Port forwarding**: forward UDP 47100 on your router to this PC and start
+     `start-relay-network.bat`. Windows asks once about its firewall: allow private networks, and make
+   sure your home network is set to *Private* (Settings, Network & internet, its properties). The
+     relay's address is your public IP address, or a free dynamic DNS name (such as DuckDNS) that
+     follows it when it changes. This does not work behind **CGNAT**, where your provider shares one
+     public address between many homes: if the WAN address on your router's status page differs from
+     what a "what is my IP" site shows, or starts with `100.64.` to `100.127.`, use a tunnel.
+   - **Friends at your place**: start `start-relay-network.bat`, and each player sets
+     `[Online] server = 192.168.1.20` (this PC's IPv4 address from `ipconfig`) in `settings.ini`.
+3. Leave the window open. Ctrl+C or closing it stops the relay, after it tells every room. Turn sleep
+   off while you host (Settings, System, Power), or the relay sleeps with the PC.
+4. Point the game at it ("Pointing the game at it", below).
+
+Behind a tunnel, every player arrives from the tunnel app on `127.0.0.1`, each on its own local
+port, so the relay counts its per-address limits per port for loopback sources ("Limits and abuse
+rules").
 
 ### Docker
 
@@ -212,12 +262,86 @@ Build `spindle_relay` (`cmake -S . -B build -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_B
 `systemctl enable --now spindle-relay`. The unit runs it with a dynamic user, no capabilities and a
 read-only system.
 
+### A Cloudflare relay
+
+`server/cloudflare` is the relay as a Cloudflare Worker: the same packets, rules and limits, reached
+over a secure WebSocket. It runs on Cloudflare's **Workers Free** plan (no card), on their machines,
+24 hours a day, and costs nothing while nobody plays. Each room is one Durable Object (a small
+single-threaded server Cloudflare starts on demand, near the player who opened the room), named by
+the room's code; between messages it hibernates.
+
+**Deploying from a Windows PC** (once, and again after relay changes):
+
+1. Install Node.js LTS (22 or newer) from nodejs.org, and get this repository (GitHub's *Code*,
+   *Download ZIP*, unzipped; or `git clone`).
+2. In a terminal in that folder: `cd server\cloudflare`, then `npm ci`.
+3. `npx wrangler login`: a browser page asks you to let Wrangler (Cloudflare's tool) use your
+   Cloudflare account; make a free account there if you have none.
+4. `npx wrangler deploy`. It prints the relay's address,
+   `https://spindle-relay.<your subdomain>.workers.dev`; the game's address is the same with
+   `wss://` in front: `wss://spindle-relay.<your subdomain>.workers.dev`.
+5. `npm run smoke -- wss://spindle-relay.<your subdomain>.workers.dev` opens a room, joins it, sends
+   DATA both ways and leaves; it prints `PASS` when the relay works.
+6. Point the game at it (below).
+
+Deploying replaces a Worker named `spindle-relay` that is already on the account. If Wrangler
+refuses because that Worker has Durable Objects of its own, delete it (Workers & Pages, the Worker,
+Settings, Delete) and deploy again. From GitHub instead: add the repository secrets
+`CLOUDFLARE_API_TOKEN` (an API token from the *Edit Cloudflare Workers* template) and
+`CLOUDFLARE_ACCOUNT_ID`, then run the **deploy relay** workflow (Actions); it tests, deploys, and
+smoke-tests the `SPINDLE_RELAY_ADDRESS` variable when that is a `wss://` address.
+
+**How much the free plan carries.** Checked against Cloudflare's pricing pages in December 2026;
+they change, so look again before relying on it. The free plan gives Durable Objects 100,000
+requests a day, where 20 incoming WebSocket messages count as one request and outgoing messages are
+free, plus 13,000 GB-s of run time a day; both reset at 00:00 UTC. Over WebSocket each player sends
+21 messages a second in a match (20 input packets and a ping), so:
+
+| A day's budget | Four players | Two players |
+|---|---|---|
+| match time, shared by every room | about 6½ hours | about 13 hours |
+| matches of 2 minutes | about 200 | about 400 |
+
+The run time (about 28 hours of awake rooms a day) is not the limit. Past the daily budget Cloudflare
+refuses new connections and rooms until 00:00 UTC: players see "can't reach the online server", and a
+match running then ends for its players. The Workers Paid plan lifts the limits; nothing in the relay
+changes.
+
+**Differences from the UDP relay**
+
+- A WebSocket is TCP: one lost packet holds back the ones behind it until it is resent, so on a bad
+  connection (busy Wi-Fi, a weak mobile signal) a match hitches where UDP would not; rollback hides
+  short delays. Inputs go out 20 times a second instead of 60, which adds up to 33 ms before the
+  others see a press (also hidden by rollback).
+- The room's Durable Object starts near the player who opened it, so the host's location sets
+  everyone's latency.
+- A dropped connection comes back by itself: the game reconnects to `/v1/rejoin/<code>` and its token
+  puts it back in its seat, which the room keeps for the 10 s a silent player is allowed. A
+  Cloudflare restart of the room (close codes 1001 and 1012) is reconnected the same way; a close
+  with 1000 (the room closed, a refused request) is final.
+- The per-address limits (5 rooms and 10 joins a minute, plus 30 reconnects) are kept by each
+  Cloudflare instance the requests land on, so they slow a code guesser down rather than set a hard
+  global cap. A refused room or join still gets its error (`RateLimited`), so the game says why.
+  Each connection may send 600 packets a second, as on the UDP relay. There is no room cap
+  (`ServerFull` only if 8 random codes in a row are taken).
+
+**Routes** (all under the address's path): `GET /v1/create` opens a room, `/v1/room/<CODE>` joins one,
+`/v1/rejoin/<CODE>` comes back to a seat; each is a WebSocket upgrade. `GET /` answers
+`spindle relay`. The Worker keeps no storage: what a connection needs after the room hibernates
+rides on the socket itself (`serializeAttachment`).
+
+**Trust.** The game checks the relay's certificate against the Mozilla root certificates built into
+it (`data/certs/cacert.pem`, rebuilt with `python3 tools/update_ca_bundle.py` from the certifi
+package pinned by SHA-256, never from a machine's own store) and refuses the connection when it does
+not verify. `spindle_net_e2e --ca-file` adds roots for tests.
+
 ### Pointing the game at it
 
-- Players: `[Online] server = relay.example.org` (or `host:port`) in `settings.ini`
+- Players: `[Online] server = relay.example.org` (or `host:port`, or
+  `wss://spindle-relay.<your subdomain>.workers.dev` for the Cloudflare relay) in `settings.ini`
   (docs/SETTINGS.md). Empty uses the relay built into the game.
-- Builds: `-DSPINDLE_RELAY_ADDRESS=relay.example.org` bakes the default in (Android:
-  `-Pspindle.relayAddress=relay.example.org`). CI reads it from the GitHub repository variable
+- Builds: `-DSPINDLE_RELAY_ADDRESS=relay.example.org` (or a `wss://` address) bakes the default in
+  (Android: `-Pspindle.relayAddress=relay.example.org`). CI reads it from the GitHub repository variable
   `SPINDLE_RELAY_ADDRESS` (Settings, Secrets and variables, Actions, Variables) for the Windows, Linux,
   Android and iOS builds, so the release files carry it once the variable is set. Unset, the builds
   ship without a relay.
@@ -237,6 +361,10 @@ read-only system.
 | a room without match traffic for | 15 minutes is closed |
 | payload per DATA | 480 bytes; datagrams over 512 bytes are dropped |
 
+- **Loopback sources count per port**: from `127.x.x.x` or `::1` the limits apply per address and
+  port. A tunnel app on the relay's machine (playit.gg and the like) forwards every player from
+  there, each on its own local port; per address, one busy player would limit everyone. Nothing from
+  the internet can arrive from a loopback address.
 - **No amplification**: before a device holds a token, the relay never answers with more bytes than
   it was sent (CREATE and JOIN are padded to 32 bytes for this). Packets with a wrong token get a
   short error or nothing.
@@ -255,6 +383,9 @@ spindle_relay: rooms=3 players=9 packets=81234 forwarded=190221 bytes=15120334 m
 Player names and the lobby travel between the players' devices inside DATA; the relay forwards them
 without reading them.
 
+The Cloudflare relay logs nothing itself and stores nothing. Cloudflare, like any host, sees the
+players' IP addresses, and its dashboard shows the Worker's request counts.
+
 ## Testing
 
 - `spindle_tests`: the wire format (round trips, every truncation, garbage), the relay rules (codes,
@@ -272,7 +403,19 @@ without reading them.
   `42_code_entry`, `43_online_lobby` and `44_online_match` (with phone-shaped copies on desktops).
 - Real sockets: `spindle_relay --port 47123 --bind 127.0.0.1` and then
   `spindle_net_e2e --relay 127.0.0.1:47123 --players 4`. It prints every device's final tick and hash
-  and `PASS` when they all equal the offline replay of the host's confirmed presses.
+  and `PASS` when they all equal the offline replay of the host's confirmed presses. CI runs it on
+  Linux and, with the MSVC build players download, on Windows.
+- WebSocket pieces (`tests/TestWebSocket.cpp`): SHA-1 and base64 against their standard vectors, the
+  RFC 6455 accept example, addresses, the upgrade request and reply checks, frames, the frame reader
+  byte by byte and everything it must refuse, and `WebSocketTransport` against a small WebSocket
+  server inside the test: its routes, ping answers, reconnecting after a 1012 close with the token,
+  staying closed after 1000, LEAVE and a clean close, and an unreachable relay.
+- The Cloudflare relay (`server/cloudflare`): `npm run typecheck` and `npm test` (the packets byte for
+  byte against the C++ layout, every room rule, reconnects, hibernation, limits). End to end:
+  `npx wrangler dev` there, then `spindle_net_e2e --relay ws://127.0.0.1:8787 --players 4`; for
+  `wss://`, give `wrangler dev` a certificate (`--local-protocol https --https-key-path ...
+  --https-cert-path ...`) and pass its authority with `--ca-file`. CI's *Cloudflare relay* job does
+  both, plus `npm run smoke`.
 - Fuzzing (clang): configure with `-DSPINDLE_BUILD_FUZZERS=ON -DSPINDLE_BUILD_GAME=OFF` (docs/BUILDING.md
   "Sanitizers and fuzzing"), build `net_protocol_fuzz` and run `build/fuzz/fuzz/net_protocol_fuzz` with a
   corpus folder, e.g. `-max_total_time=180 -max_len=600`.

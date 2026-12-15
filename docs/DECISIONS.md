@@ -409,3 +409,35 @@ match so far.
 standing together. Online, each device sets its vote on the lobby's *vote* row (which also marks it
 ready), the roster shows everyone's, and the host's *start* counts them, a tie going to the host's
 random pick. Nobody waits for a countdown, and the host can still start before everyone has voted.
+
+**The relay runs on Windows too, and loopback sources are limited per port.** A first relay is often
+a home PC: no server, no card, and the PC is already on while its owner plays. Docker on Windows
+needs WSL2 and a few GB of memory for a program that needs a few MB, so the relay builds as a plain
+`.exe` (the same sockets code the game uses, `BCryptGenRandom` for codes and tokens) and each release
+ships it with start files. Home PCs often sit behind CGNAT, and a tunnel app on the same PC
+(playit.gg and the like) gets around it by forwarding every player from `127.0.0.1`, each on its own
+local port. Per-address limits would then count all players as one, so loopback sources are counted
+per address and port; the internet cannot send from a loopback address, so this opens nothing to it.
+
+**A Cloudflare relay over WebSocket, next to UDP.** A relay at home is only up while the PC is, and
+free UDP hosting without a card barely exists. Cloudflare's Workers Free plan has Durable Objects
+(one small server per room, started on demand, idle rooms costing nothing) but takes only HTTP and
+WebSocket, not UDP. So the game gained a second transport instead of a second protocol: the same relay
+packets, one per binary WebSocket message, and `server/cloudflare` runs `RelayRooms`' rules ported to
+TypeScript. Both relays stay: UDP has no head-of-line blocking and no daily budget; the Worker needs
+no PC. The free plan counts incoming WebSocket messages (20 to a request, 100,000 requests a day), so
+over WebSocket inputs go out 20 times a second instead of 60; rollback hides the extra delay, and it
+roughly triples the play time the free plan carries.
+
+**Mbed TLS with the Mozilla roots built in, on every platform.** `wss://` needs TLS on Windows,
+Linux, Android and iOS from one SDL-free library. The systems' own stacks differ on each (SChannel,
+OpenSSL or none in the NDK, Network.framework) and would mean four code paths to test; Mbed TLS 3.6 LTS
+is small, Apache-2.0, built with the rest by CMake, and behaves the same everywhere. Certificates are
+checked against Mozilla's root list compiled into the game (`data/certs/cacert.pem`), so trust does
+not depend on what a phone's or a PC's store happens to hold, and a connection that does not verify is
+refused rather than tolerated. The bundle is refreshed with `tools/update_ca_bundle.py`.
+
+**A dropped WebSocket comes back to its seat.** TCP connections break where UDP just loses a packet
+(a phone switching networks, a Cloudflare restart). The relay keeps a seat for the 10 s a silent
+player is allowed anyway, and the game reconnects on its own and proves who it is with its token, so a
+blip costs a hitch, not the match. Only a close with code 1000, the relay's deliberate end, is final.

@@ -130,5 +130,6 @@ the headless self-test and the developer tools.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Bundled: Lua 5.4.7 (MIT, `third_party/lua-5.4.7/LICENSE`). Fetched at
-build time: SDL 3.4.20 (zlib licence).
+MIT, see [LICENSE](LICENSE). Bundled: Lua 5.4.7 (MIT, `third_party/lua-5.4.7/LICENSE`) and Mozilla's
+root certificates (`data/certs/cacert.pem`, MPL-2.0). Fetched at build time: SDL 3.4.20 (zlib licence)
+and Mbed TLS 3.6.8 (Apache-2.0).

@@ -4,6 +4,7 @@
 
 #include "engine/Log.hpp"
 #include "gameplay/StateHash.hpp"
+#include "spindle/Version.hpp"
 
 namespace spindle::arcade {
 
@@ -31,6 +32,19 @@ std::uint64_t UdpLink::pump(std::uint64_t wallUs) {
     }
     return wallUs;
 }
+
+// ------------------------------------------------------------------ WebSocket
+
+namespace {
+net::WebSocketOptions wsOptions(net::WsUrl url) {
+    net::WebSocketOptions o;
+    o.url = std::move(url);
+    o.userAgent = "spindle/" SPINDLE_VERSION_STRING;
+    return o;
+}
+} // namespace
+
+WsLink::WsLink(net::WsUrl url) : transport_(wsOptions(url)) { log::info("online: relay {}", url.toString()); }
 
 // ------------------------------------------------------------------ loopback
 

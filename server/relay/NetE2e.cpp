@@ -1,8 +1,9 @@
-// spindle_net_e2e: two to four players in one process, each on its own UDP socket, host a room on a
-// real relay, join it by code and play a scripted match with the game's own Lua levels. Exits 0 when
-// every device ends on the same state as the offline replay of the confirmed input.
+// spindle_net_e2e: two to four players in one process, each on its own UDP socket (or WebSocket),
+// host a room on a real relay, join it by code and play a scripted match with the game's own Lua
+// levels. Exits 0 when every device ends on the same state as the offline replay of the confirmed input.
 //
 //   spindle_net_e2e --relay 127.0.0.1:47100 [--players 2] [--tries 2] [--seed 7] [--timeout 300]
+//   spindle_net_e2e --relay wss://spindle-relay.example.workers.dev [--ca-file extra-roots.pem] ...
 
 #include <array>
 #include <chrono>
@@ -22,7 +23,9 @@
 #include "gameplay/Match.hpp"
 #include "gameplay/StateHash.hpp"
 #include "net/OnlineClient.hpp"
+#include "net/RelayAddress.hpp"
 #include "net/UdpSocket.hpp"
+#include "net/WebSocketTransport.hpp"
 #include "spindle/Version.hpp"
 
 namespace {
@@ -45,7 +48,7 @@ std::uint64_t nowUs() {
 }
 
 struct Player {
-    std::unique_ptr<net::UdpTransport> transport;
+    std::unique_ptr<net::Transport> transport;
     gameplay::LevelScript script;
     std::unique_ptr<gameplay::CachingLevelProvider> levels;
     std::unique_ptr<net::OnlineClient> client;
@@ -53,7 +56,9 @@ struct Player {
 };
 
 int usage() {
-    std::fputs("usage: spindle_net_e2e --relay HOST[:PORT] [--players 2..4] [--tries N] [--seed N] [--timeout SECONDS]\n", stderr);
+    std::fputs("usage: spindle_net_e2e --relay HOST[:PORT]|ws://...|wss://... [--players 2..4] [--tries N] [--seed N] [--timeout SECONDS]\n"
+               "                       [--ca-file PEM] (more trusted roots for wss://)\n",
+               stderr);
     return 2;
 }
 
@@ -81,7 +86,7 @@ std::uint64_t replayHash(const net::MatchSetup& setup, const net::RollbackSessio
 } // namespace
 
 int main(int argc, char** argv) {
-    std::string relayText;
+    std::string relayText, caFile;
     long players = 2, tries = 2, seed = 7, timeout = 300;
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string_view a = argv[i];
@@ -89,6 +94,7 @@ int main(int argc, char** argv) {
         const long v = std::strtol(argv[i + 1], &end, 10);
         const bool isNumber = end && *end == '\0';
         if (a == "--relay") relayText = argv[i + 1];
+        else if (a == "--ca-file") caFile = argv[i + 1];
         else if (a == "--players" && isNumber && v >= 2 && v <= 4) players = v;
         else if (a == "--tries" && isNumber && v >= 1 && v <= 9) tries = v;
         else if (a == "--seed" && isNumber && v >= 0) seed = v;
@@ -96,28 +102,42 @@ int main(int argc, char** argv) {
         else return usage();
     }
     if (argc % 2 == 0) return usage();
-    const auto where = net::relayAddress(relayText, spindle::kBuiltInRelay);
-    if (!where) return usage();
-    const auto found = net::resolveNow(where->host, where->port);
-    if (!found.ok) {
-        std::fprintf(stderr, "%s\n", found.error.c_str());
-        return 2;
+    const auto target = net::relayTarget(relayText, spindle::kBuiltInRelay);
+    if (!target) return usage();
+    net::Endpoint relay = net::webSocketRelayEndpoint();
+    std::string relayName = target->ws ? target->ws->toString() : "";
+    if (target->udp) {
+        const auto found = net::resolveNow(target->udp->host, target->udp->port);
+        if (!found.ok) {
+            std::fprintf(stderr, "%s\n", found.error.c_str());
+            return 2;
+        }
+        relay = found.endpoints.front();
+        relayName = relay.toString();
     }
-    const net::Endpoint relay = found.endpoints.front();
     const std::string build = std::format("{}+e2e", SPINDLE_VERSION_STRING);
 
     std::vector<std::unique_ptr<Player>> ps;
     for (long i = 0; i < players; ++i) {
         auto p = std::make_unique<Player>();
-        net::UdpSocket socket;
-        if (!socket.open(relay.kind)) {
-            std::fprintf(stderr, "socket: %s\n", socket.error().c_str());
-            return 2;
+        if (target->ws) {
+            net::WebSocketOptions o;
+            o.url = *target->ws;
+            o.caFile = caFile;
+            o.userAgent = std::format("spindle_net_e2e/{}", SPINDLE_VERSION_STRING);
+            p->transport = std::make_unique<net::WebSocketTransport>(o);
+        } else {
+            net::UdpSocket socket;
+            if (!socket.open(relay.kind)) {
+                std::fprintf(stderr, "socket: %s\n", socket.error().c_str());
+                return 2;
+            }
+            p->transport = std::make_unique<net::UdpTransport>(std::move(socket));
         }
-        p->transport = std::make_unique<net::UdpTransport>(std::move(socket));
         p->levels = std::make_unique<gameplay::CachingLevelProvider>(p->script);
         net::ClientConfig c;
         c.relay = relay;
+        if (target->ws) c.inputSendUs = net::kWebSocketInputSendUs;
         c.build = build;
         c.name = std::format("E2E{}", i + 1);
         c.hasher = &hashOf;
@@ -136,11 +156,18 @@ int main(int argc, char** argv) {
     std::uint64_t nextTick = begin;
     constexpr std::uint64_t kTickUs = 1'000'000 / gameplay::geom::kTickRate;
     host.host(begin);
-    std::printf("relay %s\n", relay.toString().c_str());
+    std::printf("relay %s\n", relayName.c_str());
+    // Why a WebSocket relay could not be reached, if it could not.
+    const auto connectionProblems = [&] {
+        for (std::size_t i = 0; i < ps.size(); ++i)
+            if (const auto* ws = dynamic_cast<const net::WebSocketTransport*>(ps[i]->transport.get()))
+                if (const std::string e = ws->lastError(); !e.empty()) std::printf("device %zu: %s\n", i, e.c_str());
+    };
     for (;;) {
         const std::uint64_t now = nowUs();
         if (now - begin > static_cast<std::uint64_t>(timeout) * 1'000'000) {
             std::printf("FAIL: timed out\n");
+            connectionProblems();
             return 1;
         }
         for (auto& p : ps) {
@@ -148,6 +175,7 @@ int main(int argc, char** argv) {
             for (const auto& e : p->client->takeEvents()) {
                 if (e.type == net::ClientEventType::Closed) {
                     std::printf("FAIL: a device closed (reason %d)\n", static_cast<int>(p->client->closeReason()));
+                    connectionProblems();
                     return 1;
                 }
                 if (e.type == net::ClientEventType::StartReceived) p->client->acceptStart(*p->levels);
@@ -210,7 +238,7 @@ int main(int argc, char** argv) {
                     ping ? std::to_string(*ping).c_str() : "?");
     }
     std::printf("offline replay hash %016llx\n%s\n", static_cast<unsigned long long>(expected), same ? "PASS" : "FAIL");
-    // Leave the room cleanly, and give the relay the datagrams.
+    // Leave the room cleanly, and give the relay the datagrams (a WebSocket sends its LEAVE as it closes).
     for (auto& p : ps) p->client->leave();
     return same ? 0 : 1;
 }

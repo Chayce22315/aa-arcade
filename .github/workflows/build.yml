@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 # The online relay built into every build as its default (docs/ONLINE.md "Hosting a relay"): set the
-# repository variable SPINDLE_RELAY_ADDRESS (host or host:port) once the relay runs. Unset, the builds
-# ship without one and players type a server into settings.ini.
+# repository variable SPINDLE_RELAY_ADDRESS (host, host:port, or wss://... for the Cloudflare relay)
+# once the relay runs. Unset, the builds ship without one and players type a server into settings.ini.
 env:
   SPINDLE_RELAY_ADDRESS: ${{ vars.SPINDLE_RELAY_ADDRESS }}
 
@@ -27,6 +27,22 @@ jobs:
 
       - name: Unit tests
         run: build\msvc-x64\Release\spindle_tests.exe
+
+      - name: Online end to end on Windows (a real relay, real sockets, four players)
+        # The Windows relay players download (docs/ONLINE.md "Hosting on a Windows PC"), checked the same
+        # way as on Linux: PASS when every device and the offline replay of the confirmed presses agree.
+        shell: pwsh
+        run: |
+          $bin = 'build\msvc-x64\Release'
+          & "$bin\spindle_relay.exe" --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $relay = Start-Process -FilePath "$bin\spindle_relay.exe" -ArgumentList '--port', '47123', '--bind', '127.0.0.1' -PassThru -NoNewWindow -RedirectStandardOutput relay-out.txt -RedirectStandardError relay-err.txt
+          Start-Sleep -Seconds 1
+          & "$bin\spindle_net_e2e.exe" --relay 127.0.0.1:47123 --players 4 --timeout 120
+          $status = $LASTEXITCODE
+          Stop-Process -Id $relay.Id -Force -ErrorAction SilentlyContinue
+          Get-Content relay-out.txt, relay-err.txt -ErrorAction SilentlyContinue
+          exit $status
 
       - name: Data checks
         run: |
@@ -63,6 +79,23 @@ jobs:
           name: spindle-windows-x64
           path: spindle-windows-x64.zip
 
+      - name: Package the relay (hosting online play from a Windows PC)
+        if: success()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force relay-dist | Out-Null
+          Copy-Item build\msvc-x64\Release\spindle_relay.exe relay-dist\
+          Copy-Item server\relay\windows\* relay-dist\
+          Copy-Item LICENSE, docs\ONLINE.md relay-dist\
+          Compress-Archive -Path relay-dist\* -DestinationPath spindle-relay-windows-x64.zip -Force
+
+      - name: Upload the relay
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spindle-relay-windows-x64
+          path: spindle-relay-windows-x64.zip
+
       - name: Upload self-test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,6 +120,63 @@ jobs:
         run: |
           python3 tools/gen_sfx.py --check
           python3 tools/gen_art.py --check
+
+  cloudflare-relay:
+    # server/cloudflare (docs/ONLINE.md "A Cloudflare relay"): its tests, then the game's own client
+    # playing a four-player match through it under wrangler dev, over ws:// and over wss://.
+    name: Cloudflare relay (Worker + end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/cloudflare/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build the end-to-end player
+        working-directory: .
+        run: |
+          cmake -S . -B build/e2e -DCMAKE_BUILD_TYPE=Release -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_BUILD_RELAY=ON
+          cmake --build build/e2e --target spindle_net_e2e --parallel
+      - name: A throwaway certificate authority for wss://localhost
+        run: |
+          mkdir -p "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca.key -out ca.pem -days 2 \
+            -subj "/CN=spindle CI CA" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign"
+          openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key.pem -out leaf.csr -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n" > ext.cnf
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out cert.pem -days 2 -extfile ext.cnf
+      - name: End to end through the Worker (ws:// and wss://)
+        run: |
+          # Two local Workers in one project would share .wrangler/state (SQLITE_BUSY) and the
+          # inspector port, so each gets its own, and the second starts once the first is up.
+          wait_for() {
+            for i in $(seq 1 90); do curl -sf "${@:2}" > /dev/null && return 0; sleep 1; done
+            echo "::error::local Worker $1 did not start"; cat "$RUNNER_TEMP/wrangler-$1.log"; return 1
+          }
+          npx wrangler dev --port 8787 --ip 127.0.0.1 --inspector-port 9231 --persist-to "$RUNNER_TEMP/state-ws" \
+            > "$RUNNER_TEMP/wrangler-ws.log" 2>&1 &
+          wait_for ws http://127.0.0.1:8787/
+          npx wrangler dev --port 8788 --ip 127.0.0.1 --inspector-port 9232 --persist-to "$RUNNER_TEMP/state-wss" \
+            --local-protocol https --https-key-path "$RUNNER_TEMP/tls/key.pem" --https-cert-path "$RUNNER_TEMP/tls/cert.pem" \
+            > "$RUNNER_TEMP/wrangler-wss.log" 2>&1 &
+          wait_for wss --cacert "$RUNNER_TEMP/tls/ca.pem" https://localhost:8788/
+          npm run smoke -- ws://127.0.0.1:8787
+          ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 4 --timeout 120
+          ../../build/e2e/spindle_net_e2e --relay wss://localhost:8788 --ca-file "$RUNNER_TEMP/tls/ca.pem" --players 4 --seed 11 --timeout 120
+      - name: wrangler logs
+        if: always()
+        run: tail -n 60 "$RUNNER_TEMP"/wrangler-*.log || true
 
   linux-game:
     name: Linux x64 (game + self-test)
@@ -309,7 +399,7 @@ jobs:
     # that release's files and moves its tag to the new commit. The file names never change, so
     # https://github.com/<owner>/<repo>/releases/latest/download/<file> always serves the newest build.
     name: Release (main only)
-    needs: [windows-msvc, linux-core, linux-game, android, android-selftest, ios]
+    needs: [windows-msvc, linux-core, cloudflare-relay, linux-game, android, android-selftest, ios]
     if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -323,6 +413,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: spindle-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: spindle-relay-windows-x64
           path: dist
       - uses: actions/download-artifact@v4
         with:
@@ -346,7 +440,7 @@ jobs:
           VERSION=$(sed -n 's/^project(spindle VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt)
           [ -n "$VERSION" ] || { echo "no project VERSION in CMakeLists.txt"; exit 1; }
           TAG="v$VERSION"
-          FILES=(dist/spindle-windows-x64.zip dist/spindle-linux-x64.tar.gz dist/spindle-android.apk dist/spindle-ios-unsigned.ipa)
+          FILES=(dist/spindle-windows-x64.zip dist/spindle-linux-x64.tar.gz dist/spindle-android.apk dist/spindle-ios-unsigned.ipa dist/spindle-relay-windows-x64.zip)
           ls -la "${FILES[@]}"
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "updating $TAG with the build of ${GITHUB_SHA}"

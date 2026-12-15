@@ -1,0 +1,13 @@
+// Deploy with `npx wrangler deploy` (docs/ONLINE.md "A Cloudflare relay"). The name is the
+// workers.dev address: https://spindle-relay.<your subdomain>.workers.dev
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spindle-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // SQLite-backed Durable Objects are the kind the Workers Free plan has (the relay stores nothing).
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

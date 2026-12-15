@@ -7,6 +7,7 @@
 #include "config/Settings.hpp"
 #include "gameplay/Match.hpp"
 #include "net/Protocol.hpp"
+#include "net/RelayAddress.hpp"
 #include "net/SimNetwork.hpp"
 #include "net/UdpSocket.hpp"
 #include "net/Wire.hpp"
@@ -489,7 +490,7 @@ TEST_CASE(net_relay_address_from_settings) {
     CHECK_EQ(r->host, std::string("::1"));
     CHECK(!relayAddress("", "").has_value());
     CHECK(!relayAddress("no such:host", "built.in").has_value());
-    CHECK(spindle::kBuiltInRelay.empty() || relayAddress("", spindle::kBuiltInRelay).has_value());
+    CHECK(spindle::kBuiltInRelay.empty() || relayTarget("", spindle::kBuiltInRelay).has_value()); // UDP or wss://
 
     using namespace spindle::config;
     CHECK(Settings::defaults().online.server.empty());

@@ -201,7 +201,8 @@ void visitAll(Settings& s, V& v) {
     v.integer("download_timeout", s.assets.downloadTimeout, 1, 60, "seconds");
 
     v.section("Online", "Online play goes through a relay server (docs/ONLINE.md).");
-    v.text("server", s.online.server, true, "relay host or host:port (port 47100 when left out); empty = the built-in relay");
+    v.text("server", s.online.server, true,
+           "relay host or host:port (port 47100 when left out), or a wss:// relay (Cloudflare); empty = the built-in relay");
     v.text("name", s.online.name, true, "your name in rooms: A-Z and 0-9, up to 8 (set on the online menu); empty = P1..P4");
 
     v.section("System", "");

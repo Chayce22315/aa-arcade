@@ -21,10 +21,11 @@ echo "| \`spindle-windows-x64.zip\` | Windows x64: unzip, run \`spindle.exe\` |"
 echo "| \`spindle-linux-x64.tar.gz\` | Linux x64: unpack, run \`spindle/spindle\` |"
 echo "| \`spindle-android.apk\` | Android 7+: open it on the phone and allow installing from that source |"
 echo "| \`spindle-ios-unsigned.ipa\` | iPhone / iPad (iOS 16.4+): unsigned, sign and install it with your own Apple ID tool |"
+echo "| \`spindle-relay-windows-x64.zip\` | hosting online play from a Windows PC: unzip, run a \`start-relay\` file ([docs/ONLINE.md](${server}/${repo}/blob/main/docs/ONLINE.md#hosting-on-a-windows-pc)) |"
 echo
 echo "Direct links that always point at the newest release:"
 echo
-for f in spindle-windows-x64.zip spindle-linux-x64.tar.gz spindle-android.apk spindle-ios-unsigned.ipa; do
+for f in spindle-windows-x64.zip spindle-linux-x64.tar.gz spindle-android.apk spindle-ios-unsigned.ipa spindle-relay-windows-x64.zip; do
   echo "- ${server}/${repo}/releases/latest/download/${f}"
 done
 echo

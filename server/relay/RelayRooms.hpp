@@ -23,7 +23,8 @@ inline constexpr int kPacketsPerSecond = 600;
 inline constexpr std::uint64_t kRoomIdleUs = 15ull * 60 * 1'000'000; // no DATA for this long closes a room
 inline constexpr std::uint64_t kPeerTimeoutUs = 10ull * 1'000'000;   // nothing from a player for this long drops them
 inline constexpr int kDefaultMaxRooms = 4096;
-inline constexpr std::size_t kMaxTrackedHosts = 65536; // per-address rate limit entries (bounded memory)
+inline constexpr std::size_t kMaxTrackedHosts = 65536; // per-address rate limit entries (bounded memory);
+                                                       // loopback sources (a local tunnel) count per port
 inline constexpr std::uint64_t kHostForgetUs = 120ull * 1'000'000;
 
 struct RelayLimits {

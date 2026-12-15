@@ -204,7 +204,7 @@ void OnlineClient::update(std::uint64_t nowUs) {
                 return close(CloseReason::HostSilent);
         }
         const bool lingering = nowUs_ < lingerUntilUs_;
-        if ((state_ == ClientState::InMatch || lingering) && nowUs_ - lastInputSendUs_ >= kInputSendUs) {
+        if ((state_ == ClientState::InMatch || lingering) && nowUs_ - lastInputSendUs_ >= config_.inputSendUs) {
             sendInputs();
             lastInputSendUs_ = nowUs_;
         }
