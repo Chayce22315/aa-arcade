@@ -1,3 +1,8 @@
+# Embedded data (CMakeLists.txt SPINDLE_EMBEDDED_FILES) is the same bytes in every checkout, Windows
+# included: the level script's hash is part of the online build id and of replays, so a CRLF copy made
+# a Windows build that no phone could join. Binary files (WAV, PNG) are detected and left alone.
+data/** text=auto eol=lf
+
 # Windows batch files and the relay bundle's readme keep Windows line endings in every checkout.
 server/relay/windows/*.bat text eol=crlf
 server/relay/windows/*.txt text eol=crlf
