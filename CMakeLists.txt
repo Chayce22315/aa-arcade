@@ -484,7 +484,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestPractice.cpp
     tests/TestPause.cpp
     tests/TestEvents.cpp
-    tests/TestBackup.cpp)
+    tests/TestBackup.cpp
     tests/TestShareCode.cpp
     tests/TestPresets.cpp
     tests/TestChampionship.cpp)
