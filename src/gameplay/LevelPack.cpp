@@ -45,7 +45,12 @@ struct Draft {
     std::vector<RotationSegment> spin;
     std::optional<double> start;
     std::vector<Pickup> rings;
+    bool boss = false;
 };
+
+bool printable(std::string_view s) {
+    return std::all_of(s.begin(), s.end(), [](char ch) { return static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7f; });
+}
 
 } // namespace
 
@@ -83,8 +88,16 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
         // A trailing "; comment" after the value (spin values use ';' themselves, so only after two spaces).
         if (const std::size_t c = value.find("  ;"); c != std::string_view::npos) value = config::trim(value.substr(0, c));
         if (drafts.empty()) {
-            if (key != "name") return fail(std::format("line {}: '{}' before the first [level]", lineNo, key));
-            pack.name = std::string(config::trim(value.substr(0, std::min(value.size(), kMaxPackName))));
+            if (key == "name") {
+                pack.name = std::string(config::trim(value.substr(0, std::min(value.size(), kMaxPackName))));
+            } else if (key == "author" || key == "description") {
+                const std::size_t cap = key == "author" ? kMaxPackAuthor : kMaxPackDescription;
+                if (value.size() > cap) return fail(std::format("line {}: {} is longer than {} characters", lineNo, key, cap));
+                if (!printable(value)) return fail(std::format("line {}: {} has a control character", lineNo, key));
+                (key == "author" ? pack.author : pack.description) = std::string(value);
+            } else {
+                return fail(std::format("line {}: '{}' before the first [level]", lineNo, key));
+            }
             continue;
         }
         Draft& d = drafts.back();
@@ -121,6 +134,11 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
                 if (!deg || !kind) return fail(std::format("line {}: a ring is 'degrees kind', got '{}'", lineNo, r));
                 d.rings.push_back({collision::wrapAngle(*deg * kDegToRad), *kind});
             }
+        } else if (key == "boss") {
+            const std::string v = config::toLowerAscii(value);
+            if (v == "yes") d.boss = true;
+            else if (v == "no") d.boss = false;
+            else return fail(std::format("line {}: boss is yes or no", lineNo));
         } else {
             return fail(std::format("line {}: unknown key '{}'", lineNo, key));
         }
@@ -142,6 +160,7 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
         def.rotation.initialSpeed = d.start ? *d.start : d.spin.front().targetSpeed;
         def.rotation.segments = d.spin;
         def.pickups = d.rings;
+        def.boss = d.boss;
         if (auto problem = validateLevel(def, limits)) return fail(std::format("level {} (line {}): {}", i + 1, d.line, *problem));
         pack.levels.push_back(std::move(def));
     }
@@ -151,6 +170,8 @@ std::optional<LevelPack> parseLevelPack(std::string_view text, const LevelLimits
 std::string serializeLevelPack(const LevelPack& pack) {
     std::string out = "; spindle level pack\n";
     out += std::format("name = {}\n", pack.name.empty() ? std::string("untitled") : pack.name);
+    if (!pack.author.empty()) out += std::format("author = {}\n", pack.author);
+    if (!pack.description.empty()) out += std::format("description = {}\n", pack.description);
     for (const LevelDef& l : pack.levels) {
         out += "\n[level]\n";
         out += std::format("needles = {}\n", l.launchCount);
@@ -173,6 +194,7 @@ std::string serializeLevelPack(const LevelPack& pack) {
                 out += std::format("{}{} {}", i ? ", " : "", number(toDegrees(l.pickups[i].angle)), powerupName(l.pickups[i].kind));
             out += "\n";
         }
+        if (l.boss) out += "boss = yes\n";
     }
     return out;
 }
@@ -201,6 +223,12 @@ std::optional<LevelPack> adventPack() {
     return parseLevelPack(*text, defaultLimits(), nullptr);
 }
 
+std::optional<LevelPack> finalePack() {
+    const auto text = assets::embeddedText("packs/finale.pack");
+    if (!text) return std::nullopt;
+    return parseLevelPack(*text, defaultLimits(), nullptr);
+}
+
 LevelDef PackLevelProvider::level(int round, std::uint32_t, const std::vector<PowerupKind>&) {
     if (pack_.levels.empty()) {
         LevelDef d;
@@ -214,6 +242,11 @@ LevelDef PackLevelProvider::level(int round, std::uint32_t, const std::vector<Po
     LevelDef d = pack_.levels[i];
     d.round = round;
     return d;
+}
+
+bool PackLevelProvider::bossLevelAt(int round) const {
+    if (pack_.levels.empty()) return false;
+    return pack_.levels[static_cast<std::size_t>(std::clamp(round, 1, size()) - 1)].boss;
 }
 
 } // namespace spindle::gameplay

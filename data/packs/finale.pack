@@ -1,0 +1,67 @@
+; spindle level pack: the last spin, the final gauntlet (original level design for spindle)
+; Every mechanic in the game, one more time, ending in a final boss. Angles in degrees (0 = right of the
+; circle, clockwise), speeds in degrees per second, times in seconds.
+name = the last spin
+author = spindle
+description = every trick spindle knows, one last time - and a final boss
+
+[level]                     ; 1: steady state - a plain turn, a shield to start
+needles = 8
+pins = 0, 90, 180, 270
+spin = 120/0/30
+rings = 45 shield
+
+[level]                     ; 2: surges - speeding up and easing off, gold on the way
+needles = 9
+pins = 20, 80, 140, 200, 260, 320
+spin = 130/0.5/2; 200/0.6/1.2
+rings = 50 gold
+
+[level]                     ; 3: the swing - back and forth, a magnet and a twin
+needles = 9
+pins = 0, 72, 144, 216, 288
+spin = 150/0.35/1.8; -150/0.35/1.8
+rings = 36 magnet, 180 twin
+
+[level]                     ; 4: breathing - fast, slow, fast; swift and ghost rings
+needles = 10
+pins = 10, 70, 130, 190, 250, 310
+spin = 220/1/0.5; 60/1/0.4
+start = 60
+rings = 40 swift, 220 ghost
+
+[level]                     ; 5: flip - stop, turn around, go
+needles = 10
+pins = 0, 45, 90, 135, 180, 225, 270, 315
+spin = -160/0.4/2.2; 0/0.3/0.4; 160/0.4/2.2
+rings = 112.5 slim, 292.5 mend
+
+[level]                     ; 6: the crowd - a full circle, heat and purge to clear it
+needles = 11
+pins = 0, 22, 44, 66, 88, 110, 180, 202, 224, 246, 268, 290
+spin = -180/0/30
+rings = 145 heat, 325 purge
+
+[level]                     ; 7: medley - four moods in one round
+needles = 12
+pins = 0, 36, 72, 108, 144, 180, 216, 252, 288, 324
+spin = 150/0.4/1.6; 0/0.3/0.4; -180/0.4/1.5; 100/0.4/1.6
+rings = 18 magnet, 126 twin, 234 gold
+
+[level]                     ; 8: the whip - fast and faster the other way
+needles = 12
+pins = 0, 30, 60, 90, 180, 210, 240, 270
+spin = 260/0.3/2.2; -260/0.3/2.2
+rings = 135 skip, 315 shield
+
+[level]                     ; 9: everything at once - surge, swing, stop, breathe
+needles = 13
+pins = 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330
+spin = 170/0.4/1.6; 240/0.4/1.2; 0/0.3/0.4; -200/0.4/1.6; 90/0.6/1
+rings = 15 twin, 135 mend, 255 swift
+
+[level]                     ; 10: the last spin - the final boss
+needles = 15
+pins = 0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330
+spin = 250/0.3/2.4; 0/0.3/0.5; -250/0.3/2.4; 170/0.3/1.6
+boss = yes

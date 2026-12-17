@@ -119,7 +119,7 @@ void Match::prepareRound() {
     static const std::vector<PowerupKind> kNone;
     // Boss rounds: the provider's boss level when it has one, else an ordinary round with no rings.
     const int bossEvery = config_.mode.bossEvery;
-    boss_ = config_.mode.bossRounds && !suddenDeath_ && bossEvery > 0 && round_ % bossEvery == 0;
+    boss_ = !suddenDeath_ && ((config_.mode.bossRounds && bossEvery > 0 && round_ % bossEvery == 0) || levels_->bossLevelAt(round_));
     // Boss rush: boss n is the script's boss of round n x kBossEvery (its tiers climb like a long match's).
     const int bossRound = config_.mode.bossTiers ? round_ * kBossEvery : round_;
     std::optional<LevelDef> bossLevel = boss_ ? levels_->bossLevel(bossRound, config_.seed) : std::nullopt;

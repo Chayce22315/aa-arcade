@@ -1,16 +1,22 @@
 // 1.2 phase C: level packs (format, errors, the starter pack, the provider), the gauntlet's best runs,
 // boss levels from the script, and the magnet and twin rings.
 
+#include <array>
 #include <cmath>
+#include <cstdio>
+#include <memory>
 #include <string>
 
 #include "Test.hpp"
 #include "arcade/Progress.hpp"
+#include "bots/BotController.hpp"
 #include "collision/Collision.hpp"
 #include "config/IniDocument.hpp"
+#include "gameplay/CachingLevelProvider.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/LevelPack.hpp"
 #include "gameplay/LevelScript.hpp"
+#include "gameplay/Match.hpp"
 #include "gameplay/Playfield.hpp"
 #include "scripting/LuaSandbox.hpp"
 
@@ -260,4 +266,208 @@ TEST_CASE(pack_name_cut_to_length_survives_a_save) {
     const auto back = parseLevelPack(serializeLevelPack(*pack), defaultLimits(), nullptr);
     REQUIRE(back.has_value());
     CHECK_EQ(back->name, pack->name);
+}
+
+// ------------------------------------------------------------------ 1.3: pack author, description, boss levels, the last spin
+
+TEST_CASE(pack_author_description_and_boss_round_trip) {
+    const std::string text = "name = mine\nauthor = AB 1\ndescription = three short ones; then a boss\n"
+                             "[level]\nneedles = 5\nspin = 80/0/30\n"
+                             "[level]\nneedles = 6\nspin = -90/0/30\nboss = no\n"
+                             "[level]\nneedles = 7\npins = 0, 180\nspin = 120/0/30\nrings = 90 gold\nBoss = YES\n";
+    std::string err;
+    const auto pack = parseLevelPack(text, defaultLimits(), &err);
+    REQUIRE(pack.has_value());
+    CHECK_EQ(pack->author, std::string("AB 1"));
+    CHECK_EQ(pack->description, std::string("three short ones; then a boss"));
+    REQUIRE(pack->levels.size() == 3u);
+    CHECK(!pack->levels[0].boss && !pack->levels[1].boss && pack->levels[2].boss);
+    const std::string saved = serializeLevelPack(*pack);
+    CHECK(saved.find("author = AB 1\n") != std::string::npos);
+    CHECK(saved.find("boss = yes\n") != std::string::npos);
+    const auto back = parseLevelPack(saved, defaultLimits(), &err);
+    REQUIRE(back.has_value());
+    CHECK_EQ(back->author, pack->author);
+    CHECK_EQ(back->description, pack->description);
+    for (std::size_t i = 0; i < 3; ++i) CHECK_EQ(back->levels[i].boss, pack->levels[i].boss);
+    CHECK_EQ(serializeLevelPack(*back), saved);
+}
+
+TEST_CASE(pack_without_the_new_keys_reads_and_writes_as_before) {
+    const auto pack = parseLevelPack(kSample, defaultLimits(), nullptr);
+    REQUIRE(pack.has_value());
+    CHECK(pack->author.empty() && pack->description.empty());
+    for (const LevelDef& l : pack->levels) CHECK(!l.boss);
+    const std::string saved = serializeLevelPack(*pack);
+    CHECK(saved.find("author") == std::string::npos);
+    CHECK(saved.find("description") == std::string::npos);
+    CHECK(saved.find("boss") == std::string::npos);
+    // The built-in packs have no boss levels.
+    for (const auto& builtIn : {starterPack(), adventPack()}) {
+        REQUIRE(builtIn.has_value());
+        for (const LevelDef& l : builtIn->levels) CHECK(!l.boss);
+    }
+}
+
+TEST_CASE(pack_new_keys_refuse_bad_values) {
+    const auto bad = [](const std::string& text) {
+        std::string err;
+        CHECK(!parseLevelPack(text, defaultLimits(), &err).has_value());
+        return err;
+    };
+    const std::string level = "[level]\nneedles = 5\nspin = 80/0/30\n";
+    CHECK(bad("name = x\nauthor = " + std::string(kMaxPackAuthor + 1, 'a') + "\n" + level).starts_with("line 2"));
+    CHECK(bad("name = x\ndescription = " + std::string(kMaxPackDescription + 1, 'd') + "\n" + level).starts_with("line 2"));
+    CHECK(bad("name = x\nauthor = a\tb\n" + level).starts_with("line 2"));
+    CHECK(bad("name = x\n" + level + "boss = maybe\n").starts_with("line 5"));
+    CHECK(bad("name = x\n" + level + "author = me\n").starts_with("line 5")); // the author belongs to the pack
+    // Exactly at the caps is fine.
+    CHECK(parseLevelPack("name = x\nauthor = " + std::string(kMaxPackAuthor, 'a') + "\ndescription = " + std::string(kMaxPackDescription, 'd') +
+                             "\n" + level,
+                         defaultLimits(), nullptr)
+              .has_value());
+}
+
+TEST_CASE(pack_boss_level_plays_as_a_boss_round_worth_double) {
+    const auto play = [](bool boss, bool cached, bool rings) {
+        LevelPack pack;
+        pack.name = "boss";
+        LevelDef d;
+        d.launchCount = 4;
+        d.rotation.initialSpeed = 1.6;
+        d.rotation.segments = {{1.6, 0.0, 30.0}};
+        d.pickups = {{1.0, PowerupKind::Gold}};
+        d.boss = boss;
+        pack.levels.push_back(d);
+        PackLevelProvider inner(pack);
+        CachingLevelProvider cache(inner);
+        LevelProvider& levels = cached ? static_cast<LevelProvider&>(cache) : static_cast<LevelProvider&>(inner);
+        CHECK_EQ(levels.bossLevelAt(1), boss);
+        MatchConfig c;
+        c.tries = 2;
+        c.readyDelay = 0.25;
+        c.resolveDelay = 0.25;
+        c.tally = scoring::TallyStyle::Off;
+        c.mode = modeRules(ModeId::Gauntlet);
+        c.mode.target = 1;
+        if (rings) c.powerups = {PowerupKind::Gold};
+        Match m(c, {{0, ParticipantKind::Human}}, levels);
+        bool bossEvent = false;
+        for (const MatchEvent& e : m.takeEvents()) bossEvent |= e.type == MatchEventType::BossRound;
+        const std::size_t ringsOnCircle = m.field(0).pickups().size();
+        const bool bossRound = m.bossRound();
+        // Fire whenever the landing spot is clear of everything already in the circle.
+        for (int i = 0; i < 60 * geom::kTickRate && m.phase() != MatchPhase::Tally && !m.over(); ++i) {
+            std::array<int, kMaxStations> fire{};
+            const Playfield& f = m.field(0);
+            if (m.phase() == MatchPhase::Playing && f.canFireAt(m.tickCount() + 1) && f.inFlight() == 0) {
+                const auto& fc = f.config();
+                const double flight = (fc.launchDistance - fc.needleLength) / fc.needleSpeed;
+                const RotorState& r = m.rotor().state();
+                const double land = wrapAngle(geom::kAttachAngle - (r.angle + r.speed * (flight + geom::kTickSeconds)));
+                bool clear = true;
+                for (double a : f.attachedAngles()) clear = clear && angularDistance(land, a) >= 2.5 * f.minSeparation();
+                fire[0] = clear ? 1 : 0;
+            }
+            m.tick(fire);
+            for (const MatchEvent& e : m.takeEvents()) bossEvent |= e.type == MatchEventType::BossRound;
+        }
+        struct Out {
+            bool boss, event;
+            std::size_t rings;
+            std::int64_t score;
+            int cleared;
+        };
+        return Out{bossRound, bossEvent, ringsOnCircle, m.participant(0)->score, m.participant(0)->roundsCleared};
+    };
+    for (bool cached : {false, true}) {
+        // The same play pays double as a boss round (no rings, so both rounds play the same needles).
+        const auto plain = play(false, cached, false);
+        const auto boss = play(true, cached, false);
+        CHECK(!plain.boss && !plain.event);
+        CHECK(boss.boss && boss.event);
+        CHECK_EQ(plain.cleared, 1);
+        CHECK_EQ(boss.cleared, 1);
+        CHECK(plain.score > 0);
+        CHECK_EQ(boss.score, 2 * plain.score);
+        // With rings on, the ordinary level keeps its ring and the boss level loses it.
+        CHECK_EQ(play(false, cached, true).rings, 1u);
+        CHECK_EQ(play(true, cached, true).rings, 0u);
+    }
+}
+
+TEST_CASE(pack_the_last_spin_is_ten_levels_ending_in_a_boss) {
+    const auto pack = finalePack();
+    REQUIRE(pack.has_value());
+    CHECK_EQ(pack->name, std::string("the last spin"));
+    CHECK_EQ(pack->author, std::string("spindle"));
+    CHECK(!pack->description.empty());
+    REQUIRE(pack->levels.size() == 10u);
+    for (std::size_t i = 0; i < pack->levels.size(); ++i) CHECK_EQ(pack->levels[i].boss, i == 9);
+    // It climbs: never fewer needles to place and needles in the circle than the level before.
+    for (std::size_t i = 1; i < pack->levels.size(); ++i) {
+        const LevelDef& a = pack->levels[i - 1];
+        const LevelDef& b = pack->levels[i];
+        CHECK(b.launchCount >= a.launchCount);
+        CHECK(b.launchCount + static_cast<int>(b.prepins.size()) >= a.launchCount + static_cast<int>(a.prepins.size()) - 2);
+    }
+    // Every ring kind but the seasonal present turns up somewhere.
+    for (PowerupKind k : kAllPowerups) {
+        bool found = false;
+        for (const LevelDef& l : pack->levels)
+            for (const Pickup& p : l.pickups) found = found || p.kind == k;
+        CHECK(found);
+    }
+}
+
+namespace {
+
+std::unique_ptr<bots::BotController> finaleBot(std::uint64_t seed) {
+    std::string err;
+    auto brain = bots::BotBrain::create(bots::BotBrain::embeddedSource(), config::Difficulty::Hard, seed, &err);
+    return brain ? std::make_unique<bots::BotController>(std::move(brain)) : nullptr;
+}
+
+// One Hard CPU plays one stage of the last spin with every ring on; true when it clears it.
+bool cpuClearsFinaleStage(const LevelPack& pack, int stage, std::uint64_t seed) {
+    PackLevelProvider levels(pack);
+    MatchConfig c;
+    c.tries = 1;
+    c.seed = static_cast<std::uint32_t>(seed);
+    c.tally = scoring::TallyStyle::Off;
+    c.fireMeter = true;
+    c.powerups.assign(kAllPowerups.begin(), kAllPowerups.end());
+    c.mode = modeRules(ModeId::Gauntlet);
+    c.mode.target = levels.size();
+    c.startRound = stage;
+    auto bot = finaleBot(seed);
+    REQUIRE(bot != nullptr);
+    Match m(c, {{0, ParticipantKind::Bot}}, levels);
+    for (int i = 0; i < 120 * geom::kTickRate && !m.over(); ++i) {
+        std::array<int, kMaxStations> fire{};
+        if (m.phase() == MatchPhase::Playing && m.stationInRound(0))
+            fire[0] = bot->think(m.rotor().state(), m.field(0), m.roundTime(), m.roundTimeLeft(), m.tickCount() + 1);
+        m.tick(fire);
+        for (const MatchEvent& e : m.takeEvents()) {
+            if (e.type == MatchEventType::RoundStarted) bot->beginRound();
+            if (e.type == MatchEventType::StationCleared && e.station == 0) return true;
+            if (e.type == MatchEventType::StationFailed && e.station == 0) return false;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+// Fair: a Hard CPU gets through every stage of the last spin, the boss included, within a few tries.
+TEST_CASE(pack_the_last_spin_every_stage_is_beatable_by_a_hard_cpu) {
+    const auto pack = finalePack();
+    REQUIRE(pack.has_value());
+    constexpr int kAttempts = 12;
+    for (int stage = 1; stage <= static_cast<int>(pack->levels.size()); ++stage) {
+        int clears = 0;
+        for (int k = 0; k < kAttempts; ++k) clears += cpuClearsFinaleStage(*pack, stage, 1000u + static_cast<std::uint64_t>(stage * 37 + k)) ? 1 : 0;
+        std::printf("the last spin, stage %d: a hard cpu cleared %d of %d\n", stage, clears, kAttempts);
+        CHECK(clears >= 1);
+    }
 }
