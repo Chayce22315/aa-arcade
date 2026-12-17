@@ -37,6 +37,8 @@ ArcadeMachine::ArcadeMachine(const config::Settings& settings, gameplay::LevelPr
       credits_(creditConfigFrom(settings)), rng_(entropy, 0x5851F42D4C957F2DULL) {
     if (auto starter = gameplay::starterPack()) packLevels_.setPack(std::move(*starter));
     else log::error("arcade: the built-in starter pack is missing or broken; the gauntlet plays a fallback round");
+    if (auto finale = gameplay::finalePack()) finaleLevels_.setPack(std::move(*finale));
+    else log::error("arcade: the built-in finale pack is missing or broken; the last spin stays shut");
     adventPack_ = gameplay::adventPack();
     if (!adventPack_) log::error("arcade: the built-in advent pack is missing or broken; the advent calendar stays shut");
     enter(ArcadeState::Attract);

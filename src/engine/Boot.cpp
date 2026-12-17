@@ -237,7 +237,9 @@ bool App::bootArcade() {
     online_ = std::make_unique<arcade::OnlinePlay>(
         *arcade_, *levels_, [this](config::Difficulty d, std::uint64_t seed) { return makeBot(d, seed); }, entropy ^ 0x6f6e6c696e65ULL);
     if (auto text = config::readFile(paths_.highscores())) {
-        arcade_->setHighScores(arcade::HighScores::parse(config::IniDocument::parse(*text), arcade::ArcadeMachine::kScoreTables));
+        std::vector<std::string_view> tables(arcade::ArcadeMachine::kScoreTables.begin(), arcade::ArcadeMachine::kScoreTables.end());
+        tables.push_back(arcade::ArcadeMachine::kFinaleTable);
+        arcade_->setHighScores(arcade::HighScores::parse(config::IniDocument::parse(*text), tables));
         log::info("high scores: loaded");
     }
     arcade_->setToday(localIsoDate());

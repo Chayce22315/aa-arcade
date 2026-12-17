@@ -616,6 +616,29 @@ TEST_CASE(arcade_extra_game_waits_on_press_start_and_votes_its_one_card) {
     CHECK_EQ(m.voteModes().size(), m.enabledModes().size());
 }
 
+TEST_CASE(arcade_last_spin_plays_the_finale_pack_in_its_own_table) {
+    gameplay::LevelScript levels;
+    ArcadeMachine m(freePlay(0), levels, factory(), {}, 1);
+    REQUIRE(m.finaleAvailable());
+    CHECK_EQ(m.finalePack().levels.size(), std::size_t{10});
+    CHECK(m.chooseExtra({gameplay::ModeId::Infinite, true}));
+    REQUIRE(m.extraGame().has_value());
+    CHECK(m.extraGame()->mode == gameplay::ModeId::Gauntlet); // the finale is a gauntlet, whatever was asked
+    m.tick(startAt(0));
+    REQUIRE(m.state() == ArcadeState::Vote);
+    m.tick(startAt(0));
+    for (int i = 0; i < 10 * kSecond && m.state() == ArcadeState::Vote; ++i) m.tick({});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.currentMode() == gameplay::ModeId::Gauntlet);
+    CHECK_EQ(m.scoreTable(), std::string_view("lastspin"));
+    REQUIRE(m.match() != nullptr);
+    CHECK_EQ(m.match()->mode().target, 10);
+    m.quitMatch();
+    // An ordinary gauntlet afterwards plays the gauntlet pack again, in the gauntlet's table.
+    CHECK(!m.finalePlaying());
+    CHECK_EQ(m.scoreTable(), std::string_view("gauntlet"));
+}
+
 TEST_CASE(arcade_rematch_replays_the_same_lineup_without_a_vote) {
     gameplay::LevelScript levels;
     config::Settings s = freePlay(1);

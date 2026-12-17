@@ -287,6 +287,7 @@ add_library(spindle_core STATIC
   src/arcade/PracticeMenu.cpp
   src/arcade/Events.cpp
   src/arcade/AdventMenu.cpp
+  src/arcade/ExtrasMenu.cpp
   src/arcade/Backup.cpp
   src/arcade/ShareCode.cpp
   src/arcade/Presets.cpp
@@ -490,7 +491,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestBackup.cpp
     tests/TestShareCode.cpp
     tests/TestPresets.cpp
-    tests/TestChampionship.cpp)
+    tests/TestChampionship.cpp
+    tests/TestExtras.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

@@ -283,7 +283,9 @@ public:
     const std::optional<InitialsEntry>& entry(int station) const { return entries_[static_cast<std::size_t>(station)]; }
     bool entering(int station) const;
     // Table the current match's scores go into (one per game mode), and the one the attract page shows.
-    std::string_view scoreTable() const { return gameplay::modeKey(currentMode_); }
+    // The table this game's scores go to: the mode's own, or the last spin's beside the gauntlet's.
+    std::string_view scoreTable() const { return finalePlaying() ? kFinaleTable : gameplay::modeKey(currentMode_); }
+    static constexpr std::string_view kFinaleTable = "lastspin";
     std::string_view attractTable() const { return gameplay::modeKey(gameplay::kEveryMode[static_cast<std::size_t>(attractTable_)]); }
     // Every table highscores.ini may hold (the mode keys, in gameplay::kEveryMode order).
     static constexpr std::array<std::string_view, gameplay::kModeIdCount> kScoreTables{
@@ -325,6 +327,7 @@ public:
     bool chooseExtra(const ExtraGame& g);
     const std::optional<ExtraGame>& extraGame() const { return extra_; }
     bool finaleAvailable() const { return finaleLevels_.size() > 0; }
+    bool finalePlaying() const { return extra_ && extra_->finale; } // the extra game is the last spin
     const gameplay::LevelPack& finalePack() const { return finaleLevels_.pack(); }
     // The modes the next vote offers: the extra game's alone, else the enabled vote modes.
     std::vector<gameplay::ModeId> voteModes() const;
@@ -387,13 +390,11 @@ private:
     void tickRematch(const ArcadeInput& input);
     void startGhost();
     void tickGhost();
-    void finaleOver();
 
     config::Settings settings_;
     gameplay::LevelProvider& levels_;
     gameplay::PackLevelProvider packLevels_;   // the gauntlet's stages
     gameplay::PackLevelProvider finaleLevels_; // the last spin's (data/packs/finale.pack)
-    bool finalePlaying() const { return extra_ && extra_->finale; }
     gameplay::PackLevelProvider& packFor() { return finalePlaying() ? finaleLevels_ : packLevels_; }
     gameplay::LevelProvider& levelsFor(gameplay::ModeId mode) { return gameplay::modeRules(mode).levelPack ? packFor() : levels_; }
     std::optional<ExtraGame> extra_;
