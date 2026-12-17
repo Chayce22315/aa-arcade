@@ -106,7 +106,7 @@ struct Settings {
         bool operator==(const Arcade&) const = default;
     } arcade;
 
-    // Game modes players can vote for, in the order of gameplay::kAllModes (battle ... gauntlet).
+    // Game modes players can vote for, in the order of gameplay::kVoteModes (battle ... gauntlet).
     struct Modes {
         std::array<bool, 12> enabled{true, true, true, true, true, true, true, true, true, true, true, true};
         std::string gauntletPack = "starter"; // the level pack the gauntlet plays (starter = built in)

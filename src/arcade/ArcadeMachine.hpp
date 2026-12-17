@@ -282,11 +282,10 @@ public:
     bool entering(int station) const;
     // Table the current match's scores go into (one per game mode), and the one the attract page shows.
     std::string_view scoreTable() const { return gameplay::modeKey(currentMode_); }
-    std::string_view attractTable() const { return gameplay::modeKey(gameplay::kAllModes[static_cast<std::size_t>(attractTable_)]); }
-    // Every table highscores.ini may hold (the mode keys, in gameplay::kAllModes order).
-    static constexpr std::array<std::string_view, gameplay::kModeCount> kScoreTables{"battle", "marathon", "blitz", "race",  "crown",
-                                                                                     "sabotage", "teams", "chaos", "daily", "oneshot",
-                                                                                     "bounty", "gauntlet"};
+    std::string_view attractTable() const { return gameplay::modeKey(gameplay::kEveryMode[static_cast<std::size_t>(attractTable_)]); }
+    // Every table highscores.ini may hold (the mode keys, in gameplay::kEveryMode order).
+    static constexpr std::array<std::string_view, gameplay::kModeIdCount> kScoreTables{
+        "battle", "marathon", "blitz", "race", "crown", "sabotage", "teams", "chaos", "daily", "oneshot", "bounty", "gauntlet", "infinite", "bossrush"};
 
     std::vector<ArcadeEvent> takeEvents();
 
@@ -377,7 +376,7 @@ private:
     Progress progress_;
     ReplayRecorder recorder_;
     std::string replayBuild_ = "unknown";
-    std::array<std::optional<Replay>, gameplay::kModeCount> replays_{};
+    std::array<std::optional<Replay>, gameplay::kModeIdCount> replays_{};
     std::optional<gameplay::ModeId> replayShowing_;
     std::optional<ReplayPlayer> replayPlayer_;
     std::array<bool, gameplay::kMaxStations> entryTop_{}; // finished their initials at the top of the table

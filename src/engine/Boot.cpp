@@ -247,7 +247,7 @@ bool App::bootArcade() {
         const std::string levelsHash = assets::sha256Hex(levelsText.value_or(std::string_view{})).substr(0, 10);
         arcade_->setReplayBuild(std::format("{}+{}+{}", kVersion, kGitCommit, levelsHash));
         int loaded = 0;
-        for (gameplay::ModeId m : gameplay::kAllModes) {
+        for (gameplay::ModeId m : gameplay::kEveryMode) {
             const auto path = paths_.replay(gameplay::modeKey(m));
             auto text = config::readFile(path);
             if (!text) continue;

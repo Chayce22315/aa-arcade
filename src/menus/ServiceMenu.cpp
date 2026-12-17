@@ -679,8 +679,8 @@ void ServiceMenu::build(PageId id) {
     case PageId::Modes: {
         title = "game modes";
         items.push_back(intItem("vote time", edit_.arcade.voteSeconds, 10, 60, 1, " s"));
-        for (std::size_t m = 0; m < gameplay::kModeCount; ++m) {
-            MenuItem it = boolItem(std::string(gameplay::modeName(gameplay::kAllModes[m])), edit_.modes.enabled[m]);
+        for (std::size_t m = 0; m < gameplay::kVoteModeCount; ++m) {
+            MenuItem it = boolItem(std::string(gameplay::modeName(gameplay::kVoteModes[m])), edit_.modes.enabled[m]);
             if (m == 0) it.separatorBefore = true;
             items.push_back(std::move(it));
         }

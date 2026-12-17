@@ -160,7 +160,7 @@ TEST_CASE(online_not_set_up_without_a_relay) {
 
 TEST_CASE(online_modes_and_vote) {
     using gameplay::ModeId;
-    const std::vector<ModeId> all(gameplay::kAllModes.begin(), gameplay::kAllModes.end());
+    const std::vector<ModeId> all(gameplay::kVoteModes.begin(), gameplay::kVoteModes.end());
     const auto three = arcade::onlineModes(all, 3), four = arcade::onlineModes(all, 4);
     CHECK(std::find(three.begin(), three.end(), ModeId::Gauntlet) == three.end()); // the pack is one device's
     CHECK(std::find(four.begin(), four.end(), ModeId::Gauntlet) == four.end());

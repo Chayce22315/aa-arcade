@@ -87,13 +87,13 @@ constexpr int kSec = geom::kTickRate;
 
 TEST_CASE(modes_table_keys_and_rules) {
     std::set<std::string_view> keys;
-    for (ModeId m : kAllModes) {
+    for (ModeId m : kEveryMode) {
         keys.insert(modeKey(m));
         CHECK(modeFromKey(modeKey(m)) == m);
         CHECK(!modeBlurb(m).empty());
         CHECK(modeRules(m).id == m);
     }
-    CHECK_EQ(keys.size(), kModeCount);
+    CHECK_EQ(keys.size(), kModeIdCount);
     CHECK(!modeFromKey("nope").has_value());
     CHECK(modeRules(ModeId::Battle).knockouts);
     CHECK(!modeRules(ModeId::Blitz).knockouts);

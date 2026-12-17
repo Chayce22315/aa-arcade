@@ -118,8 +118,11 @@ void Match::prepareRound() {
     // Powerup rings in normal rounds only: sudden death is decided by skill alone.
     static const std::vector<PowerupKind> kNone;
     // Boss rounds: the provider's boss level when it has one, else an ordinary round with no rings.
-    boss_ = config_.mode.bossRounds && !suddenDeath_ && round_ % kBossEvery == 0;
-    std::optional<LevelDef> bossLevel = boss_ ? levels_->bossLevel(round_, config_.seed) : std::nullopt;
+    const int bossEvery = config_.mode.bossEvery;
+    boss_ = config_.mode.bossRounds && !suddenDeath_ && bossEvery > 0 && round_ % bossEvery == 0;
+    // Boss rush: boss n is the script's boss of round n x kBossEvery (its tiers climb like a long match's).
+    const int bossRound = config_.mode.bossTiers ? round_ * kBossEvery : round_;
+    std::optional<LevelDef> bossLevel = boss_ ? levels_->bossLevel(bossRound, config_.seed) : std::nullopt;
     level_ = bossLevel ? std::move(*bossLevel) : levels_->level(round_, config_.seed, suddenDeath_ || boss_ ? kNone : ringKinds_);
     if (boss_) level_.pickups.clear();
     level_.round = round_;
@@ -167,11 +170,12 @@ void Match::prepareRound() {
     case Mutator::Blind:
     case Mutator::None: break;
     }
-    // One shot: the circle turns a little faster every round (never past the speed limit).
-    if (config_.mode.speedRamp > 0.0 && round_ > 1) {
+    // One shot, infinite, boss rush: the circle turns a little faster every round after rampAfter
+    // (never past the speed limit).
+    if (config_.mode.speedRamp > 0.0 && round_ > config_.mode.rampAfter) {
         double fastest = std::fabs(level_.rotation.initialSpeed);
         for (const auto& seg : level_.rotation.segments) fastest = std::max(fastest, std::fabs(seg.targetSpeed));
-        double ramp = 1.0 + config_.mode.speedRamp * static_cast<double>(round_ - 1);
+        double ramp = 1.0 + config_.mode.speedRamp * static_cast<double>(round_ - config_.mode.rampAfter);
         if (fastest > 0.0) ramp = std::min(ramp, limits.maxSpeed / (fastest * rotationScale));
         rotationScale *= std::max(1.0, ramp);
     }

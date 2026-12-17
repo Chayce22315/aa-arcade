@@ -21,7 +21,7 @@ namespace {
 
 constexpr int kSecond = gameplay::geom::kTickRate;
 
-std::vector<ModeId> allModes() { return {gameplay::kAllModes.begin(), gameplay::kAllModes.end()}; }
+std::vector<ModeId> allModes() { return {gameplay::kVoteModes.begin(), gameplay::kVoteModes.end()}; }
 
 arcade::BotFactory factory() {
     return [](config::Difficulty d, std::uint64_t seed) -> std::unique_ptr<bots::BotController> {
@@ -51,7 +51,7 @@ TEST_CASE(vote_cursors_votes_and_revotes) {
     CHECK(v.joined(0) && v.joined(2) && !v.joined(1));
     CHECK_EQ(v.cursor(0), 0);
     v.move(0, -1); // wraps to the last card
-    CHECK_EQ(v.cursor(0), static_cast<int>(spindle::gameplay::kModeCount) - 1);
+    CHECK_EQ(v.cursor(0), static_cast<int>(spindle::gameplay::kVoteModeCount) - 1);
     v.move(0, 2);
     CHECK_EQ(v.cursor(0), 1);
     v.cast(0);
@@ -90,7 +90,7 @@ TEST_CASE(vote_leaders_ties_and_nobody_voting) {
     v.join(0);
     v.join(1);
     v.join(2);
-    CHECK_EQ(v.leaders().size(), spindle::gameplay::kModeCount); // nobody voted: every card
+    CHECK_EQ(v.leaders().size(), spindle::gameplay::kVoteModeCount); // nobody voted: every card
     v.cast(0);                                     // battle
     v.move(1, 2);
     v.cast(1); // blitz

@@ -91,8 +91,8 @@ double ArcadeMachine::voteTimeLeft() const {
 
 std::vector<gameplay::ModeId> ArcadeMachine::enabledModes() const {
     std::vector<gameplay::ModeId> out;
-    for (std::size_t m = 0; m < gameplay::kModeCount; ++m)
-        if (settings_.modes.enabled[m]) out.push_back(gameplay::kAllModes[m]);
+    for (std::size_t m = 0; m < gameplay::kVoteModeCount; ++m)
+        if (settings_.modes.enabled[m]) out.push_back(gameplay::kVoteModes[m]);
     if (out.empty()) out.push_back(gameplay::ModeId::Battle); // every mode off: battle stays on
     return out;
 }
@@ -1130,8 +1130,8 @@ void ArcadeMachine::tickVote(const ArcadeInput& input, double dt) {
 }
 
 bool ArcadeMachine::nextAttractTable() {
-    for (std::size_t k = 1; k <= gameplay::kModeCount; ++k) {
-        const std::size_t m = (static_cast<std::size_t>(attractTable_) + k) % gameplay::kModeCount;
+    for (std::size_t k = 1; k <= gameplay::kModeIdCount; ++k) {
+        const std::size_t m = (static_cast<std::size_t>(attractTable_) + k) % gameplay::kModeIdCount;
         const auto& t = highScores_.tables(kScoreTables[m]);
         if (!t.allTime.empty() || !t.today.empty()) {
             attractTable_ = static_cast<int>(m);

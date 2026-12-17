@@ -937,7 +937,7 @@ void SelfTest::build() {
     waitFor("boss: the vote screen", [A] { return A().state() == ArcadeState::Vote && A().joined()[0]; }, 5);
     add("boss: let the cards draw", settle(0.4));
     add("boss: twelve cards to vote for", [this, A] {
-        check(A().vote().modes().size() == gameplay::kModeCount, std::format("{} cards", A().vote().modes().size()));
+        check(A().vote().modes().size() == gameplay::kVoteModeCount, std::format("{} cards", A().vote().modes().size()));
         return true;
     });
     shot("32_vote_12");

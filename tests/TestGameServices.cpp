@@ -31,12 +31,12 @@ TEST_CASE(game_services_ids_are_unique_and_valid) {
     // The 1.2.1 achievements added alongside (their keys come from Progress once they land).
     for (const char* key : {"long_distance", "purple_patch", "snowed_in", "unwrapped", "door_opener", "all_wrapped_up"})
         CHECK(platform::validServiceId(platform::achievementId(key)));
-    for (gameplay::ModeId m : gameplay::kAllModes) {
+    for (gameplay::ModeId m : gameplay::kVoteModes) {
         const std::string id = platform::leaderboardId(m);
         CHECK(platform::validServiceId(id));
         CHECK(seen.insert(id).second);
     }
-    CHECK(seen.size() == arcade::kAchievementCount + gameplay::kModeCount);
+    CHECK(seen.size() == arcade::kAchievementCount + gameplay::kVoteModeCount);
 }
 
 TEST_CASE(game_services_id_check_rejects_what_app_store_connect_would) {

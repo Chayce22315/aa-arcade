@@ -506,7 +506,7 @@ void OnlineClient::setName(const std::string& name) {
 }
 
 void OnlineClient::vote(int mode) {
-    if (state_ != ClientState::Lobby || mode < -1 || mode >= static_cast<int>(gameplay::kModeCount)) return;
+    if (state_ != ClientState::Lobby || mode < -1 || mode >= static_cast<int>(gameplay::kVoteModeCount)) return;
     if (isHost()) {
         if (localStation_) roster_.seats[static_cast<std::size_t>(*localStation_)].vote = static_cast<std::int8_t>(mode);
         broadcastRoster();

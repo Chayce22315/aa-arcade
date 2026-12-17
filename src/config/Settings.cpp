@@ -153,8 +153,8 @@ void visitAll(Settings& s, V& v) {
     v.choice("christmas", s.events.christmas, choices(kEventChoices), "auto (1 December to 6 January), on or off");
 
     v.section("Modes", "Game modes players can vote for (1 = on). With every mode off, battle stays on.");
-    for (std::size_t m = 0; m < gameplay::kModeCount; ++m)
-        v.boolean(std::string(gameplay::modeKey(gameplay::kAllModes[m])), s.modes.enabled[m], std::string(gameplay::modeBlurb(gameplay::kAllModes[m])));
+    for (std::size_t m = 0; m < gameplay::kVoteModeCount; ++m)
+        v.boolean(std::string(gameplay::modeKey(gameplay::kVoteModes[m])), s.modes.enabled[m], std::string(gameplay::modeBlurb(gameplay::kVoteModes[m])));
     v.text("gauntlet_pack", s.modes.gauntletPack, false, "the level pack the gauntlet plays: starter (built in) or the name of a pack in packs/");
 
     for (int i = 0; i < kStationCount; ++i) {

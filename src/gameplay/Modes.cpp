@@ -57,6 +57,21 @@ ModeRules modeRules(ModeId id) {
         r.end = MatchEnd::Stages;
         r.levelPack = true;
         break;
+    case ModeId::Infinite:
+        r.end = MatchEnd::AllOut;
+        r.bossRounds = true;
+        r.bossEvery = kInfiniteBossEvery;
+        r.speedRamp = kInfiniteRamp;
+        r.rampAfter = kInfiniteRampAfter;
+        break;
+    case ModeId::BossRush:
+        r.end = MatchEnd::Stages;
+        r.target = kBossRushBosses;
+        r.bossRounds = true;
+        r.bossEvery = 1;
+        r.bossTiers = true;
+        r.speedRamp = kBossRushRamp;
+        break;
     }
     return r;
 }
@@ -75,11 +90,20 @@ std::string_view modeKey(ModeId id) {
     case ModeId::OneShot: return "oneshot";
     case ModeId::Bounty: return "bounty";
     case ModeId::Gauntlet: return "gauntlet";
+    case ModeId::Infinite: return "infinite";
+    case ModeId::BossRush: return "bossrush";
     }
     return "battle";
 }
 
-std::string_view modeName(ModeId id) { return id == ModeId::OneShot ? "one shot" : modeKey(id); }
+std::string_view modeName(ModeId id) {
+    switch (id) {
+    case ModeId::OneShot: return "one shot";
+    case ModeId::Infinite: return "infinite arcade";
+    case ModeId::BossRush: return "boss rush";
+    default: return modeKey(id);
+    }
+}
 
 std::string_view modeBlurb(ModeId id) {
     switch (id) {
@@ -95,12 +119,14 @@ std::string_view modeBlurb(ModeId id) {
     case ModeId::OneShot: return "one try each, and the circle speeds up every round";
     case ModeId::Bounty: return "no knock-outs - first to 20,000 wins, the crown pays double";
     case ModeId::Gauntlet: return "a level pack, stage by stage - get to the end";
+    case ModeId::Infinite: return "no end - a boss every 5 rounds, and it only gets faster";
+    case ModeId::BossRush: return "ten bosses in a row, each one faster";
     }
     return "";
 }
 
 std::optional<ModeId> modeFromKey(std::string_view key) {
-    for (ModeId m : kAllModes)
+    for (ModeId m : kEveryMode)
         if (modeKey(m) == key) return m;
     return std::nullopt;
 }

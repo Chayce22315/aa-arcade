@@ -28,6 +28,7 @@ bool validServiceId(std::string_view id) {
 }
 
 std::optional<ScoreSubmission> scoreSubmission(const arcade::MatchResult& result) {
+    if (!gameplay::isVoteMode(result.gameMode)) return std::nullopt; // the 1.3 extras have no leaderboards
     int human = -1;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         if (result.lineup.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human) continue;

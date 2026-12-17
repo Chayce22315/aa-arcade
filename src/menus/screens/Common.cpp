@@ -505,6 +505,27 @@ void drawModeIcon(const ScreenContext& c, gameplay::ModeId mode, Vec2 o, float r
         c.r.line({o.x + rad * 0.7f, o.y - rad * 0.44f}, {o.x + rad * 0.7f, o.y - rad * 0.95f}, t, col);
         c.r.fillRect({o.x + rad * 0.7f, o.y - rad * 0.95f, rad * 0.32f, rad * 0.22f}, col);
         break;
+    case gameplay::ModeId::Infinite: { // a lemniscate (the infinity sign) with a ball where it crosses
+        std::vector<Vec2> loop;
+        constexpr int kSteps = 40;
+        for (int i = 0; i <= kSteps; ++i) {
+            const float a = kTau * static_cast<float>(i) / static_cast<float>(kSteps);
+            const float d = 1.0f + std::sin(a) * std::sin(a);
+            loop.push_back({o.x + rad * 0.9f * std::cos(a) / d, o.y + rad * 0.9f * std::sin(a) * std::cos(a) / d});
+        }
+        c.r.polyline(loop, t, col);
+        c.r.fillCircle(o, ball, col);
+        break;
+    }
+    case gameplay::ModeId::BossRush: { // a horned head
+        c.r.ring({o.x, o.y + rad * 0.18f}, rad * 0.5f, t, col);
+        for (float sx : {-1.0f, 1.0f}) {
+            const Vec2 horn[] = {{o.x + sx * rad * 0.3f, o.y - rad * 0.22f}, {o.x + sx * rad * 0.62f, o.y - rad * 0.55f}, {o.x + sx * rad * 0.5f, o.y - rad * 0.95f}};
+            c.r.polyline(horn, t, col);
+            c.r.fillCircle({o.x + sx * rad * 0.2f, o.y + rad * 0.12f}, ball * 0.8f, col);
+        }
+        break;
+    }
     }
 }
 

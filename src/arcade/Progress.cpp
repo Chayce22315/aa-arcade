@@ -25,7 +25,7 @@ constexpr std::uint64_t kPurplePatch = 10; // SPINDLE ranks reached on the cabin
 
 constexpr std::uint32_t allModesMask() {
     std::uint32_t m = 0;
-    for (std::size_t i = 0; i < gameplay::kModeCount; ++i) m |= 1u << i;
+    for (std::size_t i = 0; i < gameplay::kVoteModeCount; ++i) m |= 1u << i;
     return m;
 }
 
@@ -147,7 +147,7 @@ std::vector<Achievement> Progress::addMatch(const StationProgress& s, int rounds
     stats_.bestScore = std::max(stats_.bestScore, s.score);
     stats_.bestRound = std::max(stats_.bestRound, s.round);
     const auto mode = static_cast<std::size_t>(s.mode);
-    if (mode < gameplay::kModeCount) stats_.modesFinished |= 1u << mode;
+    if (mode < gameplay::kModeIdCount) stats_.modesFinished |= 1u << mode;
     std::vector<Achievement> out;
     if (stats_.needles >= kThousandNeedles) award(Achievement::ThousandNeedles, out);
     if ((stats_.modesFinished & allModesMask()) == allModesMask()) award(Achievement::Tourist, out);
@@ -231,7 +231,7 @@ std::string Progress::serialize() const {
     out += std::format("high_scores = {}\nspindles = {}\nbest_score = {}\nbest_round = {}\nmodes_finished = ", stats_.highScores, stats_.spindles,
                        stats_.bestScore, stats_.bestRound);
     bool first = true;
-    for (std::size_t i = 0; i < gameplay::kModeCount; ++i)
+    for (std::size_t i = 0; i < gameplay::kModeIdCount; ++i)
         if (stats_.modesFinished & (1u << i)) {
             out += std::format("{}{}", first ? "" : ", ", gameplay::modeKey(static_cast<gameplay::ModeId>(i)));
             first = false;

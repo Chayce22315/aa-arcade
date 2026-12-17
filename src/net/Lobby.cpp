@@ -172,7 +172,7 @@ std::optional<LobbyMessage> decodeLobby(std::span<const std::uint8_t> data) {
             s.vote = static_cast<std::int8_t>(r.u8());
             s.level = r.u8();
             if (kind > static_cast<std::uint8_t>(SeatKind::Cpu) || !slotOk(s.slot) || ready > 1) return std::nullopt;
-            if (s.vote < -1 || s.vote >= static_cast<int>(gameplay::kModeCount)) return std::nullopt;
+            if (s.vote < -1 || s.vote >= static_cast<int>(gameplay::kVoteModeCount)) return std::nullopt;
             s.kind = static_cast<SeatKind>(kind);
             s.ready = ready == 1;
             if (s.kind != SeatKind::Empty && !validName(s.name)) return std::nullopt;
@@ -192,7 +192,7 @@ std::optional<LobbyMessage> decodeLobby(std::span<const std::uint8_t> data) {
         break;
     case LobbyType::Vote:
         m.vote = static_cast<std::int8_t>(r.u8());
-        if (m.vote < -1 || m.vote >= static_cast<int>(gameplay::kModeCount)) return std::nullopt;
+        if (m.vote < -1 || m.vote >= static_cast<int>(gameplay::kVoteModeCount)) return std::nullopt;
         break;
     case LobbyType::Start:
         m.start.epoch = r.u16();

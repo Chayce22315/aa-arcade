@@ -982,7 +982,7 @@ void App::saveReplay(gameplay::ModeId mode) {
 }
 
 void App::saveReplays() {
-    for (gameplay::ModeId m : gameplay::kAllModes) saveReplay(m);
+    for (gameplay::ModeId m : gameplay::kEveryMode) saveReplay(m);
 }
 
 void App::saveHighScores() {

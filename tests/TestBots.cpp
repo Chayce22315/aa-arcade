@@ -193,7 +193,7 @@ TEST_CASE(bots_catch_fire_and_never_stall_with_the_fire_meter) {
 }
 
 TEST_CASE(bots_finish_a_match_with_one_winner_in_every_mode) {
-    for (gameplay::ModeId mode : gameplay::kAllModes) {
+    for (gameplay::ModeId mode : gameplay::kVoteModes) {
         gameplay::LevelScript levels;
         gameplay::MatchConfig c;
         c.seed = 4242;
