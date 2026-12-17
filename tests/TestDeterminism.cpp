@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <fstream>
 #include <memory>
+#include <string>
+#include <string_view>
 
 #include "Test.hpp"
 #include "arcade/DeterminismGate.hpp"
@@ -205,4 +207,21 @@ TEST_CASE(determinism_state_hash_follows_the_simulation) {
     }
     CHECK(differed);
     CHECK(gameplay::stateHash(x) != gameplay::stateHash(y));
+}
+
+// The level script's hash is part of the online build id, so a Windows checkout that turned data/ into
+// CRLF made a build no phone could join. .gitattributes keeps data/ LF; this catches a checkout that did
+// not apply it (on Windows: re-checkout data/, or clone again).
+TEST_CASE(determinism_embedded_text_has_the_same_bytes_on_every_platform) {
+    std::string withCarriageReturns;
+    int textFiles = 0;
+    for (const assets::EmbeddedFile& f : assets::embeddedFiles()) {
+        const std::string_view path(f.path);
+        if (path.ends_with(".wav") || path.ends_with(".png")) continue;
+        ++textFiles;
+        const std::string_view bytes(reinterpret_cast<const char*>(f.data), f.size);
+        if (bytes.find('\r') != std::string_view::npos) withCarriageReturns += std::string(path) + " ";
+    }
+    CHECK(textFiles >= 20);
+    CHECK_EQ(withCarriageReturns, std::string{});
 }
