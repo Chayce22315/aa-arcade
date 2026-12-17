@@ -152,7 +152,7 @@ void PresetsMenu::buildEdit(std::vector<MenuItem>& rows) {
     MenuItem mode;
     mode.label = "mode";
     mode.separatorBefore = true;
-    mode.value = [this, edited] { return std::string(gameplay::modeName(edited().mode)); };
+    mode.value = [edited] { return std::string(gameplay::modeName(edited().mode)); };
     mode.adjust = [this, edited](int d) {
         const auto modes = presetModes();
         MatchPreset p = edited();
