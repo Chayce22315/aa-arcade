@@ -103,4 +103,11 @@ TEST_CASE(game_services_achievements_are_reported_once_per_sign_in) {
     CHECK(got[0] == Achievement::FirstPin);
     CHECK(got[1] == Achievement::Round10);
     CHECK(sync.take(p).empty());
+
+    // 1.3's goodbye, spindle has no Game Center id: earned, but never reported.
+    (void)p.addCreditsWatched();
+    CHECK(p.earned(Achievement::Goodbye));
+    CHECK(sync.take(p).empty());
+    sync.reset();
+    CHECK_EQ(sync.take(p).size(), std::size_t{2});
 }

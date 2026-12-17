@@ -44,14 +44,14 @@ std::optional<ScoreSubmission> scoreSubmission(const arcade::MatchResult& result
 class AchievementSync {
 public:
     // The achievements earned in `progress` that were not handed out since the last reset; each is
-    // handed out once.
+    // handed out once. Only the first kGameCenterAchievementCount: the later ones have no ids.
     std::vector<arcade::Achievement> take(const arcade::Progress& progress);
     // A new sign-in: every earned achievement is handed out again (the service may never have seen
     // them, e.g. earned before the player signed in).
     void reset() { reported_ = {}; }
 
 private:
-    std::array<bool, arcade::kAchievementCount> reported_{};
+    std::array<bool, arcade::kGameCenterAchievementCount> reported_{};
 };
 
 } // namespace spindle::platform

@@ -272,6 +272,7 @@ add_library(spindle_core STATIC
   src/arcade/Bookkeeping.cpp
   src/arcade/HighScores.cpp
   src/arcade/Progress.cpp
+  src/arcade/Records.cpp
   src/arcade/Replay.cpp
   src/arcade/DeterminismGate.cpp
   src/arcade/DailyCode.cpp
@@ -453,6 +454,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
+    tests/TestRecords.cpp
     tests/TestTheme.cpp
     tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
