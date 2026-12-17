@@ -97,9 +97,78 @@ std::vector<gameplay::ModeId> ArcadeMachine::enabledModes() const {
     return out;
 }
 
+std::vector<gameplay::ModeId> ArcadeMachine::voteModes() const {
+    if (extra_) return {extra_->mode};
+    return enabledModes();
+}
+
+namespace {
+// The results stay up at least as long as a rematch is offered.
+double gameOverHold(const config::Settings& s, bool rematch) {
+    return rematch ? std::max(static_cast<double>(s.arcade.gameOverTime), ArcadeMachine::kRematchSeconds) : static_cast<double>(s.arcade.gameOverTime);
+}
+} // namespace
+
 double ArcadeMachine::gameOverTimeLeft() const {
     if (state_ != ArcadeState::GameOver) return 0.0;
-    return std::max(0.0, settings_.arcade.gameOverTime - stateTime_);
+    return std::max(0.0, gameOverHold(settings_, rematchLineup_.has_value()) - stateTime_);
+}
+
+bool ArcadeMachine::chooseExtra(const ExtraGame& g) {
+    if (state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) return false;
+    ExtraGame pick = g;
+    if (pick.finale) {
+        if (!finaleAvailable()) return false;
+        pick.mode = gameplay::ModeId::Gauntlet;
+    }
+    enter(ArcadeState::InsertCoin);
+    extra_ = pick;
+    log::info("arcade: extra game {} picked; waiting for players", pick.finale ? std::string_view("the last spin") : gameplay::modeName(pick.mode));
+    return true;
+}
+
+bool ArcadeMachine::rematchOpen() const { return state_ == ArcadeState::GameOver && rematchLineup_ && stateTime_ < kRematchSeconds; }
+
+double ArcadeMachine::rematchTimeLeft() const { return rematchOpen() ? kRematchSeconds - stateTime_ : 0.0; }
+
+bool ArcadeMachine::rematchWanted(int station) const {
+    return rematchLineup_ && station >= 0 && station < gameplay::kMaxStations &&
+           rematchLineup_->seats[static_cast<std::size_t>(station)] == players::SeatKind::Human;
+}
+
+bool ArcadeMachine::rematchIn(int station) const {
+    return rematchWanted(station) && rematchIn_[static_cast<std::size_t>(station)];
+}
+
+void ArcadeMachine::tickRematch(const ArcadeInput& input) {
+    for (int s = 0; s < gameplay::kMaxStations && rematchOpen(); ++s) {
+        const auto i = static_cast<std::size_t>(s);
+        if (!input.stations[i].startPressed || !rematchWanted(s) || rematchIn_[i]) continue;
+        if (!credits_.canJoin()) {
+            needCoin_[i] = 1.5;
+            events_.push_back({ArcadeEventType::JoinRefused, audio::SoundId::MenuMove, s});
+            continue;
+        }
+        credits_.payForJoin();
+        rematchIn_[i] = true;
+        sound(audio::SoundId::Join);
+        haptic(HapticKind::Select, s);
+    }
+    bool all = true, any = false;
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        if (!rematchWanted(s)) continue;
+        all = all && rematchIn_[static_cast<std::size_t>(s)];
+        any = any || rematchIn_[static_cast<std::size_t>(s)];
+    }
+    if (!any || (!all && stateTime_ < kRematchSeconds)) return;
+    players::Lineup keep = *rematchLineup_;
+    if (!all) { // someone walked away: the ones who stayed play, the usual CPUs fill in
+        players::BotFill fill{settings_.bots.singleplayerBots, settings_.bots.multiplayerBots};
+        fill.fillAll = gameplay::modeRules(currentMode_).teams;
+        keep = players::buildLineup(rematchIn_, fill);
+    }
+    log::info("arcade: rematch with {} human(s)", keep.humans);
+    startMatchWith(currentMode_, keep);
 }
 
 bool ArcadeMachine::stationWaitingForReconnect(int station) const {
@@ -271,6 +340,13 @@ void ArcadeMachine::enter(ArcadeState s) {
     state_ = s;
     stateTime_ = 0.0;
     linked_ = nullptr; // a linked match starts and ends without enter(); any other screen leaves it
+    rematchLineup_.reset(); // the results go straight to Initials and GameOver without enter()
+    rematchIn_.fill(false);
+    ghost_.reset();
+    ghostPlayer_.reset();
+    ghostReplay_.reset();
+    ghostColumn_ = -1;
+    if (s == ArcadeState::Attract) extra_.reset();
     if (s != ArcadeState::Playing) {
         suspended_ = false;
         resumeLeft_ = 0.0;
@@ -369,7 +445,7 @@ gameplay::MatchConfig ArcadeMachine::matchConfig(bool demo, gameplay::ModeId mod
     if (c.mode.dailySeed && !demo) c.seed = gameplay::dailySeed(highScores_.today());
     // Gauntlet: the pack's stages from the first, one round each.
     if (c.mode.levelPack) {
-        c.mode.target = std::max(1, packLevels_.size());
+        c.mode.target = std::max(1, packFor().size());
         c.startRound = 1;
     }
     return c;
@@ -388,12 +464,25 @@ void ArcadeMachine::startDemo() {
     updatePause();
 }
 
-void ArcadeMachine::startMatch(gameplay::ModeId mode) {
+void ArcadeMachine::startMatch(gameplay::ModeId mode) { startMatchWith(mode, std::nullopt); }
+
+void ArcadeMachine::startMatchWith(gameplay::ModeId mode, const std::optional<players::Lineup>& keep) {
     currentMode_ = mode;
-    players::BotFill fill{settings_.bots.singleplayerBots, settings_.bots.multiplayerBots};
-    fill.fillAll = gameplay::modeRules(mode).teams; // teams always seats four
-    lineup_ = players::buildLineup(joined_, fill);
-    match_ = std::make_unique<gameplay::Match>(matchConfig(false, mode), lineup_.participants(), levelsFor(mode));
+    if (keep) {
+        lineup_ = *keep;
+    } else {
+        players::BotFill fill{settings_.bots.singleplayerBots, settings_.bots.multiplayerBots};
+        fill.fillAll = gameplay::modeRules(mode).teams; // teams always seats four
+        lineup_ = players::buildLineup(joined_, fill);
+    }
+    for (int s = 0; s < gameplay::kMaxStations; ++s)
+        joined_[static_cast<std::size_t>(s)] = lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human;
+    rematchLineup_.reset();
+    rematchIn_.fill(false);
+    gameplay::MatchConfig config = matchConfig(false, mode);
+    startGhost();
+    if (ghostReplay_) config = ghostReplay_->config; // the record's seed and settings: the same levels
+    match_ = std::make_unique<gameplay::Match>(config, lineup_.participants(), levelsFor(mode));
     recorder_.begin(match_->config(), lineup_.participants(), mode, replayBuild_);
     matchDate_ = std::string(highScores_.today());
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
@@ -423,6 +512,35 @@ void ArcadeMachine::startMatch(gameplay::ModeId mode) {
     state_ = ArcadeState::Playing;
     stateTime_ = 0.0;
     updatePause();
+}
+
+void ArcadeMachine::startGhost() {
+    ghost_.reset();
+    ghostPlayer_.reset();
+    ghostReplay_.reset();
+    ghostColumn_ = -1;
+    ghostStation_ = -1;
+    if (!settings_.arcade.ghost || session_ != SoloSession::None || lineup_.humans != 1) return;
+    const auto& record = replays_[gameplay::modeIndex(currentMode_)];
+    if (!record || record->station < 0 || record->station >= gameplay::kMaxStations || record->presses.empty()) return;
+    const bool holderPlayed = std::any_of(record->participants.begin(), record->participants.end(),
+                                          [&](const gameplay::ParticipantSpec& p) { return p.station == record->station; });
+    if (!holderPlayed) return;
+    for (int s = 0; s < gameplay::kMaxStations && ghostColumn_ < 0; ++s)
+        if (lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Empty) ghostColumn_ = s;
+    if (ghostColumn_ < 0) return; // every column is taken: nowhere to show it
+    ghostReplay_ = *record;
+    ghostStation_ = record->station;
+    ghostName_ = record->name;
+    ghost_ = std::make_unique<gameplay::Match>(ghostReplay_->config, ghostReplay_->participants, levelsFor(currentMode_));
+    ghostPlayer_.emplace(*ghostReplay_);
+    log::info("arcade: racing {}'s {} record ({}) in column {}", ghostName_, gameplay::modeKey(currentMode_), ghostReplay_->score, ghostColumn_ + 1);
+}
+
+void ArcadeMachine::tickGhost() {
+    if (!ghost_ || !ghostPlayer_ || ghost_->over() || ghostPlayer_->done(ghost_->tickCount())) return;
+    ghost_->tick(ghostPlayer_->presses(ghost_->tickCount()));
+    (void)ghost_->takeEvents(); // the ghost is silent
 }
 
 void ArcadeMachine::beginSoloLineup() {
@@ -728,7 +846,13 @@ void ArcadeMachine::endMatch() {
             if (gameplay::modeRules(currentMode_).levelPack) { // the pack's best run: stages got through
                 const gameplay::Participant& p = *match_->participant(s);
                 const int stages = p.eliminated ? std::max(0, p.eliminatedRound - 1) : match_->roundsPlayed();
-                progress_.noteGauntlet(gameplay::packFileName(packLevels_.pack().name), stages);
+                const std::string pack = gameplay::packFileName(packFor().pack().name);
+                const bool firstClear = finalePlaying() && stages >= packFor().size() && progress_.gauntletBest(pack) < packFor().size();
+                progress_.noteGauntlet(pack, stages);
+                if (firstClear) {
+                    log::info("arcade: the last spin is cleared for the first time; the credits roll");
+                    events_.push_back({ArcadeEventType::RollCredits, audio::SoundId::Winner, s});
+                }
             }
         }
         events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, -1});
@@ -738,6 +862,10 @@ void ArcadeMachine::endMatch() {
     lastResult_ = std::move(r);
     recorder_.finish(*match_);
     maybeKeepReplay();
+    if (lineup_.humans > 0) { // a rematch is offered over the results
+        rematchLineup_ = lineup_;
+        rematchIn_.fill(false);
+    }
     events_.push_back({ArcadeEventType::MatchEnded, audio::SoundId::Winner, -1});
     events_.push_back({ArcadeEventType::SaveBookkeeping, audio::SoundId::Coin, -1});
     // Everyone still to be offered a table (survivors, the winner, the last round's knock-outs) gets
@@ -1036,7 +1164,16 @@ void ArcadeMachine::tryJoin(int station) {
         events_.push_back({ArcadeEventType::JoinRefused, audio::SoundId::MenuMove, station});
         return;
     }
-    if (state_ != ArcadeState::Vote) enterVote();
+    if (state_ != ArcadeState::Vote) {
+        // Rematch players who already paid keep their seat in the new game's vote.
+        const auto paid = rematchOpen() ? rematchIn_ : std::array<bool, gameplay::kMaxStations>{};
+        enterVote();
+        for (int p = 0; p < gameplay::kMaxStations; ++p)
+            if (paid[static_cast<std::size_t>(p)] && p != station) {
+                joined_[static_cast<std::size_t>(p)] = true;
+                vote_.join(p);
+            }
+    }
     credits_.payForJoin();
     joined_[i] = true;
     vote_.join(station);
@@ -1046,7 +1183,7 @@ void ArcadeMachine::tryJoin(int station) {
 
 void ArcadeMachine::enterVote() {
     enter(ArcadeState::Vote);
-    vote_ = VoteBox(enabledModes(), static_cast<double>(settings_.arcade.voteSeconds));
+    vote_ = VoteBox(voteModes(), static_cast<double>(settings_.arcade.voteSeconds));
     votePhase_ = VotePhase::Voting;
     votePhaseTime_ = 0.0;
     wheel_.clear();
@@ -1191,6 +1328,7 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
     const bool solo = session_ != SoloSession::None; // test play and practice keep nothing
     if (!demo && !solo && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
     match_->tick(fire);
+    if (!demo && !match_->paused()) tickGhost();
     if (!match_->paused() && !demo && !solo) matchSeconds_ += gameplay::geom::kTickSeconds;
     if (!demo && !solo) updateProgress();
     tallySounds(*match_, demo);
@@ -1346,13 +1484,18 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
     case ArcadeState::InsertCoin:
     case ArcadeState::GameOver: {
         if (linked_) break; // an online match's results wait for the room (rematch or leave)
+        if (state_ == ArcadeState::GameOver && rematchLineup_) {
+            tickRematch(input); // takes presses while open, and starts the rematch when it closes
+            if (state_ != ArcadeState::GameOver) break;
+        }
         for (int s = 0; s < gameplay::kMaxStations; ++s) {
             if (!input.stations[static_cast<std::size_t>(s)].startPressed) continue;
             if (state_ == ArcadeState::Vote && joined_[static_cast<std::size_t>(s)]) continue;
+            if (state_ == ArcadeState::GameOver && rematchWanted(s) && rematchOpen()) continue; // the rematch took it
             tryJoin(s);
         }
         if (state_ == ArcadeState::InsertCoin && stateTime_ >= kInsertCoinIdle) enter(ArcadeState::Attract);
-        if (state_ == ArcadeState::GameOver && stateTime_ >= settings_.arcade.gameOverTime) {
+        if (state_ == ArcadeState::GameOver && stateTime_ >= gameOverHold(settings_, rematchLineup_.has_value())) {
             const bool canPlay = credits_.freePlay() || credits_.credits() > 0;
             enter(canPlay ? ArcadeState::InsertCoin : ArcadeState::Attract);
         }

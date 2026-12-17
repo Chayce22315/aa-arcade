@@ -165,7 +165,8 @@ TEST_CASE(arcade_free_play_and_coin_during_game_over_returns_to_press_start) {
     REQUIRE(m.state() == ArcadeState::Playing);
     for (int i = 0; i < 900 * kSecond && m.state() == ArcadeState::Playing; ++i) m.tick({});
     REQUIRE(m.state() == ArcadeState::GameOver);
-    ticks(m, (s.arcade.gameOverTime + 1) * kSecond);
+    CHECK(m.rematchOpen()); // the results stay up while a rematch is offered
+    ticks(m, static_cast<int>((std::max<double>(s.arcade.gameOverTime, ArcadeMachine::kRematchSeconds) + 1) * kSecond));
     CHECK(m.state() == ArcadeState::InsertCoin); // free play: straight back to "press start"
 }
 
@@ -564,4 +565,164 @@ TEST_CASE(arcade_a_locked_theme_or_skin_is_drawn_classic_until_it_opens) {
     }
     CHECK(saved && sounded);
     CHECK(m.stepTheme(-1) == render::ThemeId::Festive);
+}
+
+// ------------------------------------------------------------------ 1.3: extras, rematch, ghost
+
+namespace {
+
+// Plays a free-play match at the given stations (they all vote battle) until its results are up.
+void playToResults(ArcadeMachine& m, std::initializer_list<int> stations) {
+    for (int s : stations) m.tick(startAt(s));
+    voteBattleAndPlay(m, stations);
+    for (int i = 0; i < 900 * kSecond && m.state() != ArcadeState::GameOver && m.state() != ArcadeState::Initials; ++i) m.tick({});
+    for (int i = 0; i < 60 * kSecond && m.state() == ArcadeState::Initials; ++i) {
+        ArcadeInput in;
+        for (int s : stations) in.stations[static_cast<std::size_t>(s)].startPressed = i % 40 == 0; // shoot the default name
+        m.tick(in);
+    }
+}
+
+config::Settings freePlay(int bots) {
+    config::Settings s = testSettings();
+    s.arcade.freePlay = true;
+    s.bots.singleplayerBots = bots;
+    s.bots.difficulty = config::Difficulty::Expert;
+    return s;
+}
+
+} // namespace
+
+TEST_CASE(arcade_extra_game_waits_on_press_start_and_votes_its_one_card) {
+    gameplay::LevelScript levels;
+    ArcadeMachine m(freePlay(0), levels, factory(), {}, 1);
+    CHECK(m.chooseExtra({gameplay::ModeId::Infinite}));
+    CHECK(m.state() == ArcadeState::InsertCoin);
+    REQUIRE(m.extraGame().has_value());
+    m.tick(startAt(0));
+    REQUIRE(m.state() == ArcadeState::Vote);
+    REQUIRE(m.vote().modes().size() == 1);
+    CHECK(m.vote().modes().front() == gameplay::ModeId::Infinite);
+    m.tick(startAt(0)); // one card: pressing again starts
+    for (int i = 0; i < 10 * kSecond && m.state() == ArcadeState::Vote; ++i) m.tick({});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.currentMode() == gameplay::ModeId::Infinite);
+    CHECK_EQ(m.scoreTable(), std::string_view("infinite"));
+    CHECK(m.match()->mode().bossEvery == gameplay::kInfiniteBossEvery);
+    CHECK(!m.chooseExtra({gameplay::ModeId::BossRush})); // not in the middle of a game
+    m.quitMatch();
+    CHECK(m.state() == ArcadeState::Attract);
+    CHECK(!m.extraGame().has_value()); // the attract loop drops it
+    CHECK_EQ(m.voteModes().size(), m.enabledModes().size());
+}
+
+TEST_CASE(arcade_rematch_replays_the_same_lineup_without_a_vote) {
+    gameplay::LevelScript levels;
+    config::Settings s = freePlay(1);
+    ArcadeMachine m(s, levels, factory(), {}, 7);
+    playToResults(m, {2});
+    REQUIRE(m.state() == ArcadeState::GameOver);
+    REQUIRE(m.rematchOpen());
+    CHECK(m.rematchWanted(2));
+    CHECK(!m.rematchWanted(0));
+    CHECK(m.rematchTimeLeft() > 9.0);
+    const players::Lineup before = m.lineup();
+    m.tick(startAt(2));
+    REQUIRE(m.state() == ArcadeState::Playing); // everyone who played is in: at once
+    CHECK(m.currentMode() == gameplay::ModeId::Battle);
+    CHECK(m.lineup().seats == before.seats);
+    CHECK(m.lineup().bots == before.bots);
+}
+
+TEST_CASE(arcade_rematch_waits_for_everyone_then_goes_with_who_came_back) {
+    gameplay::LevelScript levels;
+    ArcadeMachine m(freePlay(0), levels, factory(), {}, 11);
+    playToResults(m, {0, 1});
+    REQUIRE(m.state() == ArcadeState::GameOver);
+    REQUIRE(m.rematchOpen());
+    m.tick(startAt(1));
+    CHECK(m.state() == ArcadeState::GameOver); // still waiting for P1
+    CHECK(m.rematchIn(1));
+    CHECK(!m.rematchIn(0));
+    for (int i = 0; i < 11 * kSecond && m.state() == ArcadeState::GameOver; ++i) m.tick({});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK_EQ(m.lineup().humans, 1);
+    CHECK(m.lineup().seats[1] == players::SeatKind::Human);
+}
+
+TEST_CASE(arcade_rematch_costs_a_credit_and_a_newcomer_opens_a_vote_keeping_paid_seats) {
+    gameplay::LevelScript levels;
+    config::Settings s = testSettings();
+    s.bots.singleplayerBots = 1;
+    s.bots.difficulty = config::Difficulty::Expert;
+    ArcadeMachine m(s, levels, factory(), {}, 3);
+    m.tick(coin());
+    playToResults(m, {0});
+    REQUIRE(m.state() == ArcadeState::GameOver);
+    REQUIRE(m.rematchOpen());
+    m.tick(startAt(0)); // no credit left
+    CHECK(m.state() == ArcadeState::GameOver);
+    CHECK(!m.rematchIn(0));
+    m.tick(coin());
+    m.tick(coin());
+    CHECK(m.rematchOpen());
+    // A newcomer at station 3 opens a new game; nobody had paid for the rematch yet.
+    m.tick(startAt(3));
+    REQUIRE(m.state() == ArcadeState::Vote);
+    CHECK(m.joined()[3]);
+    CHECK(!m.joined()[0]);
+}
+
+TEST_CASE(arcade_ghost_races_the_record_game_in_a_free_column) {
+    gameplay::LevelScript levels;
+    config::Settings s = freePlay(0);
+    ArcadeMachine m(s, levels, factory(), {}, 5);
+    // A record game: two CPUs played battle; station 1 holds the record.
+    gameplay::MatchConfig c = m.configFor(gameplay::ModeId::Battle);
+    c.seed = 4242;
+    const std::vector<gameplay::ParticipantSpec> specs{{0, gameplay::ParticipantKind::Bot}, {1, gameplay::ParticipantKind::Bot}};
+    gameplay::Match rec(c, specs, levels);
+    arcade::ReplayRecorder recorder;
+    recorder.begin(rec.config(), specs, gameplay::ModeId::Battle, m.replayBuild());
+    auto botA = factory()(config::Difficulty::Hard, 1), botB = factory()(config::Difficulty::Hard, 2);
+    for (int i = 0; i < 40 * kSecond && !rec.over(); ++i) {
+        std::array<int, gameplay::kMaxStations> fire{};
+        if (rec.phase() == gameplay::MatchPhase::Playing) {
+            if (rec.stationInRound(0)) fire[0] = botA->think(rec.rotor().state(), rec.field(0), rec.roundTime(), rec.roundTimeLeft(), rec.tickCount() + 1);
+            if (rec.stationInRound(1)) fire[1] = botB->think(rec.rotor().state(), rec.field(1), rec.roundTime(), rec.roundTimeLeft(), rec.tickCount() + 1);
+        }
+        recorder.record(rec.tickCount(), fire);
+        rec.tick(fire);
+    }
+    recorder.finish(rec);
+    arcade::Replay r = recorder.replay();
+    r.name = "ACE";
+    r.station = 1;
+    r.score = r.finalScores[1];
+    REQUIRE(m.setReplay(r));
+
+    m.tick(startAt(0));
+    voteBattleAndPlay(m, {0});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    REQUIRE(m.ghost() != nullptr);
+    CHECK_EQ(m.ghostStation(), 1);
+    CHECK_EQ(m.ghostColumn(), 1); // the first free column beside the player
+    CHECK_EQ(m.ghostName(), std::string("ACE"));
+    CHECK_EQ(m.match()->config().seed, 4242u); // the record's levels
+    ticks(m, 20 * kSecond);
+    CHECK(m.ghost()->tickCount() > 0);
+    // In lockstep with the record: the ghost's state is the recorded match's at the same tick.
+    gameplay::Match again(r.config, r.participants, levels);
+    arcade::ReplayPlayer player(r);
+    while (again.tickCount() < m.ghost()->tickCount()) again.tick(player.presses(again.tickCount()));
+    CHECK_EQ(again.participant(1)->score + again.field(1).placed(), m.ghost()->participant(1)->score + m.ghost()->field(1).placed());
+
+    // Off: no ghost.
+    m.quitMatch();
+    s.arcade.ghost = false;
+    m.applySettings(s);
+    m.tick(startAt(0));
+    voteBattleAndPlay(m, {0});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.ghost() == nullptr);
 }

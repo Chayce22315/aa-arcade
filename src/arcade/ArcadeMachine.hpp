@@ -58,8 +58,10 @@ struct ArcadeInput {
     int serviceCredits = 0;
 };
 
+// SaveAppearance: settings().appearance changed in the machine; save it. RollCredits: the last spin was
+// cleared for the first time; the app shows the end credits.
 enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay,
-                             SaveAppearance }; // SaveAppearance: settings().appearance changed in the machine; save it
+                             SaveAppearance, RollCredits };
 
 struct ArcadeEvent {
     ArcadeEventType type = ArcadeEventType::Sound;
@@ -311,6 +313,40 @@ public:
     // The match settings this cabinet would play `mode` with (an online host's are everyone's).
     gameplay::MatchConfig configFor(gameplay::ModeId mode) { return matchConfig(false, mode); }
 
+    // ---- 1.3 extras (docs/RULES.md "Extras"). A game picked on the Extras screen waits on the press
+    // start screen like any coin game (a credit each, free on free play); its vote shows only its card.
+    // It stays picked through game over and rematches, and ends on the attract loop.
+    struct ExtraGame {
+        gameplay::ModeId mode = gameplay::ModeId::Infinite;
+        bool finale = false; // the last spin: the gauntlet on the built-in finale pack
+        bool operator==(const ExtraGame&) const = default;
+    };
+    // From the attract or press start screen; false anywhere else (or the last spin without its pack).
+    bool chooseExtra(const ExtraGame& g);
+    const std::optional<ExtraGame>& extraGame() const { return extra_; }
+    bool finaleAvailable() const { return finaleLevels_.size() > 0; }
+    const gameplay::LevelPack& finalePack() const { return finaleLevels_.pack(); }
+    // The modes the next vote offers: the extra game's alone, else the enabled vote modes.
+    std::vector<gameplay::ModeId> voteModes() const;
+
+    // Rematch (docs/RULES.md "Rematch"): for kRematchSeconds after a local match's results come up, the
+    // humans who played it press start at their stations (a credit each unless free play) to play it
+    // again at once: same stations, CPUs, mode and settings, no vote. It starts when they are all in, or
+    // when the time runs out with at least one in. Anyone else pressing start opens a new game as before.
+    static constexpr double kRematchSeconds = 10.0;
+    bool rematchOpen() const;
+    double rematchTimeLeft() const;
+    bool rematchWanted(int station) const; // played the last match as a human
+    bool rematchIn(int station) const;
+
+    // Ghost of your best (docs/RULES.md "Ghost"): a human alone in a match whose mode has a record game
+    // plays the record's levels (its seed and settings) while the record holder's column replays beside
+    // them, see-through, in a free column. Off with [Arcade] ghost = 0.
+    const gameplay::Match* ghost() const { return ghost_.get(); }
+    int ghostStation() const { return ghostStation_; } // the record holder's station in the ghost match
+    int ghostColumn() const { return ghostColumn_; }   // the free column it is drawn in (-1 = none)
+    const std::string& ghostName() const { return ghostName_; }
+
     // Durations (seconds), exposed for screens and tests.
     static constexpr double kTitleTime = 7.0;
     static constexpr double kHowToTime = 8.0;
@@ -347,11 +383,30 @@ private:
     void sound(audio::SoundId id, bool demo = false);
     void haptic(HapticKind kind, int station, bool demo = false); // humans only, never in the demo
     gameplay::MatchConfig matchConfig(bool demo, gameplay::ModeId mode);
+    void startMatchWith(gameplay::ModeId mode, const std::optional<players::Lineup>& keep);
+    void tickRematch(const ArcadeInput& input);
+    void startGhost();
+    void tickGhost();
+    void finaleOver();
 
     config::Settings settings_;
     gameplay::LevelProvider& levels_;
-    gameplay::PackLevelProvider packLevels_; // the gauntlet's stages
-    gameplay::LevelProvider& levelsFor(gameplay::ModeId mode) { return gameplay::modeRules(mode).levelPack ? packLevels_ : levels_; }
+    gameplay::PackLevelProvider packLevels_;   // the gauntlet's stages
+    gameplay::PackLevelProvider finaleLevels_; // the last spin's (data/packs/finale.pack)
+    bool finalePlaying() const { return extra_ && extra_->finale; }
+    gameplay::PackLevelProvider& packFor() { return finalePlaying() ? finaleLevels_ : packLevels_; }
+    gameplay::LevelProvider& levelsFor(gameplay::ModeId mode) { return gameplay::modeRules(mode).levelPack ? packFor() : levels_; }
+    std::optional<ExtraGame> extra_;
+    // Rematch: who played the last local match as a human, who pressed start for another.
+    std::optional<players::Lineup> rematchLineup_;
+    std::array<bool, gameplay::kMaxStations> rematchIn_{};
+    // Ghost: the record game replayed beside a lone player.
+    std::unique_ptr<gameplay::Match> ghost_;
+    std::optional<Replay> ghostReplay_;
+    std::optional<ReplayPlayer> ghostPlayer_;
+    int ghostStation_ = -1;
+    int ghostColumn_ = -1;
+    std::string ghostName_;
     BotFactory botFactory_;
     Bookkeeping bookkeeping_;
     Credits credits_;

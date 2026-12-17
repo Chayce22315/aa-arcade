@@ -139,6 +139,7 @@ void visitAll(Settings& s, V& v) {
     v.integer("game_over_time", s.arcade.gameOverTime, 3, 30, "seconds the results stay on screen");
     v.integer("exit_hold_seconds", s.arcade.exitHoldSeconds, 0, 10, "hold the exit key this long to quit; 0 = locked cabinet (service menu only)");
     v.integer("initials_seconds", s.arcade.initialsSeconds, 10, 30, "seconds a player has to shoot their initials into the high score table");
+    v.boolean("ghost", s.arcade.ghost, "1 = a player alone races the mode's record game, see-through beside them");
 
     v.section("Feedback", "Vibration on phones and rumble on gamepads.");
     v.boolean("vibration", s.feedback.vibration, "1 = phones vibrate (needles, fails, fire, clears, the crown, the round end screen)");

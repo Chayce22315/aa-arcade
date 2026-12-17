@@ -103,6 +103,7 @@ struct Settings {
         int gameOverTime = 8;
         int exitHoldSeconds = 2;
         int initialsSeconds = 15;
+        bool ghost = true; // a player alone races the mode's record replay, see-through in a free column
         bool operator==(const Arcade&) const = default;
     } arcade;
 
