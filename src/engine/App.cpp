@@ -89,7 +89,7 @@ bool App::touchUi() const { return platform::kMobile; }
 
 input::TouchContext App::touchContext() const {
     input::TouchContext c;
-    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen() || adventMenu_.isOpen() ||
+    if (!arcade_ || (service_ && service_->isOpen()) || pause_.isOpen() || practiceMenu_.isOpen() || adventMenu_.isOpen() || extrasOpen() ||
         (online_ && online_->takesMenuInput())) {
         c.screen = input::TouchScreen::Ignore;
         return c;
@@ -203,6 +203,12 @@ void App::pumpEvents() {
                     practiceMenu_.back();
                 } else if (adventMenu_.isOpen()) {
                     adventMenu_.back();
+                } else if (presetsMenu_.isOpen()) {
+                    presetsMenu_.back();
+                } else if (championshipMenu_.isOpen()) {
+                    championshipMenu_.back();
+                } else if (extrasMenu_.isOpen()) {
+                    extrasMenu_.back();
                 } else if (pause_.isOpen()) {
                     pause_.back();
                 } else if (online_ && online_->takesMenuInput()) {
@@ -239,21 +245,22 @@ void App::pumpEvents() {
             }
             // Desktop: E on the attract screen opens the level editor while free play is on.
             if (e.key.scancode == SDL_SCANCODE_E && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() && service_ && !service_->isOpen() &&
-                arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
+                !extrasOpen() && arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
                 openLevelEditor();
                 break;
             }
             // Desktop: Shift+P on the attract screen opens practice while free play is on (a fixed chord:
             // keybinds are single keys, and the pause key stays bindable on its own).
             if (e.key.scancode == SDL_SCANCODE_P && (e.key.mod & SDL_KMOD_SHIFT) != 0 && !e.key.repeat && arcade_ && editor_ && !editor_->isOpen() &&
-                service_ && !service_->isOpen() && !practiceMenu_.isOpen() && arcade_->state() == arcade::ArcadeState::Attract && settings_.arcade.freePlay) {
+                service_ && !service_->isOpen() && !practiceMenu_.isOpen() && !extrasOpen() && arcade_->state() == arcade::ArcadeState::Attract &&
+                settings_.arcade.freePlay) {
                 openPractice();
                 break;
             }
             // Desktop: C on the attract screen opens the advent calendar during the Christmas event (free play).
             if (e.key.scancode == SDL_SCANCODE_C && (e.key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT)) == 0 && !e.key.repeat && arcade_ &&
                 editor_ && !editor_->isOpen() && service_ && !service_->isOpen() && !practiceMenu_.isOpen() && !adventMenu_.isOpen() &&
-                adventAvailable()) {
+                !extrasOpen() && adventAvailable()) {
                 openAdvent();
                 break;
             }
@@ -327,6 +334,12 @@ void App::tick(std::uint64_t tickEndNs) {
             updatePracticeMenu(in, dt);
         } else if (adventMenu_.isOpen()) {
             updateAdventMenu(in, dt);
+        } else if (presetsMenu_.isOpen()) {
+            updatePresetsMenu(in, dt);
+        } else if (championshipMenu_.isOpen()) {
+            updateChampionshipMenu(in, dt);
+        } else if (extrasMenu_.isOpen()) {
+            updateExtrasMenu(in, dt);
         } else if (pause_.isOpen()) {
             updatePauseMenu(in, dt);
         } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Options)]) {
@@ -364,6 +377,8 @@ void App::tick(std::uint64_t tickEndNs) {
             } else if (onlineKey && !editor_->isOpen() &&
                        (arcade_->state() == arcade::ArcadeState::Attract || arcade_->state() == arcade::ArcadeState::InsertCoin)) {
                 openOnline();
+            } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Extras)] && !editor_->isOpen()) {
+                openExtras();
             }
             // Test play from the editor: back or exit stops it; its result returns to the editor.
             if (editor_->testPlaying() && (in.systemPressed[static_cast<std::size_t>(input::Action::MenuBack)] ||
@@ -387,6 +402,15 @@ void App::tick(std::uint64_t tickEndNs) {
         }
         // A door of the advent calendar is over (or was left): the calendar comes back on that door.
         if (auto r = arcade_->takeAdventEnded()) adventMenu_.open(arcade_->adventDoorsOpen(), r->door);
+        // A championship heat is over (or was left): the championship comes back on the next heat.
+        if (auto h = arcade_->takeHeatEnded()) {
+            std::string message;
+            if (!h->recorded)
+                message = std::format("{} was left - it is played again", h->heat);
+            else if (h->winner >= 0 && static_cast<std::size_t>(h->winner) < arcade_->championship().entrants().size())
+                message = std::format("{}: {} goes through", h->heat, arcade_->championship().entrants()[static_cast<std::size_t>(h->winner)].name);
+            openChampionship(std::move(message));
+        }
     }
     // The network and an online match run every tick, whatever menu is open.
     online_->tick((tickEndNs != 0 ? tickEndNs : SDL_GetTicksNS()) / 1000, onlinePresses);
@@ -429,6 +453,8 @@ void App::handleArcadeEvents() {
         case arcade::ArcadeEventType::Sound: audio_.play(e.sound); break;
         case arcade::ArcadeEventType::SaveBookkeeping: saveBookkeeping(); break;
         case arcade::ArcadeEventType::SaveHighScores: saveHighScores(); break;
+        case arcade::ArcadeEventType::SaveRecords: saveRecords(); break;
+        case arcade::ArcadeEventType::SaveChampionship: saveChampionship(); break;
         case arcade::ArcadeEventType::SaveProgress: progressDirty_ = true; break; // once per tick, however many
         case arcade::ArcadeEventType::SaveReplay: saveReplay(e.mode); break;
         case arcade::ArcadeEventType::SaveAppearance: { // a theme chosen outside the service menu: only that changes
@@ -452,7 +478,7 @@ void App::updateGameServices() {
     // Signs in once, on attract with no menu open: the service's sign-in screen never covers a match.
     // Never in the self-test, whose screenshots must not get a system prompt over them.
     if (!gameSignInStarted_ && !options_.selftest && arcade_->state() == arcade::ArcadeState::Attract && !service_->isOpen() &&
-        !editor_->isOpen() && !practiceMenu_.isOpen() && !adventMenu_.isOpen()) {
+        !editor_->isOpen() && !practiceMenu_.isOpen() && !adventMenu_.isOpen() && !extrasOpen()) {
         gameSignInStarted_ = true;
         gameServices_->authenticate(SDL_GetPointerProperty(SDL_GetWindowProperties(display_.window()), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr));
     }
@@ -488,6 +514,12 @@ void App::drawFrame(double subTick) {
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
         else if (adventMenu_.isOpen())
             menus::drawAdventCalendar(ctx, adventMenu_, adventHits_);
+        else if (presetsMenu_.isOpen())
+            menus::drawPresets(ctx, presetsMenu_, presetsHits_);
+        else if (championshipMenu_.isOpen())
+            menus::drawChampionship(ctx, championshipMenu_, championshipHits_);
+        else if (extrasMenu_.isOpen())
+            menus::drawExtras(ctx, extrasMenu_, extrasHits_);
         else if (pause_.isOpen())
             menus::drawPaused(ctx, pause_, pauseHits_);
         else
@@ -673,6 +705,218 @@ void App::startPracticeFromMenu() {
     }
     lastPractice_ = setup;
     practiceMenu_.close();
+}
+
+// ---- the extras: the games outside the vote, and (as they come) the cabinet's pages.
+void App::openExtras() {
+    if (!arcade_ || (arcade_->state() != arcade::ArcadeState::Attract && arcade_->state() != arcade::ArcadeState::InsertCoin)) return;
+    extrasMenu_.open(extrasEntries());
+    audio_.play(audio::SoundId::MenuSelect);
+}
+
+std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
+    using arcade::ExtrasRow;
+    std::vector<arcade::ExtrasEntry> rows;
+    const auto best = [this](std::string_view table) {
+        const auto& top = arcade_->highScores().tables(table).allTime.rows();
+        return top.empty() ? std::string() : std::format("best {}  {}", top.front().score, top.front().name);
+    };
+    rows.push_back({ExtrasRow::Infinite, true, best(gameplay::modeKey(gameplay::ModeId::Infinite))});
+    rows.push_back({ExtrasRow::BossRush, true, best(gameplay::modeKey(gameplay::ModeId::BossRush))});
+    if (arcade_->finaleAvailable()) {
+        const int stages = static_cast<int>(arcade_->finalePack().levels.size());
+        const int reached = arcade_->progress().gauntletBest(gameplay::packFileName(arcade_->finalePack().name));
+        std::string note = reached >= stages ? std::string("cleared") : reached > 0 ? std::format("stage {} of {}", reached, stages) : std::string();
+        rows.push_back({ExtrasRow::Finale, true, std::move(note)});
+    } else {
+        rows.push_back({ExtrasRow::Finale, false, "missing"});
+    }
+    // The championship: set up any time; drawing and playing it needs free play (the screen says so).
+    {
+        const arcade::Championship& c = arcade_->championship();
+        std::string note;
+        if (c.finished() && c.champion())
+            note = std::format("champion {}", c.entrants()[static_cast<std::size_t>(*c.champion())].name);
+        else if (c.active())
+            note = c.heatLabel();
+        rows.push_back({ExtrasRow::Championship, true, std::move(note)});
+    }
+    // Custom match: the presets can be edited any time; playing one needs free play (the screen says so).
+    rows.push_back({ExtrasRow::CustomMatch, true,
+                    presets_.empty() ? std::string("no presets yet") : std::format("{} preset{}", presets_.size(), presets_.size() == 1 ? "" : "s")});
+    return rows;
+}
+
+void App::updateExtrasMenu(const input::TickInput& in, double dt) {
+    extrasMenu_.update(dt);
+    if (ticks_ % static_cast<std::uint64_t>(gameplay::geom::kTickRate) == 0) extrasMenu_.refresh(extrasEntries()); // free play switched, say
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(extrasHits_, tx * layout_.width, ty * layout_.height)) extrasMenu_.tap(hit->first);
+    if (pressed(input::Action::MenuUp)) extrasMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) extrasMenu_.move(1);
+    if (pressed(input::Action::MenuSelect)) extrasMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit) || pressed(input::Action::Extras)) extrasMenu_.back();
+    // A station's buttons: left / right choose, fire or start picks.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) extrasMenu_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) extrasMenu_.move(1);
+        if (!nav && (st[static_cast<std::size_t>(input::Action::Fire)] || st[static_cast<std::size_t>(input::Action::Start)])) extrasMenu_.select();
+    }
+    for (const arcade::ExtrasMenuAction& a : extrasMenu_.takeEvents()) {
+        audio_.play(a.sound);
+        switch (a.type) {
+        case arcade::ExtrasMenuEvent::Close: extrasMenu_.close(); return;
+        case arcade::ExtrasMenuEvent::Sound: break;
+        case arcade::ExtrasMenuEvent::Choose:
+            switch (a.row) {
+            case arcade::ExtrasRow::Infinite:
+            case arcade::ExtrasRow::BossRush:
+                if (arcade_->chooseExtra(arcade::ArcadeMachine::ExtraGame::of(a.row == arcade::ExtrasRow::Infinite ? gameplay::ModeId::Infinite
+                                                                                                                  : gameplay::ModeId::BossRush)))
+                    extrasMenu_.close();
+                break;
+            case arcade::ExtrasRow::Finale:
+                if (arcade_->chooseExtra(arcade::ArcadeMachine::ExtraGame::lastSpin())) extrasMenu_.close();
+                break;
+            case arcade::ExtrasRow::CustomMatch:
+                extrasMenu_.close();
+                openPresets();
+                return;
+            case arcade::ExtrasRow::Championship:
+                extrasMenu_.close();
+                openChampionship();
+                return;
+            default: log::warn("extras: '{}' is not offered yet", arcade::extrasRowName(a.row)); break;
+            }
+            if (!extrasMenu_.isOpen()) return;
+            break;
+        }
+    }
+}
+
+// ---- custom match: the presets, edited over the extras screen; Play starts a friendly in free play.
+void App::openPresets() {
+    presetsMenu_.open(presets_, settings_.arcade.freePlay);
+}
+
+void App::updatePresetsMenu(const input::TickInput& in, double dt) {
+    presetsMenu_.update(dt);
+    presetsMenu_.setCanPlay(settings_.arcade.freePlay);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(presetsHits_, tx * layout_.width, ty * layout_.height)) presetsMenu_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) presetsMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) presetsMenu_.move(1);
+    if (pressed(input::Action::MenuLeft)) presetsMenu_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) presetsMenu_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) presetsMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) presetsMenu_.back();
+    // A station's buttons: left / right choose, fire picks, start goes back.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) presetsMenu_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) presetsMenu_.move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) presetsMenu_.select();
+    }
+    for (const arcade::PresetsMenuAction& a : presetsMenu_.takeEvents()) {
+        audio_.play(a.sound);
+        switch (a.type) {
+        case arcade::PresetsMenuEvent::Sound: break;
+        case arcade::PresetsMenuEvent::Save:
+            presets_ = presetsMenu_.presets();
+            savePresets();
+            online_->setPresets(presets_.all());
+            break;
+        case arcade::PresetsMenuEvent::Copy: {
+            if (a.index >= presetsMenu_.presets().size()) break;
+            const auto code = arcade::presetShareCode(presetsMenu_.presets().at(a.index));
+            if (!code) break;
+            const bool shared = platform::kMobile && platform::shareText(*code);
+            const bool copied = SDL_SetClipboardText(code->c_str());
+            if (!copied) log::warn("presets: cannot copy the code: {}", SDL_GetError());
+            presetsMenu_.setMessage(shared ? std::string("code shared") : copied ? std::string("code copied - paste it on another cabinet") : std::string("cannot copy the code"));
+            log::info("presets: '{}' as a code: {}", presetsMenu_.presets().at(a.index).name, *code);
+            break;
+        }
+        case arcade::PresetsMenuEvent::Paste: {
+            std::string text;
+            if (char* clip = SDL_GetClipboardText()) {
+                text = clip;
+                SDL_free(clip);
+            }
+            presetsMenu_.paste(text);
+            break;
+        }
+        case arcade::PresetsMenuEvent::Play: {
+            if (a.index >= presetsMenu_.presets().size()) break;
+            if (arcade_->chooseExtra(arcade::ArcadeMachine::ExtraGame::custom(presetsMenu_.presets().at(a.index)))) {
+                presetsMenu_.close();
+                return;
+            }
+            presetsMenu_.setMessage("a custom match needs free play, on the attract screen");
+            break;
+        }
+        case arcade::PresetsMenuEvent::Close:
+            presetsMenu_.close();
+            extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::CustomMatch);
+            return;
+        }
+    }
+}
+
+// ---- the world championship: set up, drawn and played heat by heat from its own screen (free play).
+void App::openChampionship(std::string message) {
+    championshipMenu_.open(arcade_->championship(), presets_, settings_.arcade.freePlay);
+    if (!message.empty()) championshipMenu_.show(arcade_->championship(), std::move(message));
+}
+
+void App::updateChampionshipMenu(const input::TickInput& in, double dt) {
+    championshipMenu_.update(dt);
+    championshipMenu_.setCanPlay(settings_.arcade.freePlay);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(championshipHits_, tx * layout_.width, ty * layout_.height)) championshipMenu_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) championshipMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) championshipMenu_.move(1);
+    if (pressed(input::Action::MenuLeft)) championshipMenu_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) championshipMenu_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) championshipMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) championshipMenu_.back();
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) championshipMenu_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) championshipMenu_.move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) championshipMenu_.select();
+    }
+    for (const arcade::ChampionshipMenuAction& a : championshipMenu_.takeEvents()) {
+        audio_.play(a.sound);
+        switch (a.type) {
+        case arcade::ChampionshipMenuEvent::Sound: break;
+        case arcade::ChampionshipMenuEvent::Start:
+            if (arcade_->startChampionship(championshipMenu_.entrants(), championshipMenu_.heatMode(), championshipMenu_.preset()))
+                championshipMenu_.show(arcade_->championship(), "the heats are drawn - pass the cabinet");
+            else
+                championshipMenu_.show(arcade_->championship(), "the heats cannot be drawn now (free play, on the attract screen)");
+            break;
+        case arcade::ChampionshipMenuEvent::Play:
+            if (arcade_->playChampionshipHeat()) {
+                championshipMenu_.close();
+                return;
+            }
+            championshipMenu_.show(arcade_->championship(), "the heat cannot start now (free play, on the attract screen)");
+            break;
+        case arcade::ChampionshipMenuEvent::Abandon:
+            arcade_->abandonChampionship();
+            championshipMenu_.show(arcade_->championship());
+            break;
+        case arcade::ChampionshipMenuEvent::Close:
+            championshipMenu_.close();
+            extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::Championship);
+            return;
+        }
+    }
 }
 
 void App::updatePracticeMenu(const input::TickInput& in, double dt) {
@@ -983,6 +1227,28 @@ void App::saveReplay(gameplay::ModeId mode) {
 
 void App::saveReplays() {
     for (gameplay::ModeId m : gameplay::kEveryMode) saveReplay(m);
+}
+
+void App::saveRecords() {
+    if (!arcade_) return;
+    std::string err;
+    if (!config::writeFileAtomic(paths_.records(), arcade_->records().serialize(), &err)) log::error("records: save failed: {}", err);
+}
+
+void App::savePresets() {
+    std::string err;
+    if (!config::writeFileAtomic(paths_.presets(), presets_.serialize(), &err)) log::error("presets: save failed: {}", err);
+}
+
+void App::saveChampionship() {
+    if (!arcade_) return;
+    std::string err;
+    if (!arcade_->championship().started()) {
+        std::error_code ec;
+        std::filesystem::remove(paths_.championship(), ec); // none in progress: no file
+        return;
+    }
+    if (!config::writeFileAtomic(paths_.championship(), arcade_->championship().serialize(), &err)) log::error("championship: save failed: {}", err);
 }
 
 void App::saveHighScores() {

@@ -16,8 +16,7 @@ enum class ExtrasRow {
     BossRush,
     Finale,
     Championship,
-    CustomMatch,
-    Presets,
+    CustomMatch, // play and edit the match presets
     Watch,
     Records,
     Statistics,

@@ -68,6 +68,9 @@ public:
     std::string controllerDbSummary() const override;
     void saveBookkeeping() override;
     void saveHighScores() override;
+    void saveRecords();
+    void savePresets();
+    void saveChampionship();
     void saveProgress() override;
     void saveReplays() override;
     void saveReplay(gameplay::ModeId mode);
@@ -76,6 +79,7 @@ public:
     void openLevelEditor() override;
     void openPractice() override;
     void openAdvent() override;
+    void openExtras() override;
     bool adventAvailable() const override;
     void openOnline() override;
     std::vector<std::string> packFiles() const override;
@@ -92,6 +96,10 @@ public:
     arcade::PauseMenu& pauseMenu() { return pause_; }
     arcade::PracticeMenu& practiceMenu() { return practiceMenu_; }
     arcade::AdventMenu& adventMenu() { return adventMenu_; }
+    arcade::ExtrasMenu& extrasMenu() { return extrasMenu_; }
+    arcade::PresetsMenu& presetsMenu() { return presetsMenu_; }
+    arcade::ChampionshipMenu& championshipMenu() { return championshipMenu_; }
+    const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
     void updateEvents(std::optional<std::string> date = std::nullopt);
@@ -126,6 +134,15 @@ private:
     void startPracticeFromMenu();
     // The Christmas advent calendar (docs/RULES.md "Christmas").
     void updateAdventMenu(const input::TickInput& in, double dt);
+    // The extras (docs/RULES.md "Extras"): what it offers right now, and its keys and taps.
+    std::vector<arcade::ExtrasEntry> extrasEntries() const;
+    void updateExtrasMenu(const input::TickInput& in, double dt);
+    void openPresets();
+    void updatePresetsMenu(const input::TickInput& in, double dt);
+    void openChampionship(std::string message = {});
+    void updateChampionshipMenu(const input::TickInput& in, double dt);
+    // The extras or a page of them.
+    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen(); }
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -177,6 +194,13 @@ private:
     arcade::PracticeSetup lastPractice_; // the setup screen opens on what was practised last
     arcade::AdventMenu adventMenu_;
     menus::MenuHits adventHits_;
+    arcade::ExtrasMenu extrasMenu_;
+    menus::MenuHits extrasHits_;
+    arcade::Presets presets_; // presets.ini
+    arcade::PresetsMenu presetsMenu_;
+    menus::MenuHits presetsHits_;
+    arcade::ChampionshipMenu championshipMenu_;
+    menus::MenuHits championshipHits_;
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

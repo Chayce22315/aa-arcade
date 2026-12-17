@@ -122,10 +122,19 @@ bool ArcadeMachine::chooseExtra(const ExtraGame& g) {
     if (pick.finale) {
         if (!finaleAvailable()) return false;
         pick.mode = gameplay::ModeId::Gauntlet;
+        pick.preset.reset();
+    }
+    if (pick.preset) {
+        if (!credits_.freePlay() || !presetModeAllowed(pick.preset->mode)) return false;
+        pick.preset = normalizedPreset(*pick.preset);
+        pick.mode = pick.preset->mode;
     }
     enter(ArcadeState::InsertCoin);
     extra_ = pick;
-    log::info("arcade: extra game {} picked; waiting for players", pick.finale ? std::string_view("the last spin") : gameplay::modeName(pick.mode));
+    if (pick.preset)
+        log::info("arcade: custom match '{}' ({}) picked; waiting for players", pick.preset->name, gameplay::modeName(pick.mode));
+    else
+        log::info("arcade: extra game {} picked; waiting for players", pick.finale ? std::string_view("the last spin") : gameplay::modeName(pick.mode));
     return true;
 }
 
@@ -266,6 +275,7 @@ bool ArcadeMachine::restartMatch() {
     switch (session_) {
     case SoloSession::TestPlay: beginTestMatch(); break;
     case SoloSession::Practice: beginPracticeAttempt(); break;
+    case SoloSession::Championship: beginHeat(); break;
     case SoloSession::Advent: return false; // a door's tries are its own: no free restarts
     case SoloSession::None:
         log::info("arcade: match restarted");
@@ -282,6 +292,7 @@ void ArcadeMachine::quitMatch() {
     case SoloSession::TestPlay: finishTestPlay(true); return;
     case SoloSession::Practice: finishPractice(); return;
     case SoloSession::Advent: finishAdvent(); return; // the attempts already over still count
+    case SoloSession::Championship: finishHeat(HeatEnded{false, -1, championship_.heatLabel()}); return; // played again
     case SoloSession::None: break;
     }
     // Nothing from an abandoned game is kept but the time it was played.
@@ -482,8 +493,9 @@ void ArcadeMachine::startMatchWith(gameplay::ModeId mode, const std::optional<pl
     rematchLineup_.reset();
     rematchIn_.fill(false);
     gameplay::MatchConfig config = matchConfig(false, mode);
-    startGhost();
-    if (ghostReplay_) config = ghostReplay_->config; // the record's seed and settings: the same levels
+    if (friendly()) applyPreset(*extra_->preset, config);
+    startGhost(config);
+    if (ghostReplay_) config.seed = ghostReplay_->config.seed; // the record's seed: the same levels
     match_ = std::make_unique<gameplay::Match>(config, lineup_.participants(), levelsFor(mode));
     recorder_.begin(match_->config(), lineup_.participants(), mode, replayBuild_);
     matchDate_ = std::string(highScores_.today());
@@ -503,6 +515,10 @@ void ArcadeMachine::startMatchWith(gameplay::ModeId mode, const std::optional<pl
               lineup_.humans, lineup_.bots, match_->config().seed);
     matchSeconds_ = 0.0;
     spindles_.fill(0);
+    launches_.fill(0);
+    for (auto& r : ringsTaken_) r.fill(0);
+    for (auto& n : newRecords_) n.clear();
+    bossRushCleared_ = 0;
     lastResult_.reset();
     for (auto& e : entries_) e.reset();
     entryPending_.fill(false);
@@ -516,18 +532,26 @@ void ArcadeMachine::startMatchWith(gameplay::ModeId mode, const std::optional<pl
     updatePause();
 }
 
-void ArcadeMachine::startGhost() {
+// The ghost races only a record played with this match's settings (all but the seed): otherwise the
+// operator's start round, tries or speed would quietly give way to the record's.
+void ArcadeMachine::startGhost(const gameplay::MatchConfig& planned) {
     ghost_.reset();
     ghostPlayer_.reset();
     ghostReplay_.reset();
     ghostColumn_ = -1;
     ghostStation_ = -1;
-    if (!settings_.arcade.ghost || session_ != SoloSession::None || lineup_.humans != 1) return;
+    if (!settings_.arcade.ghost || session_ != SoloSession::None || friendly() || lineup_.humans != 1) return;
     const auto& record = replays_[gameplay::modeIndex(currentMode_)];
     if (!record || record->station < 0 || record->station >= gameplay::kMaxStations || record->presses.empty()) return;
     const bool holderPlayed = std::any_of(record->participants.begin(), record->participants.end(),
                                           [&](const gameplay::ParticipantSpec& p) { return p.station == record->station; });
     if (!holderPlayed) return;
+    gameplay::MatchConfig same = record->config;
+    same.seed = planned.seed;
+    if (!(same == planned)) {
+        log::info("arcade: no ghost - the {} record was played with other settings", gameplay::modeKey(currentMode_));
+        return;
+    }
     for (int s = 0; s < gameplay::kMaxStations && ghostColumn_ < 0; ++s)
         if (lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Empty) ghostColumn_ = s;
     if (ghostColumn_ < 0) return; // every column is taken: nowhere to show it
@@ -689,7 +713,7 @@ void ArcadeMachine::adventMatchOver() {
 void ArcadeMachine::finishAdvent() {
     if (advent_.played) {
         earned(0, progress_.recordDoor(advent_.door, advent_.best, advent_.cleared));
-        if (christmasActive_) earned(0, progress_.earn(Achievement::SnowedIn));
+        if (christmasActive_) earned(0, progress_.addChristmasMatch());
         events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, 0});
     }
     adventEnded_ = AdventResult{advent_.door, advent_.cleared, advent_.best, advent_.played};
@@ -705,6 +729,132 @@ void ArcadeMachine::finishAdvent() {
 std::optional<ArcadeMachine::AdventResult> ArcadeMachine::takeAdventEnded() {
     auto r = std::move(adventEnded_);
     adventEnded_.reset();
+    return r;
+}
+
+// ------------------------------------------------------------------ world championship
+
+bool ArcadeMachine::startChampionship(std::vector<Entrant> entrants, gameplay::ModeId heatMode, std::optional<MatchPreset> preset) {
+    if ((state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) || serviceOpen_ || !credits_.freePlay()) return false;
+    const std::uint32_t seed = settings_.gameplay.seed != 0 ? settings_.gameplay.seed : (rng_.next() | 1u);
+    Championship c;
+    if (!c.start(std::move(entrants), heatMode, std::move(preset), seed)) return false;
+    championship_ = std::move(c);
+    events_.push_back({ArcadeEventType::SaveChampionship, audio::SoundId::MenuSelect, -1});
+    log::info("arcade: world championship of {} in {} drawn ({} round(s))", championship_.entrants().size(), gameplay::modeKey(heatMode),
+              championship_.totalRounds());
+    return true;
+}
+
+bool ArcadeMachine::playChampionshipHeat() {
+    if ((state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) || serviceOpen_ || !credits_.freePlay() || !championship_.active())
+        return false;
+    enter(ArcadeState::Playing);
+    session_ = SoloSession::Championship;
+    heatEnded_.reset();
+    beginHeat();
+    log::info("arcade: championship {}", championship_.heatLabel());
+    return true;
+}
+
+void ArcadeMachine::abandonChampionship() {
+    if (!championship_.started()) return;
+    championship_.clear();
+    events_.push_back({ArcadeEventType::SaveChampionship, audio::SoundId::MenuMove, -1});
+    log::info("arcade: the championship was abandoned");
+}
+
+std::string_view ArcadeMachine::heatName(int station) const {
+    if (session_ != SoloSession::Championship || station < 0 || station >= gameplay::kMaxStations) return {};
+    const int e = heatEntrant_[static_cast<std::size_t>(station)];
+    if (e < 0 || static_cast<std::size_t>(e) >= championship_.entrants().size()) return {};
+    return championship_.entrants()[static_cast<std::size_t>(e)].name;
+}
+
+// The heat's entrants at stations 1..n in the drawn order: humans play their station's buttons, CPUs
+// get a bot of their own skill. The preset (or the operator's rules) and the heat's own level seed.
+void ArcadeMachine::beginHeat() {
+    const Heat* heat = championship_.currentHeat();
+    if (!heat) return;
+    currentMode_ = championship_.heatMode();
+    lineup_ = players::Lineup{};
+    heatEntrant_.fill(-1);
+    heatNeedles_.fill(0);
+    for (auto& b : bots_) b.reset();
+    for (std::size_t i = 0; i < heat->entrants.size() && i < static_cast<std::size_t>(gameplay::kMaxStations); ++i) {
+        const int index = heat->entrants[i];
+        const Entrant& e = championship_.entrants()[static_cast<std::size_t>(index)];
+        heatEntrant_[i] = index;
+        if (e.human) {
+            lineup_.seats[i] = players::SeatKind::Human;
+            ++lineup_.humans;
+        } else {
+            lineup_.seats[i] = players::SeatKind::Bot;
+            ++lineup_.bots;
+            if (botFactory_) bots_[i] = botFactory_(e.skill, (static_cast<std::uint64_t>(championship_.heatSeed()) << 8) | i);
+        }
+    }
+    lineup_.mode = lineup_.humans >= 2 ? players::GameMode::Multiplayer : players::GameMode::Singleplayer;
+    for (int s = 0; s < gameplay::kMaxStations; ++s)
+        joined_[static_cast<std::size_t>(s)] = lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human;
+    gameplay::MatchConfig c = matchConfig(false, currentMode_);
+    if (championship_.preset()) applyPreset(*championship_.preset(), c);
+    c.seed = championship_.heatSeed();
+    match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), levelsFor(currentMode_));
+    suspended_ = false;
+    resumeLeft_ = 0.0;
+    countSaid_ = 0;
+    lastResult_.reset();
+    events_.push_back({ArcadeEventType::MatchStarted, audio::SoundId::RoundStart, -1});
+    updatePause();
+}
+
+// The heat is over: its winner goes through, everyone in it adds to their championship stats, and the
+// championship screen comes back with the next heat (or the champion).
+void ArcadeMachine::heatMatchOver() {
+    const Heat* heat = championship_.currentHeat();
+    if (!heat || !match_) {
+        finishHeat(std::nullopt);
+        return;
+    }
+    const std::string label = championship_.heatLabel();
+    const int round = championship_.roundIndex(), heatIndex = championship_.heatIndex();
+    HeatResult result;
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        const auto& p = match_->participant(s);
+        if (!p) continue;
+        auto& st = result.stations[static_cast<std::size_t>(s)];
+        st.score = p->score;
+        st.needles = heatNeedles_[static_cast<std::size_t>(s)];
+        st.knockedOut = p->eliminated;
+    }
+    result.winnerStation = resultOf(*match_).winner;
+    bookkeeping_.playSeconds += static_cast<std::uint64_t>(static_cast<double>(match_->tickCount()) * gameplay::geom::kTickSeconds);
+    championship_.recordHeat(result);
+    const int winner = championship_.rounds()[static_cast<std::size_t>(round)].heats[static_cast<std::size_t>(heatIndex)].winner;
+    log::info("arcade: championship {}: {} goes through", label,
+              winner >= 0 ? championship_.entrants()[static_cast<std::size_t>(winner)].name : std::string("nobody"));
+    if (const auto champ = championship_.champion())
+        log::info("arcade: {} is the world champion", championship_.entrants()[static_cast<std::size_t>(*champ)].name);
+    events_.push_back({ArcadeEventType::SaveChampionship, audio::SoundId::Winner, -1});
+    events_.push_back({ArcadeEventType::SaveBookkeeping, audio::SoundId::Coin, -1});
+    finishHeat(HeatEnded{true, winner, label});
+}
+
+void ArcadeMachine::finishHeat(std::optional<HeatEnded> ended) {
+    heatEnded_ = std::move(ended);
+    session_ = SoloSession::None;
+    heatEntrant_.fill(-1);
+    const auto toasts = toasts_;
+    const auto queued = toastQueue_;
+    enter(ArcadeState::Attract);
+    toasts_ = toasts;
+    toastQueue_ = queued;
+}
+
+std::optional<ArcadeMachine::HeatEnded> ArcadeMachine::takeHeatEnded() {
+    auto r = std::move(heatEnded_);
+    heatEnded_.reset();
     return r;
 }
 
@@ -827,6 +977,10 @@ void ArcadeMachine::endMatch() {
         adventMatchOver();
         return;
     }
+    if (session_ == SoloSession::Championship) {
+        heatMatchOver();
+        return;
+    }
     MatchResult r = resultOf(*match_);
     if (r.winner >= 0) {
         const bool bot = lineup_.seats[static_cast<std::size_t>(r.winner)] == players::SeatKind::Bot;
@@ -837,14 +991,24 @@ void ArcadeMachine::endMatch() {
             ++bookkeeping_.humanWins;
     }
     bookkeeping_.playSeconds += static_cast<std::uint64_t>(matchSeconds_);
-    if (lineup_.humans > 0) {
-        progress_.countMatch();
+    if (lineup_.humans > 0 && !friendly()) {
+        progress_.countMatch(currentMode_, matchSeconds_);
+        bool christmasCounted = false;
         for (int s = 0; s < gameplay::kMaxStations; ++s) {
             if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !match_->participant(s)) continue;
             const StationProgress sp = stationProgress(s);
             earned(s, progress_.update(sp));
             earned(s, progress_.addMatch(sp, match_->participant(s)->roundsCleared));
-            if (christmasActive_) earned(s, progress_.earn(Achievement::SnowedIn)); // a match during the event
+            if (christmasActive_ && !christmasCounted) { // a match during the event (counted once)
+                earned(s, progress_.addChristmasMatch());
+                christmasCounted = true;
+            }
+            if (session_ == SoloSession::None) submitRecords(s, sp);
+            if (currentMode_ == gameplay::ModeId::BossRush && match_->over() && !match_->participant(s)->eliminated) {
+                const bool first = progress_.addBossRushClear();
+                bossRushCleared_ = first ? 2 : std::max(bossRushCleared_, 1);
+                log::info("arcade: P{} beat all ten bosses{}", s + 1, first ? " - the obsidian needles and the boss slayer look unlock" : "");
+            }
             if (gameplay::modeRules(currentMode_).levelPack) { // the pack's best run: stages got through
                 const gameplay::Participant& p = *match_->participant(s);
                 const int stages = p.eliminated ? std::max(0, p.eliminatedRound - 1) : match_->roundsPlayed();
@@ -903,6 +1067,10 @@ void ArcadeMachine::beginLinkedMatch(const gameplay::Match& view, gameplay::Mode
     matchDate_ = std::string(highScores_.today());
     matchSeconds_ = 0.0;
     spindles_.fill(0);
+    launches_.fill(0);
+    for (auto& r : ringsTaken_) r.fill(0);
+    for (auto& n : newRecords_) n.clear();
+    bossRushCleared_ = 0;
     lastResult_.reset();
     entryTop_.fill(false);
     countSaid_ = 0;
@@ -926,13 +1094,17 @@ void ArcadeMachine::finishLinkedMatch(bool completed) {
     if (!linked_ || state_ != ArcadeState::Playing) return;
     MatchResult r = resultOf(*linked_);
     if (completed && lineup_.humans > 0) {
-        progress_.countMatch();
+        progress_.countMatch(currentMode_, matchSeconds_);
+        bool onlineCounted = false;
         for (int s = 0; s < gameplay::kMaxStations; ++s) {
             if (lineup_.seats[static_cast<std::size_t>(s)] != players::SeatKind::Human || !linked_->participant(s)) continue;
             const StationProgress sp = stationProgress(s);
             earned(s, progress_.update(sp));
             earned(s, progress_.addMatch(sp, linked_->participant(s)->roundsCleared));
-            awardAchievement(s, Achievement::LongDistance);
+            if (!onlineCounted) {
+                earned(s, progress_.addOnlineMatch());
+                onlineCounted = true;
+            }
         }
         events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, -1});
     }
@@ -1055,8 +1227,9 @@ StationProgress ArcadeMachine::stationProgress(int station) const {
     for (int s = 0; s < gameplay::kMaxStations; ++s) players += cur->participant(s) ? 1 : 0;
     const gameplay::ModeRules rules = gameplay::modeRules(currentMode_);
     sp.flawless = sp.won && players >= 2 && rules.knockouts && !rules.teams && p->tries >= cur->config().tries;
-    // 1.3 statistics. Launches and rings per kind are not kept per match by the core (only the totals
-    // above), so needlesFired and ringsByKind stay 0 here.
+    // 1.3 statistics: launches and rings per kind are counted from the match's events.
+    sp.needlesFired = launches_[static_cast<std::size_t>(station)];
+    sp.ringsByKind = ringsTaken_[static_cast<std::size_t>(station)];
     sp.knockedOut = p->eliminated;
     sp.seconds = static_cast<double>(p->eliminated ? p->eliminatedTick : cur->tickCount()) * gameplay::geom::kTickSeconds;
     sp.bestCombo = p->bestCombo;
@@ -1066,18 +1239,65 @@ StationProgress ArcadeMachine::stationProgress(int station) const {
     return sp;
 }
 
+// A human's finished local match against the cabinet's records for the mode. The holder's initials
+// come later, from the high score entry (nameRecords), when they make a table.
+void ArcadeMachine::submitRecords(int station, const StationProgress& sp) {
+    const gameplay::Match* m = match_.get();
+    if (!m || !m->participant(station)) return;
+    const gameplay::Participant& p = *m->participant(station);
+    const gameplay::ModeRules rules = gameplay::modeRules(currentMode_);
+    RecordCandidate c;
+    c.score = p.score;
+    c.rounds = sp.round;
+    c.seconds = static_cast<double>(m->tickCount()) * gameplay::geom::kTickSeconds;
+    // A win, or a run through every stage of a pack or a boss rush.
+    c.won = sp.won || (rules.end == gameplay::MatchEnd::Stages && m->over() && !p.eliminated);
+    c.bestRank = sp.bestRank;
+    c.date = matchDate_;
+    const std::vector<RecordKind> kinds = records_.submit(currentMode_, c);
+    if (kinds.empty()) return;
+    auto& pending = newRecords_[static_cast<std::size_t>(station)];
+    for (RecordKind k : kinds) {
+        pending.push_back({currentMode_, k, records_.get(currentMode_, k).value});
+        log::info("arcade: P{} set the {} record for {}: {}", station + 1, recordName(k), gameplay::modeKey(currentMode_),
+                  records_.get(currentMode_, k).value);
+    }
+    events_.push_back({ArcadeEventType::SaveRecords, audio::SoundId::Coin, station});
+}
+
+void ArcadeMachine::nameRecords(int station, std::string_view name) {
+    if (station < 0 || station >= gameplay::kMaxStations || name.empty()) return;
+    bool named = false;
+    for (const PendingRecord& r : newRecords_[static_cast<std::size_t>(station)]) named = records_.name(r.mode, r.kind, r.value, name) || named;
+    if (named) events_.push_back({ArcadeEventType::SaveRecords, audio::SoundId::Coin, station});
+}
+
+std::vector<RecordKind> ArcadeMachine::newRecords(int station) const {
+    std::vector<RecordKind> out;
+    if (station < 0 || station >= gameplay::kMaxStations) return out;
+    for (const PendingRecord& r : newRecords_[static_cast<std::size_t>(station)]) out.push_back(r.kind);
+    return out;
+}
+
+// Achievements the last progress call earned, and any medal it raised (they are the station's too).
 void ArcadeMachine::earned(int station, const std::vector<Achievement>& list) {
-    if (list.empty()) return;
+    const std::vector<TierUp> ups = progress_.takeTierUps();
+    if (list.empty() && ups.empty()) return;
+    const bool here = station >= 0 && station < gameplay::kMaxStations;
     for (Achievement a : list) {
         log::info("arcade: P{} earned '{}'", station + 1, achievementInfo(a).name);
-        if (station >= 0 && station < gameplay::kMaxStations) toastQueue_[static_cast<std::size_t>(station)].push_back(a);
+        if (here) toastQueue_[static_cast<std::size_t>(station)].push_back({a, Tier::Bronze});
+    }
+    for (const TierUp& u : ups) {
+        log::info("arcade: P{} raised '{}' to {}", station + 1, achievementInfo(u.achievement).name, tierName(u.tier));
+        if (here) toastQueue_[static_cast<std::size_t>(station)].push_back({u.achievement, u.tier});
     }
     sound(audio::SoundId::Achievement);
     events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, station});
 }
 
 void ArcadeMachine::updateProgress() {
-    if (!match_) return;
+    if (!match_ || friendly()) return;
     for (int s = 0; s < gameplay::kMaxStations; ++s)
         if (lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Human && match_->participant(s))
             earned(s, progress_.update(stationProgress(s)));
@@ -1095,7 +1315,7 @@ void ArcadeMachine::tickToasts(double dt) {
             if (t->timeLeft <= 0.0) t.reset();
         }
         if (!t && !toastQueue_[i].empty()) {
-            t = Toast{toastQueue_[i].front(), kToastSeconds};
+            t = Toast{toastQueue_[i].front().achievement, kToastSeconds, toastQueue_[i].front().tier};
             toastQueue_[i].erase(toastQueue_[i].begin());
         }
     }
@@ -1110,7 +1330,7 @@ bool ArcadeMachine::entering(int station) const {
 void ArcadeMachine::startEntry(int station) {
     const auto i = static_cast<std::size_t>(station);
     entryPending_[i] = false;
-    if (entryChecked_[i] || !match_ || lineup_.seats[i] != players::SeatKind::Human) return;
+    if (entryChecked_[i] || !match_ || friendly() || lineup_.seats[i] != players::SeatKind::Human) return;
     const auto& p = match_->participant(station);
     if (!p) return;
     entryChecked_[i] = true;
@@ -1136,6 +1356,7 @@ void ArcadeMachine::tickEntries(const ArcadeInput& input, double dt) {
             const auto rank = highScores_.rankOf(scoreTable(), e->token(), gameplay::modeRules(currentMode_).todayOnly);
             entryTop_[static_cast<std::size_t>(s)] = rank && *rank == 0;
             highScores_.finish(e->token(), e->name());
+            nameRecords(s, e->name());
             earned(s, progress_.addHighScore());
             maybeKeepReplay();
             events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, s});
@@ -1372,6 +1593,9 @@ void ArcadeMachine::matchFeedback(const gameplay::Match& m, const gameplay::Matc
         haptic(HapticKind::Tick, e.station, demo);
         break;
     case gameplay::MatchEventType::NeedleLaunched: {
+        if (!demo && !solo && human(e.station)) ++launches_[static_cast<std::size_t>(e.station)];
+        if (!demo && session_ == SoloSession::Championship && e.station >= 0 && e.station < gameplay::kMaxStations)
+            ++heatNeedles_[static_cast<std::size_t>(e.station)];
         // A fire needle whooshes, a ghost needle woos (the launch just happened, so it is the last in flight).
         const gameplay::Playfield& f = m.field(e.station);
         if (!f.flying().empty() && f.flying().back().fire) sound(audio::SoundId::FireWhoosh, demo);
@@ -1408,12 +1632,16 @@ void ArcadeMachine::matchFeedback(const gameplay::Match& m, const gameplay::Matc
     case gameplay::MatchEventType::BossRound: sound(audio::SoundId::BossRound, demo); break;
     case gameplay::MatchEventType::Winner: sound(audio::SoundId::WinnerSting, demo); break;
     case gameplay::MatchEventType::NoWinner: sound(audio::SoundId::Fail, demo); break;
-    case gameplay::MatchEventType::PowerupClaimed: sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo); break;
+    case gameplay::MatchEventType::PowerupClaimed:
+        if (!demo && !solo && human(e.station) && e.value >= 0 && static_cast<std::size_t>(e.value) < kRingKindCount)
+            ++ringsTaken_[static_cast<std::size_t>(e.station)][static_cast<std::size_t>(e.value)];
+        sound(ringSound(static_cast<gameplay::PowerupKind>(e.value)), demo);
+        break;
     case gameplay::MatchEventType::PresentOpened:
         sound(audio::SoundId::RingPresent, demo);
         haptic(HapticKind::Tick, e.station, demo);
         // Presents count toward 'unwrapped' for humans in a game or an advent door, while the event runs.
-        if (!demo && christmasActive_ && human(e.station) && (session_ == SoloSession::None || session_ == SoloSession::Advent)) {
+        if (!demo && christmasActive_ && human(e.station) && !friendly() && (session_ == SoloSession::None || session_ == SoloSession::Advent)) {
             earned(e.station, progress_.addPresents(1));
             events_.push_back({ArcadeEventType::SaveProgress, audio::SoundId::Coin, e.station});
         }

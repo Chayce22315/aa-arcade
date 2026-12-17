@@ -1,5 +1,6 @@
 // Lifetime stats, achievements and unlockable looks (arcade/Progress), and the arcade awarding them.
 
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -532,4 +533,27 @@ TEST_CASE(progress_merge_keeps_the_best_of_both_sides) {
     off.setLook(Look::BlueFlames, false);
     off.merge(b);
     CHECK(!off.lookOn(Look::BlueFlames));
+}
+
+TEST_CASE(progress_a_cleared_boss_rush_unlocks_the_obsidian_needles_and_the_boss_slayer) {
+    Progress p;
+    CHECK(!p.unlocked(Look::BossSlayer));
+    CHECK(!p.skinAvailable(render::NeedleSkin::Obsidian, false));
+    p.setLook(Look::BossSlayer, true); // not yet: the switch does not stick
+    CHECK(!p.lookOn(Look::BossSlayer));
+    CHECK(p.addBossRushClear());  // the first clear unlocks
+    CHECK(!p.addBossRushClear()); // later ones only count
+    CHECK(p.unlocked(Look::BossSlayer));
+    CHECK(p.skinAvailable(render::NeedleSkin::Obsidian, false));
+    p.setLook(Look::BossSlayer, true);
+    CHECK(p.lookOn(Look::BossSlayer));
+    const Progress back = Progress::parse(config::IniDocument::parse(p.serialize()));
+    CHECK_EQ(back.stats().bossRushClears, std::uint64_t{2});
+    CHECK(back.lookOn(Look::BossSlayer));
+    // A forged look without a clear stays off.
+    const Progress forged = Progress::parse(config::IniDocument::parse("[Looks]\nboss_slayer = 1\n"));
+    CHECK(!forged.lookOn(Look::BossSlayer));
+    Progress merged;
+    merged.merge(back);
+    CHECK(merged.unlocked(Look::BossSlayer));
 }

@@ -288,6 +288,8 @@ add_library(spindle_core STATIC
   src/arcade/Events.cpp
   src/arcade/AdventMenu.cpp
   src/arcade/ExtrasMenu.cpp
+  src/arcade/PresetsMenu.cpp
+  src/arcade/ChampionshipMenu.cpp
   src/arcade/Backup.cpp
   src/arcade/ShareCode.cpp
   src/arcade/Presets.cpp
@@ -373,6 +375,8 @@ add_library(spindle_platform STATIC
   src/menus/screens/Pause.cpp
   src/menus/screens/Practice.cpp
   src/menus/screens/Advent.cpp
+  src/menus/screens/Extras.cpp
+  src/menus/screens/Championship.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
@@ -492,7 +496,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestShareCode.cpp
     tests/TestPresets.cpp
     tests/TestChampionship.cpp
-    tests/TestExtras.cpp)
+    tests/TestExtras.cpp
+    tests/TestPresetsMenu.cpp
+    tests/TestChampionshipMenu.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

@@ -291,6 +291,30 @@ void OnlinePlay::buildLobby() {
             rows.push_back(std::move(seat));
         }
     }
+    if (host && !presets_.empty()) { // the room's rules: the cabinet's (and the vote), or a preset
+        menus::MenuItem rules;
+        rules.label = "rules";
+        rules.separatorBefore = true;
+        rules.value = [this] {
+            const MatchPreset* p = roomPreset();
+            if (!p) return std::string("the cabinet's");
+            const int players = client_ ? client_->roster().occupied() : 0;
+            const gameplay::ModeRules mr = gameplay::modeRules(p->mode);
+            const char* why = mr.levelPack ? ", not online" : mr.teams && players != gameplay::kMaxStations ? ", needs 4" : "";
+            return std::format("{} ({}{})", p->name, gameplay::modeName(p->mode), why);
+        };
+        rules.adjust = [this](int d) {
+            const int n = static_cast<int>(presets_.size()) + 1;
+            const int at = roomPreset_ ? static_cast<int>(*roomPreset_) + 1 : 0;
+            const int next = ((at + d) % n + n) % n;
+            if (next == 0)
+                roomPreset_.reset();
+            else
+                roomPreset_ = static_cast<std::size_t>(next - 1);
+            sound(audio::SoundId::MenuSelect);
+        };
+        rows.push_back(std::move(rules));
+    }
     menus::MenuItem say;
     say.label = "say";
     say.value = [this] { return std::string(emoteText(kEmoteOrder[static_cast<std::size_t>(emoteChoice_)])); };
@@ -791,8 +815,7 @@ void OnlinePlay::hostStart() {
     }
     const auto allowed = onlineModes(arcade_.enabledModes(), r.occupied());
     net::MatchSpec spec;
-    spec.mode = pickOnlineMode(r, allowed, rng_);
-    spec.config = arcade_.configFor(spec.mode);
+    specFor(spec, r, allowed);
     matchMode_ = spec.mode;
     if (!client_->startMatch(spec, cache_)) {
         sound(audio::SoundId::MenuBack);
@@ -801,6 +824,37 @@ void OnlinePlay::hostStart() {
     lastSpec_ = spec;
     log::info("online: starting {} for {} player(s)", gameplay::modeKey(spec.mode), r.occupied());
     linkMatch();
+}
+
+void OnlinePlay::setPresets(std::vector<MatchPreset> presets) {
+    const std::string kept = roomPreset() ? roomPreset()->name : std::string();
+    presets_ = std::move(presets);
+    roomPreset_.reset();
+    for (std::size_t i = 0; i < presets_.size() && !kept.empty(); ++i)
+        if (presets_[i].name == kept) roomPreset_ = i;
+    if (page_ == OnlinePage::Lobby) buildLobby();
+}
+
+const MatchPreset* OnlinePlay::roomPreset() const {
+    return roomPreset_ && *roomPreset_ < presets_.size() ? &presets_[*roomPreset_] : nullptr;
+}
+
+void OnlinePlay::specFor(net::MatchSpec& spec, const net::Roster& r, const std::vector<gameplay::ModeId>& allowed) {
+    lastPreset_.reset();
+    if (const MatchPreset* p = roomPreset()) {
+        // A preset plays its own mode, even one the operator left out of the vote.
+        if (onlineModes({p->mode}, r.occupied()).front() == p->mode) {
+            spec.mode = p->mode;
+            spec.config = arcade_.configFor(spec.mode);
+            applyPreset(*p, spec.config);
+            lastPreset_ = *p;
+            log::info("online: the room plays the preset '{}'", p->name);
+            return;
+        }
+        showBanner(std::format("'{}' needs other players - the vote decides", p->name));
+    }
+    spec.mode = pickOnlineMode(r, allowed, rng_);
+    spec.config = arcade_.configFor(spec.mode);
 }
 
 void OnlinePlay::rematch() {
@@ -812,8 +866,12 @@ void OnlinePlay::rematch() {
     const net::Roster& r = client_->roster();
     const auto allowed = onlineModes(arcade_.enabledModes(), r.occupied());
     net::MatchSpec spec = lastSpec_;
-    if (std::find(allowed.begin(), allowed.end(), spec.mode) == allowed.end()) spec.mode = pickOnlineMode(r, allowed, rng_);
+    if (std::find(allowed.begin(), allowed.end(), spec.mode) == allowed.end()) {
+        spec.mode = pickOnlineMode(r, allowed, rng_);
+        lastPreset_.reset();
+    }
     spec.config = arcade_.configFor(spec.mode);
+    if (lastPreset_ && lastPreset_->mode == spec.mode) applyPreset(*lastPreset_, spec.config); // the same custom rules again
     matchMode_ = spec.mode;
     if (r.occupied() < 2 || !client_->startMatch(spec, cache_)) {
         showBanner("everyone else left");

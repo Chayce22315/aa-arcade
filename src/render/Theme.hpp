@@ -16,7 +16,7 @@ namespace spindle::render {
 enum class ThemeId { Classic, Midnight, Paper, Sunset, Phosphor, Festive, Spindle, Count };
 inline constexpr std::size_t kThemeCount = static_cast<std::size_t>(ThemeId::Count);
 
-enum class NeedleSkin { Classic, Neon, CandyCane, Gold, Count };
+enum class NeedleSkin { Classic, Neon, CandyCane, Gold, Obsidian, Count };
 inline constexpr std::size_t kNeedleSkinCount = static_cast<std::size_t>(NeedleSkin::Count);
 
 // What is drawn behind everything, in the theme's final colours (not remapped).

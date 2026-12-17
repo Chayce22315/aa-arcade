@@ -290,6 +290,17 @@ constexpr Color kBlueFire{0.3f, 0.62f, 1.0f, 1.0f};
 constexpr Color kBlueFireHot{0.72f, 0.9f, 1.0f, 1.0f};
 } // namespace
 
+Color tierColor(arcade::Tier t) {
+    switch (t) {
+    case arcade::Tier::Silver: return {0.80f, 0.84f, 0.90f, 1.0f};
+    case arcade::Tier::Gold: return kGold;
+    case arcade::Tier::Platinum: return {0.72f, 0.95f, 1.0f, 1.0f};
+    case arcade::Tier::None:
+    case arcade::Tier::Bronze: break;
+    }
+    return {0.86f, 0.56f, 0.32f, 1.0f};
+}
+
 Color fireColor(const ScreenContext& c) { return lookOn(c, arcade::Look::BlueFlames) ? kBlueFire : kFire; }
 Color fireHotColor(const ScreenContext& c) { return lookOn(c, arcade::Look::BlueFlames) ? kBlueFireHot : kFireHot; }
 
@@ -325,11 +336,11 @@ void decorativeCircle(const ScreenContext& c, Vec2 centre, float scale, double t
     c.r.fillCircle(centre, core, colors::kWhite);
 }
 
-void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col) {
+void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col, std::string_view title) {
     const Rect& r = c.layout.columns[static_cast<std::size_t>(s)];
     const bool white = col.r >= 0.999f && col.g >= 0.999f && col.b >= 0.999f;
     const Color accent = white ? stationColor(c, s).withAlpha(col.a) : col;
-    c.r.text(std::format("P{}", s + 1), {r.x + px(c, 40), r.y + px(c, 72)}, px(c, 30), accent);
+    c.r.text(title.empty() ? std::format("P{}", s + 1) : std::string(title), {r.x + px(c, 40), r.y + px(c, 72)}, px(c, 30), accent);
     c.r.text(kind, {r.x + px(c, 40), r.y + px(c, 112)}, capPx(c, 16), colors::kDim);
 }
 

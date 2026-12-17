@@ -137,6 +137,27 @@ void drawGameOver(const ScreenContext& c) {
 }
 
 // Rematch: the humans who played press start again within the time to play it again at once.
+// "new record!" in the column of each human who set one this match, and a boss rush's clear.
+void drawNewRecords(const ScreenContext& c) {
+    if (const int cleared = c.arcade.bossRushCleared(); cleared > 0) {
+        const float cx = midX(c);
+        c.r.fillRect({0, areaY(c, 774), c.layout.width, px(c, cleared == 2 ? 92 : 56)}, colors::kBlack.withAlpha(0.75f));
+        textAt(c, "all ten bosses beaten!", cx, areaY(c, 782), 28, kFire);
+        if (cleared == 2) textAt(c, "unlocked: obsidian needles + the boss slayer look", cx, areaY(c, 826), 17, kGold);
+    }
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        const auto kinds = c.arcade.newRecords(s);
+        if (kinds.empty()) continue;
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+        const float cx = col.x + col.w * 0.5f;
+        std::string what;
+        for (std::size_t i = 0; i < kinds.size(); ++i) what += (i ? ", " : "") + std::string(arcade::recordName(kinds[i]));
+        const float pulse = reduceFlashes(c) ? 1.0f : 0.75f + 0.25f * std::sin(static_cast<float>(c.time) * 6.0f);
+        textAt(c, "new record!", cx, areaY(c, 700), 26, kGold.withAlpha(pulse));
+        c.r.text(what, {cx, areaY(c, 738)}, fitCap(what, col.w - px(c, 30), capPx(c, 15)), colors::kWhite, Align::Center);
+    }
+}
+
 void drawRematch(const ScreenContext& c) {
     const auto& a = c.arcade;
     if (!a.rematchOpen()) return;

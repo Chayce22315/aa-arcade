@@ -152,6 +152,7 @@ std::string_view needleSkinKey(NeedleSkin s) {
     case NeedleSkin::Neon: return "neon";
     case NeedleSkin::CandyCane: return "candy_cane";
     case NeedleSkin::Gold: return "gold";
+    case NeedleSkin::Obsidian: return "obsidian";
     case NeedleSkin::Count: break;
     }
     return "classic";
@@ -163,6 +164,7 @@ std::string_view needleSkinName(NeedleSkin s) {
     case NeedleSkin::Neon: return "neon";
     case NeedleSkin::CandyCane: return "candy cane";
     case NeedleSkin::Gold: return "gold";
+    case NeedleSkin::Obsidian: return "obsidian";
     case NeedleSkin::Count: break;
     }
     return "classic";

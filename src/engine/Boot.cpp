@@ -264,6 +264,16 @@ bool App::bootArcade() {
     }
     online_->configure(onlineSetup()); // after the replay build: rooms match on it
     loadGauntletPack();
+    if (auto text = config::readFile(paths_.records())) arcade_->setRecords(arcade::Records::parse(config::IniDocument::parse(*text)));
+    if (auto text = config::readFile(paths_.presets())) presets_ = arcade::Presets::parse(config::IniDocument::parse(*text));
+    online_->setPresets(presets_.all());
+    if (auto text = config::readFile(paths_.championship())) {
+        std::string why;
+        if (auto c = arcade::Championship::parse(config::IniDocument::parse(*text), &why))
+            arcade_->setChampionship(std::move(*c));
+        else
+            log::warn("championship: {} is not a championship ({}); a new one can be drawn", paths_.championship().string(), why);
+    }
     if (auto text = config::readFile(paths_.progress())) {
         arcade_->setProgress(arcade::Progress::parse(config::IniDocument::parse(*text)));
         log::info("progress: {} matches, {} of {} achievements", arcade_->progress().stats().matches, arcade_->progress().earnedCount(),

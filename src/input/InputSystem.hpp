@@ -120,6 +120,9 @@ private:
     std::optional<SDL_FingerID> cornerFinger_; // a finger holding the hidden service corner
     std::uint64_t cornerSinceNs_ = 0;
     bool cornerFired_ = false;
+    bool backHeld_ = false; // a gamepad's back / select is down: a tap is online, a hold the extras
+    bool backFired_ = false;
+    std::uint64_t backSinceNs_ = 0;
     std::vector<std::pair<float, float>> pendingTaps_;
     bool useTimestamps_ = true;
     bool captureKey_ = false;

@@ -20,6 +20,9 @@ struct Paths {
     std::filesystem::path controllerDb() const { return writable / "gamecontrollerdb.txt"; }
     std::filesystem::path screenshots() const { return writable / "screenshots"; }
     std::filesystem::path progress() const { return writable / "progress.ini"; }
+    std::filesystem::path records() const { return writable / "records.ini"; }
+    std::filesystem::path presets() const { return writable / "presets.ini"; }
+    std::filesystem::path championship() const { return writable / "championship.ini"; }
     std::filesystem::path replay(std::string_view modeKey) const { return writable / "replays" / (std::string(modeKey) + ".txt"); }
     // Level packs made with the editor (or copied in): packs/<file name>.pack.
     std::filesystem::path packs() const { return writable / "packs"; }

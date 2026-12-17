@@ -80,6 +80,7 @@ enum class Look {
     BlueFlames, // fire burns blue
     RoyalCrown, // the crown gets a velvet band and jewels
     Trails,     // needles in flight leave a comet trail
+    BossSlayer, // embers drift up around the circle (a boss rush cleared)
     Count
 };
 inline constexpr std::size_t kLookCount = static_cast<std::size_t>(Look::Count);
@@ -168,6 +169,7 @@ struct LifetimeStats {
     std::uint64_t onlineMatches = 0;
     std::uint64_t christmasMatches = 0;
     std::uint64_t creditsWatched = 0;
+    std::uint64_t bossRushClears = 0; // all ten bosses beaten (the obsidian needles and the boss slayer look)
     std::string firstMatchDate;   // YYYY-MM-DD, empty when unknown
     std::string firstSpindleDate; // the first SPINDLE rank, YYYY-MM-DD, empty when unknown
     bool operator==(const LifetimeStats&) const = default;
@@ -190,6 +192,8 @@ public:
     std::vector<Achievement> addOnlineMatch();    // a human finished an online match (long distance)
     std::vector<Achievement> addChristmasMatch(); // a human played a match during the event (snowed in)
     std::vector<Achievement> addCreditsWatched(); // the credits rolled to the end (goodbye, spindle)
+    // A boss rush run through all ten bosses. True the first time: its rewards unlock.
+    bool addBossRushClear();
 
     bool earned(Achievement a) const { return earned_[static_cast<std::size_t>(a)]; }
     int earnedCount() const;

@@ -119,6 +119,10 @@ public:
 
     void configure(OnlineSetup setup);
     const OnlineSetup& setup() const { return setup_; }
+    // The cabinet's match presets: the host's "rules" row picks one for the room (its mode and rules
+    // instead of the vote's). Kept by name across a new list.
+    void setPresets(std::vector<MatchPreset> presets);
+    const MatchPreset* roomPreset() const; // the host's pick; nullptr: the cabinet's rules and the vote
     void setLinkFactory(LinkFactory f) { linkFactory_ = std::move(f); }
     // Why hosting or joining cannot work in this build (no relay); nullopt when it can.
     std::optional<std::string> setupProblem() const {
@@ -264,6 +268,11 @@ private:
     bool matchCounted_ = false;
     gameplay::ModeId matchMode_ = gameplay::ModeId::Battle;
     net::MatchSpec lastSpec_;
+    std::optional<MatchPreset> lastPreset_; // the preset the last match was played on (a rematch keeps it)
+    std::vector<MatchPreset> presets_;
+    std::optional<std::size_t> roomPreset_;
+    // The mode and rules for a start: the preset's when it suits this many players, else the vote's.
+    void specFor(net::MatchSpec& spec, const net::Roster& r, const std::vector<gameplay::ModeId>& allowed);
     std::array<std::unique_ptr<bots::BotController>, gameplay::kMaxStations> bots_{};
     std::optional<std::uint64_t> lastHash_;
     int matchesFinished_ = 0;

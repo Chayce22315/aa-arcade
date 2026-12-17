@@ -2,6 +2,7 @@
 // relay over a lossy simulated network, hosting and joining, against a scripted second device.
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -450,4 +451,49 @@ TEST_CASE(online_phone_emote_button_never_fires) {
     CHECK(!input::touchHit(c, bx, choiceY).has_value());
     CHECK(!input::emoteChoiceAt(bx, input::kButtonCornerHeight * 5.5f).has_value());
     CHECK(input::touchHit(c, 0.3f, 0.6f)->action == input::Action::Fire);
+}
+
+TEST_CASE(online_host_plays_a_preset_room) {
+    Cabinet c(LoopbackLink::FriendRole::Join);
+    arcade::MatchPreset p;
+    p.name = "quickfire";
+    p.mode = gameplay::ModeId::Battle;
+    p.tries = 1;
+    p.roundSeconds = 10;
+    p.startRound = 6;
+    p.rings.clear();
+    arcade::MatchPreset pairs;
+    pairs.name = "pairs";
+    pairs.mode = gameplay::ModeId::Teams;
+    c.online.setPresets({p, pairs});
+    REQUIRE(c.online.open());
+    c.online.select(); // host a room
+    REQUIRE(c.runUntil([&] { return c.online.page() == OnlinePage::Lobby; }, 10 * kSecond));
+    REQUIRE(c.runUntil([&] { return c.online.client()->roster().humans() == 2; }, 10 * kSecond));
+    REQUIRE(c.selectRow("rules"));
+    CHECK(c.online.roomPreset() == nullptr);
+    c.online.adjust(1);
+    REQUIRE(c.online.roomPreset() != nullptr);
+    CHECK_EQ(c.online.roomPreset()->name, std::string("quickfire"));
+    c.online.adjust(1); // teams with two players: offered, but it says why it will not play
+    REQUIRE(c.online.roomPreset() != nullptr);
+    const auto& rows = c.online.menu().items();
+    const auto rulesRow = std::find_if(rows.begin(), rows.end(), [](const menus::MenuItem& m) { return m.label == "rules"; });
+    REQUIRE(rulesRow != rows.end());
+    CHECK(rulesRow->value().find("needs 4") != std::string::npos);
+    c.online.adjust(-1);
+    REQUIRE(c.selectRow("start"));
+    c.online.select();
+    REQUIRE(c.online.page() == OnlinePage::Match);
+    CHECK(c.online.matchMode() == gameplay::ModeId::Battle);
+    REQUIRE(c.arcade.match() != nullptr);
+    CHECK_EQ(c.arcade.match()->config().startRound, 6);
+    CHECK_EQ(c.arcade.match()->config().tries, 1);
+    CHECK(std::abs(c.arcade.match()->config().roundTimeLimit - 10.0) < 1e-9);
+    CHECK(c.arcade.match()->config().powerups.empty());
+    // The friend builds the same match from the setup: the same hash at the end.
+    REQUIRE(c.runUntil([&] { return c.online.page() == OnlinePage::Results; }, 400 * kSecond));
+    REQUIRE(c.runUntil([&] { return c.link()->friendOver(); }, 20 * kSecond));
+    REQUIRE(c.online.lastMatchHash().has_value());
+    CHECK(c.link()->friendHash() == c.online.lastMatchHash());
 }

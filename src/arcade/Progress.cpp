@@ -186,6 +186,7 @@ std::string_view lookKey(Look l) {
     case Look::BlueFlames: return "blue_flames";
     case Look::RoyalCrown: return "royal_crown";
     case Look::Trails: return "trails";
+    case Look::BossSlayer: return "boss_slayer";
     case Look::Count: break;
     }
     return "";
@@ -196,6 +197,7 @@ std::string_view lookName(Look l) {
     case Look::BlueFlames: return "blue flames";
     case Look::RoyalCrown: return "royal crown";
     case Look::Trails: return "comet trails";
+    case Look::BossSlayer: return "boss slayer";
     case Look::Count: break;
     }
     return "";
@@ -294,6 +296,8 @@ std::vector<Achievement> Progress::addChristmasMatch() {
     return earn(Achievement::SnowedIn);
 }
 
+bool Progress::addBossRushClear() { return ++stats_.bossRushClears == 1; }
+
 std::vector<Achievement> Progress::addCreditsWatched() {
     ++stats_.creditsWatched;
     return earn(Achievement::Goodbye);
@@ -371,6 +375,7 @@ void Progress::checkTiers(const StationProgress* live, bool liveInLifetime) {
 }
 
 bool Progress::unlocked(Look l) const {
+    if (l == Look::BossSlayer) return stats_.bossRushClears > 0;
     for (std::size_t i = 0; i < kAchievementCount; ++i)
         if (earned_[i] && achievementInfo(static_cast<Achievement>(i)).grants(unlockLook(l))) return true;
     return false;
@@ -380,6 +385,8 @@ void Progress::setLook(Look l, bool on) { looks_[static_cast<std::size_t>(l)] = 
 
 bool Progress::unlocked(Unlock u) const {
     if (u.kind == UnlockKind::None) return true;
+    // The boss rush's rewards: no achievement grants them, a cleared run does.
+    if (u == unlockSkin(render::NeedleSkin::Obsidian) || u == unlockLook(Look::BossSlayer)) return stats_.bossRushClears > 0;
     bool gated = false;
     for (std::size_t i = 0; i < kAchievementCount; ++i) {
         if (!achievementInfo(static_cast<Achievement>(i)).grants(u)) continue;
@@ -454,8 +461,8 @@ std::string Progress::serialize() const {
                        stats_.bestCombo);
     out += std::format("; the style rank as a number: 0 = D ... 7 = SPINDLE\nbest_rank = {}\nflawless_wins = {}\nonline_matches = {}\n", stats_.bestRank,
                        stats_.flawlessWins, stats_.onlineMatches);
-    out += std::format("christmas_matches = {}\ncredits_watched = {}\nfirst_match_date = {}\nfirst_spindle_date = {}\n", stats_.christmasMatches,
-                       stats_.creditsWatched, stats_.firstMatchDate, stats_.firstSpindleDate);
+    out += std::format("christmas_matches = {}\ncredits_watched = {}\nboss_rush_clears = {}\nfirst_match_date = {}\nfirst_spindle_date = {}\n",
+                       stats_.christmasMatches, stats_.creditsWatched, stats_.bossRushClears, stats_.firstMatchDate, stats_.firstSpindleDate);
     out += "\n[Achievements]\n";
     for (std::size_t i = 0; i < kAchievementCount; ++i)
         out += std::format("{} = {}\n", achievementInfo(static_cast<Achievement>(i)).key, earned_[i] ? 1 : 0);
@@ -548,7 +555,8 @@ void Progress::merge(const Progress& other) {
                                 {&s.highScores, &o.highScores}, {&s.spindles, &o.spindles}, {&s.needlesFired, &o.needlesFired},
                                 {&s.knockouts, &o.knockouts}, {&s.longestMatchSeconds, &o.longestMatchSeconds}, {&s.playSeconds, &o.playSeconds},
                                 {&s.flawlessWins, &o.flawlessWins}, {&s.onlineMatches, &o.onlineMatches},
-                                {&s.christmasMatches, &o.christmasMatches}, {&s.creditsWatched, &o.creditsWatched}})
+                                {&s.christmasMatches, &o.christmasMatches}, {&s.creditsWatched, &o.creditsWatched},
+                                {&s.bossRushClears, &o.bossRushClears}})
         *mine = std::max(*mine, *theirs);
     for (std::size_t i = 0; i < gameplay::kModeIdCount; ++i) s.modeMatches[i] = std::max(s.modeMatches[i], o.modeMatches[i]);
     for (std::size_t k = 0; k < kRingKindCount; ++k) s.ringsByKind[k] = std::max(s.ringsByKind[k], o.ringsByKind[k]);
@@ -615,6 +623,7 @@ Progress Progress::parse(const config::IniDocument& doc) {
     s.onlineMatches = readNumber<std::uint64_t>(doc, "Stats", "online_matches");
     s.christmasMatches = readNumber<std::uint64_t>(doc, "Stats", "christmas_matches");
     s.creditsWatched = readNumber<std::uint64_t>(doc, "Stats", "credits_watched");
+    s.bossRushClears = readNumber<std::uint64_t>(doc, "Stats", "boss_rush_clears");
     s.firstMatchDate = isoDateOrEmpty(config::trim(doc.get("Stats", "first_match_date").value_or("")));
     s.firstSpindleDate = isoDateOrEmpty(config::trim(doc.get("Stats", "first_spindle_date").value_or("")));
     for (std::size_t i = 0; i < kAchievementCount; ++i)

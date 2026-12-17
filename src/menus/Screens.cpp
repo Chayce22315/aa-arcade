@@ -76,6 +76,7 @@ void drawArcade(const ScreenContext& c) {
         break;
     case arcade::ArcadeState::GameOver:
         drawGameOver(c);
+        drawNewRecords(c);
         drawRematch(c);
         if (a.linked()) drawOnlineResults(c);
         break;

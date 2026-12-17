@@ -66,6 +66,15 @@ const RecordEntry& Records::get(gameplay::ModeId mode, RecordKind kind) const {
 
 RecordEntry& Records::at(gameplay::ModeId mode, RecordKind kind) { return modes_[gameplay::modeIndex(mode)][static_cast<std::size_t>(kind)]; }
 
+bool Records::name(gameplay::ModeId mode, RecordKind kind, std::int64_t value, std::string_view holder) {
+    if (gameplay::modeIndex(mode) >= modes_.size()) return false;
+    RecordEntry& e = at(mode, kind);
+    std::string clean = sanitizeName(holder);
+    if (!e.set || e.value != value || !e.name.empty() || clean.empty()) return false;
+    e.name = std::move(clean);
+    return true;
+}
+
 std::vector<RecordKind> Records::submit(gameplay::ModeId mode, const RecordCandidate& c) {
     std::vector<RecordKind> broke;
     if (gameplay::modeIndex(mode) >= modes_.size()) return broke;

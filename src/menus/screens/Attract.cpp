@@ -245,19 +245,19 @@ void drawTrophy(const ScreenContext& c, Vec2 o, float size, Color col) {
 
 // The medal at o: its back (a dark disc in a gold rim) until it turns face up, then a gold disc
 // with the achievement's icon. flipScale squashes it horizontally about its own centre.
-void drawMedal(const ScreenContext& c, arcade::Achievement a, Vec2 o, float rad, const AchievementFrame& f, float alpha) {
+void drawMedal(const ScreenContext& c, arcade::Achievement a, Vec2 o, float rad, const AchievementFrame& f, float alpha, Color metal) {
     if (rad <= 0.0f || alpha <= 0.0f) return;
     c.r.pushTransform(f.flipScale, 1.0f, {o.x * (1.0f - f.flipScale), 0.0f});
     if (f.faceUp) {
-        c.r.fillCircle(o, rad, kGold.withAlpha(alpha));
+        c.r.fillCircle(o, rad, metal.withAlpha(alpha));
         c.r.ring(o, rad * 0.86f, std::max(1.0f, rad * 0.06f), colors::kBlack.withAlpha(0.5f * alpha));
         drawAchievementIcon(c.r, a, o, rad * 0.6f, colors::kBlack.withAlpha(alpha));
     } else {
         c.r.fillCircle(o, rad, Color{0.12f, 0.1f, 0.06f, alpha});
-        c.r.ring(o, rad * 0.94f, std::max(1.0f, rad * 0.12f), kGold.withAlpha(alpha));
+        c.r.ring(o, rad * 0.94f, std::max(1.0f, rad * 0.12f), metal.withAlpha(alpha));
         const float k = rad * 0.32f;
-        c.r.line({o.x - k, o.y}, {o.x + k, o.y}, std::max(1.0f, rad * 0.08f), kGold.withAlpha(alpha));
-        c.r.line({o.x, o.y - k}, {o.x, o.y + k}, std::max(1.0f, rad * 0.08f), kGold.withAlpha(alpha));
+        c.r.line({o.x - k, o.y}, {o.x + k, o.y}, std::max(1.0f, rad * 0.08f), metal.withAlpha(alpha));
+        c.r.line({o.x, o.y - k}, {o.x, o.y + k}, std::max(1.0f, rad * 0.08f), metal.withAlpha(alpha));
     }
     c.r.popTransform();
 }
@@ -275,6 +275,8 @@ void drawAchievementToasts(const ScreenContext& c) {
         const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
         const auto f = achievementAnim(static_cast<float>(arcade::ArcadeMachine::kToastSeconds - t->timeLeft), gentle);
         const auto info = arcade::achievementInfo(t->achievement);
+        const bool raised = t->tier > arcade::Tier::Bronze; // a harder medal for one already earned
+        const Color metal = tierColor(t->tier);
         const float cx = col.x + col.w * 0.5f, rad = px(c, kMedalRadius);
         const Vec2 home{cx, col.y + px(c, kMedalY)};
 
@@ -313,16 +315,19 @@ void drawAchievementToasts(const ScreenContext& c) {
         if (f.cardAlpha > 0.0f) {
             const float a = f.cardAlpha;
             const std::string name(info.name);
-            const std::string unlock = info.grantsAnything() ? std::format("unlocked: {}", arcade::unlockText(info)) : std::string();
+            const std::string unlock = raised                ? arcade::tierGoal(t->achievement, t->tier)
+                                       : info.grantsAnything() ? std::format("unlocked: {}", arcade::unlockText(info))
+                                                               : std::string();
+            const std::string label = raised ? std::format("{} medal", arcade::tierName(t->tier)) : std::string("achievement");
             const float w = col.w - px(c, 40), pad = px(c, 10);
             const float labelCap = capPx(c, 14), nameCap = fitCap(name, w - px(c, 24), capPx(c, 24));
             const float unlockCap = unlock.empty() ? 0.0f : fitCap(unlock, w - px(c, 24), capPx(c, 15));
             const float h = pad + labelCap * 1.6f + nameCap * 1.4f + (unlock.empty() ? 0.0f : unlockCap * 1.6f) + pad;
             const float y = home.y + rad + px(c, 12);
             c.r.fillRect({cx - w * 0.5f, y, w, h}, colors::kBlack.withAlpha(0.88f * a));
-            frame(c, {cx - w * 0.5f, y, w, h}, px(c, 2), kGold.withAlpha(a));
+            frame(c, {cx - w * 0.5f, y, w, h}, px(c, 2), metal.withAlpha(a));
             float ty = y + pad;
-            c.r.text("achievement", {cx, ty}, labelCap, kGold.withAlpha(a), Align::Center);
+            c.r.text(label, {cx, ty}, labelCap, metal.withAlpha(a), Align::Center);
             ty += labelCap * 1.6f;
             // Typed left-anchored at the name's final position, so the letters don't slide.
             const float nameW = render::Renderer2D::textWidth(name, nameCap), nameX = cx - nameW * 0.5f;
@@ -335,13 +340,13 @@ void drawAchievementToasts(const ScreenContext& c) {
                 c.r.line({sx - lean, ty + nameCap * 1.15f}, {sx + lean, ty - nameCap * 0.15f}, nameCap * 0.14f, colors::kWhite.withAlpha(0.9f * glow * a));
             }
             ty += nameCap * 1.4f;
-            if (!unlock.empty() && f.typed >= 1.0f) c.r.text(unlock, {cx, ty}, unlockCap, kGold.withAlpha(a), Align::Center);
+            if (!unlock.empty() && f.typed >= 1.0f) c.r.text(unlock, {cx, ty}, unlockCap, metal.withAlpha(a), Align::Center);
         }
 
         // The medal: pops in at home, turns over, then arcs up to the cup, shrinking as it goes.
         const float u = f.fly;
         const Vec2 at{home.x + (cup.x - home.x) * u, home.y + (cup.y - home.y) * u - px(c, kFlightLift) * std::sin(std::numbers::pi_v<float> * u)};
-        drawMedal(c, t->achievement, at, rad * f.pop * (1.0f - kFlightShrink * u), f, f.medalAlpha);
+        drawMedal(c, t->achievement, at, rad * f.pop * (1.0f - kFlightShrink * u), f, f.medalAlpha, metal);
     }
 }
 
@@ -351,10 +356,10 @@ void drawInsertCoin(const ScreenContext& c) {
     // An extra game picked on the extras screen: what the next start plays.
     if (const auto& extra = c.arcade.extraGame()) {
         const gameplay::ModeId mode = extra->mode;
-        drawModeIcon(c, mode, {cx, areaY(c, 120)}, px(c, 46), kGold);
-        textAt(c, extra->finale ? std::string("the last spin") : std::string(gameplay::modeName(mode)), cx, areaY(c, 196), 40, kGold);
+        drawModeIcon(c, mode, {cx, areaY(c, 64)}, px(c, 40), kGold);
+        textAt(c, extra->finale ? std::string("the last spin") : std::string(gameplay::modeName(mode)), cx, areaY(c, 112), 40, kGold);
         textAt(c, extra->finale ? std::string_view("ten levels from everything spindle had - and a final boss") : gameplay::modeBlurb(mode), cx,
-               areaY(c, 244), 18, colors::kDim);
+               areaY(c, 172), 18, colors::kDim);
     }
     textAt(c, credits.freePlay() ? std::string("FREE PLAY") : std::format("CREDIT {}", credits.credits()), cx, areaY(c, 300), 80,
            colors::kWhite);

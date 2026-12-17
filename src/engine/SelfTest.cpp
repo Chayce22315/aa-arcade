@@ -1106,9 +1106,10 @@ void SelfTest::build() {
         wear({ThemeId::Spindle, NeedleSkin::Gold})();
         check(A().theme() == ThemeId::Classic && A().needleSkin() == NeedleSkin::Classic, "spindle / gold drawn before they were earned");
     }));
-    add("themes: purple patch and six figures earned quietly, christmas on", once([A] {
+    add("themes: purple patch and six figures earned quietly, a boss rush cleared, christmas on", once([A] {
         A().progress().earn(arcade::Achievement::PurplePatch);
         A().progress().earn(arcade::Achievement::SixFigures);
+        A().progress().addBossRushClear();
         A().setChristmasActive(true);
     }));
     add("themes: every theme and needle skin is on offer", [this, A] {
@@ -1710,6 +1711,265 @@ void SelfTest::build() {
     }, 5);
     add("online: back", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("online: attract again", [A, O] { return !O().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- the extras (docs/RULES.md "Extras"): X opens them; the infinite arcade to its first boss and
+    // out, the rematch over its results, the ghost of that game beside the rematch, then boss rush.
+    add("extras: free play, P1 alone, the ghost on", once([this] {
+        config::Settings s = app_.currentSettings();
+        s.arcade.freePlay = true;
+        s.arcade.ghost = true;
+        s.bots.singleplayerBots = 0;
+        app_.commitSettings(s);
+    }));
+    add("extras: X opens them", taps(SDL_SCANCODE_X, 1));
+    waitFor("extras: open on the infinite arcade", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Infinite;
+    }, 5);
+    add("extras: let the rows come in", settle(0.8));
+    shot("45_extras");
+    phoneShot("45_extras_phone");
+    add("extras: enter picks the infinite arcade", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("extras: insert coin shows the infinite arcade", [this, A] {
+        return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::InsertCoin && A().extraGame() &&
+               A().extraGame()->mode == gameplay::ModeId::Infinite;
+    }, 5);
+    add("extras: let it draw", settle(0.5));
+    shot("45_extras_card");
+    add("infinite: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("infinite: one card on the vote", [A] { return A().state() == ArcadeState::Vote && A().vote().modes().size() == 1; }, 5);
+    add("infinite: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("infinite: P1 alone, no ghost yet (no record)", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Infinite && A().lineup().humans == 1 && !A().ghost();
+    }, 20);
+    waitFor("infinite: a careful player reaches the first boss (round 5)", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return m->round() == gameplay::kInfiniteBossEvery && m->bossRound() && m->phase() == gameplay::MatchPhase::Playing && m->roundTime() > 1.0 &&
+               m->field(0).placed() >= 2;
+    }, 400);
+    shot("46_infinite_boss");
+    waitFor("infinite: then careless until the last try is gone", [this, A, M] {
+        if (A().state() == ArcadeState::Playing && M()) drive({P::Spam, P::Idle, P::Idle, P::Idle});
+        return A().state() == ArcadeState::Initials || A().state() == ArcadeState::GameOver;
+    }, 300);
+    add("infinite: P1 shoots the default name", [this, A] {
+        if (A().state() != ArcadeState::Initials) return true;
+        if (tick_ % 20 == 0) tapKey(SDL_SCANCODE_1);
+        return false;
+    }, 30);
+    waitFor("infinite: the results offer a rematch, and the game is the record", [A] {
+        return A().state() == ArcadeState::GameOver && A().rematchOpen() && A().replay(gameplay::ModeId::Infinite).has_value();
+    }, 10);
+    add("infinite: let the rematch prompt count a little", settle(1.5));
+    shot("47_rematch");
+    add("rematch: P1 presses start", taps(SDL_SCANCODE_1, 1));
+    waitFor("rematch: straight back in, racing the record's ghost", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Infinite && A().ghost() != nullptr &&
+               A().ghostColumn() >= 0;
+    }, 10);
+    waitFor("ghost: a few needles in on both sides", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        const gameplay::Match* g = A().ghost();
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 2 && g && g->tickCount() == m->tickCount();
+    }, 60);
+    shot("48_ghost");
+    add("ghost: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("ghost: attract, the ghost gone", [A] { return A().state() == ArcadeState::Attract && !A().ghost(); }, 5);
+    add("extras: X again", taps(SDL_SCANCODE_X, 1));
+    waitFor("extras: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("extras: down to boss rush, the infinite arcade's best beside it", [this] {
+        check(app_.extrasMenu().entries().front().note.starts_with("best "), "the infinite arcade shows no best");
+        return true;
+    });
+    add("extras: down one", taps(SDL_SCANCODE_DOWN, 1));
+    add("extras: enter picks boss rush", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("boss rush: insert coin", [A] { return A().state() == ArcadeState::InsertCoin && A().extraGame() && A().extraGame()->mode == gameplay::ModeId::BossRush; }, 5);
+    add("boss rush: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("boss rush: the vote", [A] { return A().state() == ArcadeState::Vote; }, 5);
+    add("boss rush: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("boss rush: the first boss, a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return A().currentMode() == gameplay::ModeId::BossRush && m->bossRound() && m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("49_bossrush");
+    add("boss rush: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("boss rush: attract", [A] { return A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- custom match (docs/RULES.md "Custom matches"): a new preset, a few rules changed with the
+    // keys, then played as a friendly from its own page.
+    add("custom: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("custom: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("custom: down to custom match", taps(SDL_SCANCODE_DOWN, 4));
+    waitFor("custom: the cursor is on custom match", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::CustomMatch;
+    }, 5);
+    add("custom: enter opens the presets", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("custom: the preset list", [this] {
+        return app_.presetsMenu().isOpen() && !app_.extrasMenu().isOpen() && app_.presetsMenu().page() == arcade::PresetsPage::List;
+    }, 5);
+    add("custom: let it draw", settle(0.6));
+    shot("50_custom_list");
+    add("custom: new preset", once([this] {
+        const auto& rows = app_.presetsMenu().menu().items();
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].label == "new preset") app_.presetsMenu().tap(static_cast<int>(i), arcade::RowTap::Label);
+    }));
+    waitFor("custom: the new preset opens on its mode, and is saved", [this] {
+        return app_.presetsMenu().page() == arcade::PresetsPage::Edit && app_.presets().size() == app_.presetsMenu().presets().size() &&
+               !app_.presets().empty();
+    }, 5);
+    add("custom: right: the next mode", taps(SDL_SCANCODE_RIGHT, 1));
+    add("custom: down to tries", taps(SDL_SCANCODE_DOWN, 1));
+    add("custom: left: one try fewer", taps(SDL_SCANCODE_LEFT, 1));
+    add("custom: down to the start round", taps(SDL_SCANCODE_DOWN, 2));
+    add("custom: right three times: round 4", taps(SDL_SCANCODE_RIGHT, 3));
+    add("custom: the rules took", [this] {
+        const auto i = app_.presetsMenu().editing();
+        check(i.has_value(), "no preset on the edit page");
+        if (!i) return true;
+        const arcade::MatchPreset& p = app_.presetsMenu().presets().at(*i);
+        check(p.mode == gameplay::ModeId::Marathon, std::format("mode {}", gameplay::modeKey(p.mode)));
+        check(p.name == "marathon", std::format("name '{}' did not follow the mode", p.name));
+        check(p.tries == 2, std::format("tries {}", p.tries));
+        check(p.startRound == 4, std::format("start round {}", p.startRound));
+        return true;
+    });
+    add("custom: let it draw", settle(0.4));
+    shot("50_custom_preset");
+    phoneShot("50_custom_preset_phone");
+    add("custom: up to play", taps(SDL_SCANCODE_UP, 4));
+    add("custom: enter plays it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("custom: insert coin for a friendly, the edits on disk", [this, A] {
+        return !app_.presetsMenu().isOpen() && A().state() == ArcadeState::InsertCoin && A().friendly() && !app_.presets().empty() &&
+               app_.presets().at(app_.presets().size() - 1).startRound == 4;
+    }, 5);
+    add("custom: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("custom: one card on the vote", [A] { return A().state() == ArcadeState::Vote && A().vote().modes().size() == 1; }, 5);
+    add("custom: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("custom: a marathon from round 4 with two tries, no ghost", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Marathon && M()->config().startRound == 4 &&
+               M()->config().tries == 2 && !A().ghost();
+    }, 20);
+    waitFor("custom: a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("51_custom_match");
+    add("custom: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("custom: attract, the custom match dropped", [A] { return A().state() == ArcadeState::Attract && !A().friendly(); }, 5);
+
+    // ---- the world championship (docs/RULES.md "World championship"): five entrants set up with the
+    // keys, the heats drawn, the bracket, a heat played a little and left, then the champion's page.
+    add("championship: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("championship: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("championship: down to the championship", taps(SDL_SCANCODE_DOWN, 3));
+    waitFor("championship: the cursor is on it", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::Championship;
+    }, 5);
+    add("championship: enter opens the setup", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the setup, you and seven CPUs", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.isOpen() && m.page() == arcade::ChampionshipPage::Setup && m.entrants().size() == 8;
+    }, 5);
+    add("championship: left three times: five entrants", taps(SDL_SCANCODE_LEFT, 3));
+    add("championship: let it draw", settle(0.5));
+    shot("52_championship_setup");
+    add("championship: down to who plays", taps(SDL_SCANCODE_DOWN, 3));
+    add("championship: enter: who plays", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: five entrants in two columns", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.page() == arcade::ChampionshipPage::Entrants && m.entrants().size() == 5 && m.entrants()[0].human;
+    }, 5);
+    add("championship: down: the second entrant", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: right twice: an expert CPU", taps(SDL_SCANCODE_RIGHT, 2));
+    add("championship: let it draw", settle(0.5));
+    shot("52_championship_who");
+    add("championship: up and enter: P1's initials", taps(SDL_SCANCODE_UP, 1));
+    add("championship: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the initials page", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Name; }, 5);
+    add("championship: P becomes A (left 15 times)", taps(SDL_SCANCODE_LEFT, 15));
+    add("championship: enter: the second letter", taps(SDL_SCANCODE_RETURN, 1));
+    add("championship: down to done", taps(SDL_SCANCODE_DOWN, 2));
+    add("championship: let it draw", settle(0.4));
+    shot("52_championship_name");
+    add("championship: enter: done", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: P1 is now A1", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.page() == arcade::ChampionshipPage::Entrants && m.entrants()[0].name == "A1";
+    }, 5);
+    add("championship: back to the setup", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: the setup again", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Setup; }, 5);
+    add("championship: down: draw the heats", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: enter: draw", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: drawn, saved, the first heat up", [this, A] {
+        return A().championship().active() && app_.championshipMenu().page() == arcade::ChampionshipPage::Next &&
+               std::filesystem::exists(app_.paths_.championship());
+    }, 5);
+    add("championship: let it draw", settle(0.6));
+    shot("53_championship_next");
+    phoneShot("53_championship_next_phone");
+    add("championship: down: the bracket", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the bracket", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Bracket; }, 5);
+    add("championship: let it draw", settle(0.5));
+    shot("54_championship_bracket");
+    add("championship: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("championship: up: play the heat", taps(SDL_SCANCODE_UP, 1));
+    add("championship: enter: play", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the first heat is on", [this, A, M] {
+        return !app_.championshipMenu().isOpen() && A().state() == ArcadeState::Playing && A().championshipPlaying() && M() &&
+               !A().heatName(0).empty();
+    }, 10);
+    waitFor("championship: a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Oracle, P::Oracle, P::Oracle});
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("55_championship_heat");
+    add("championship: leave the heat", once([A] { A().quitMatch(); }));
+    waitFor("championship: back on the next heat, to be played again", [this, A] {
+        const auto& m = app_.championshipMenu();
+        return A().state() == ArcadeState::Attract && m.isOpen() && m.page() == arcade::ChampionshipPage::Next &&
+               m.message().find("played again") != std::string::npos && A().championship().heatIndex() == 0;
+    }, 10);
+    add("championship: every heat decided at once (test hook), the champion's page", once([this, A] {
+        arcade::Championship c = A().championship();
+        for (int guard = 0; guard < 16 && c.active(); ++guard) {
+            arcade::HeatResult r;
+            const arcade::Heat* h = c.currentHeat();
+            for (std::size_t i = 0; h && i < h->entrants.size(); ++i) {
+                r.stations[i].score = 1000 * static_cast<std::int64_t>(h->entrants.size() - i) + 37 * static_cast<std::int64_t>(guard);
+                r.stations[i].needles = 9 + static_cast<int>(i) + guard;
+                r.stations[i].knockedOut = i > 0;
+            }
+            r.winnerStation = 0;
+            c.recordHeat(r);
+        }
+        A().setChampionship(c);
+        app_.saveChampionship();
+        app_.openChampionship("the final is over");
+    }));
+    waitFor("championship: the champion", [this, A] {
+        return A().championship().finished() && app_.championshipMenu().page() == arcade::ChampionshipPage::Winner;
+    }, 5);
+    add("championship: let the confetti fall", settle(1.2));
+    shot("56_championship_winner");
+    phoneShot("56_championship_winner_phone");
+    add("championship: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: the extras again", [this] { return !app_.championshipMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
+    add("championship: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

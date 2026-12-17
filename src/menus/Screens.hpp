@@ -5,6 +5,9 @@
 
 #include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/ExtrasMenu.hpp"
+#include "arcade/ChampionshipMenu.hpp"
+#include "arcade/PresetsMenu.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
@@ -78,5 +81,12 @@ void drawPracticeSetup(const ScreenContext& ctx, const arcade::PracticeMenu& men
 // The Christmas advent calendar (screens/Advent.cpp): hits get one entry per door (index = its slot)
 // and one for the back button (index = -1).
 void drawAdventCalendar(const ScreenContext& ctx, const arcade::AdventMenu& menu, MenuHits& hits);
+// The extras (screens/Extras.cpp): a card of rows, the picked row's blurb below them.
+void drawExtras(const ScreenContext& ctx, const arcade::ExtrasMenu& menu, MenuHits& hits);
+// Custom match (screens/Extras.cpp): the presets, one preset's rules, its rings.
+void drawPresets(const ScreenContext& ctx, const arcade::PresetsMenu& menu, MenuHits& hits);
+// The world championship (screens/Championship.cpp): its setup, the card before each heat, the
+// bracket and the champion.
+void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

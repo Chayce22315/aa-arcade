@@ -55,6 +55,9 @@ public:
     // Sets every record the candidate beats; returns those, in RecordKind order. A first record needs a
     // meaningful value: a win, a score or round above zero, a rank above D.
     std::vector<RecordKind> submit(gameplay::ModeId mode, const RecordCandidate& c);
+    // Names a record that still stands at `value` and has no holder yet (initials shot after the
+    // match). False when it was beaten since, is named already, or the name cleans to nothing.
+    bool name(gameplay::ModeId mode, RecordKind kind, std::int64_t value, std::string_view holder);
     // A backup's records join these: the better of each (on a tie this side's holder stays).
     void merge(const Records& other);
     bool empty() const;

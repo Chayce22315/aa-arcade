@@ -27,6 +27,7 @@ const char* actionName(Action a) {
     case Action::Options: return "options";
     case Action::Pause: return "pause";
     case Action::Online: return "online";
+    case Action::Extras: return "extras";
     case Action::Count: break;
     }
     return "?";

@@ -50,6 +50,8 @@ public:
     // The Christmas advent calendar (docs/RULES.md "Christmas"): whether it can open now, and opening it.
     virtual bool adventAvailable() const { return false; }
     virtual void openAdvent() {}
+    // The extras (docs/RULES.md "Extras"): the games and pages outside the vote, from the title.
+    virtual void openExtras() {}
     virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack

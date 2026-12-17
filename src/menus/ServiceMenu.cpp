@@ -404,11 +404,16 @@ void ServiceMenu::build(PageId id) {
         // Online is free play on every cabinet: offered from the title and the insert coin screen.
         const auto st = host_.arcadeMachine().state();
         const bool online = st == arcade::ArcadeState::Attract || st == arcade::ArcadeState::InsertCoin;
-        if (online)
+        if (online) {
             items.push_back(actionItem("play online", [this] {
                 close(true);
                 host_.openOnline();
             }));
+            items.push_back(actionItem("extras", [this] {
+                close(true);
+                host_.openExtras();
+            }));
+        }
         auto preview = [this](MenuItem m) {
             auto inner = m.adjust;
             m.adjust = [this, inner](int d) {

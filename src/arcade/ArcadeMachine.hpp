@@ -7,15 +7,19 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "arcade/Bookkeeping.hpp"
+#include "arcade/Championship.hpp"
 #include "arcade/Credits.hpp"
 #include "arcade/Events.hpp"
 #include "arcade/Haptics.hpp"
 #include "arcade/HighScores.hpp"
 #include "audio/MusicSynth.hpp"
+#include "arcade/Presets.hpp"
 #include "arcade/Progress.hpp"
+#include "arcade/Records.hpp"
 #include "arcade/Replay.hpp"
 #include "arcade/InitialsEntry.hpp"
 #include "arcade/Practice.hpp"
@@ -40,7 +44,7 @@ enum class VotePhase { Voting, Spin, Intro };
 enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats, Holidays };
 // A one-player match outside the coin game: the level editor's test play, practice mode, or a door of
 // the Christmas advent calendar.
-enum class SoloSession { None, TestPlay, Practice, Advent };
+enum class SoloSession { None, TestPlay, Practice, Advent, Championship };
 
 struct StationButtons {
     int firePresses = 0;
@@ -59,9 +63,9 @@ struct ArcadeInput {
 };
 
 // SaveAppearance: settings().appearance changed in the machine; save it. RollCredits: the last spin was
-// cleared for the first time; the app shows the end credits.
+// cleared for the first time; the app shows the end credits. SaveRecords: records() changed.
 enum class ArcadeEventType { Sound, SaveBookkeeping, SaveHighScores, MatchStarted, MatchEnded, JoinRefused, Haptic, SaveProgress, SaveReplay,
-                             SaveAppearance, RollCredits };
+                             SaveAppearance, RollCredits, SaveRecords, SaveChampionship };
 
 struct ArcadeEvent {
     ArcadeEventType type = ArcadeEventType::Sound;
@@ -253,14 +257,40 @@ public:
         bool played = false;    // at least one attempt finished (false: left before the first ended)
     };
     std::optional<AdventResult> takeAdventEnded();
+
+    // The world championship (docs/RULES.md "World championship"): the tournament in progress, saved to
+    // championship.ini on SaveChampionship. Free play only: the app's championship screen sets it up and
+    // plays each heat from the attract screen; a heat's end brings that screen back (takeHeatEnded).
+    const Championship& championship() const { return championship_; }
+    void setChampionship(Championship c) { championship_ = std::move(c); }
+    bool startChampionship(std::vector<Entrant> entrants, gameplay::ModeId heatMode, std::optional<MatchPreset> preset);
+    bool playChampionshipHeat();
+    bool championshipPlaying() const { return session_ == SoloSession::Championship; }
+    void abandonChampionship();
+    // The entrant at a station in the heat under way ("" outside a heat or for an empty station).
+    std::string_view heatName(int station) const;
+    struct HeatEnded {
+        bool recorded = false; // false: left from the pause menu; the heat is played again
+        int winner = -1;       // the entrant who went through
+        std::string heat;      // the heat's label ("round 1  heat 2 of 4", "final")
+    };
+    std::optional<HeatEnded> takeHeatEnded();
     // Toasts keep turning while a screen outside the attract loop is up (the advent calendar).
     void tickToasts(double dt);
     const Progress& progress() const { return progress_; }
     Progress& progress() { return progress_; }
+    // The cabinet's personal records per mode (records.ini), and the ones each station set this match.
+    const Records& records() const { return records_; }
+    void setRecords(Records r) { records_ = std::move(r); }
+    std::vector<RecordKind> newRecords(int station) const;
+    // The boss rush just played: 0 not cleared, 1 all ten bosses beaten, 2 beaten for the first time
+    // (the obsidian needles and the boss slayer look are unlocked).
+    int bossRushCleared() const { return bossRushCleared_; }
     // The achievement a station just earned, shown in its column for a few seconds.
     struct Toast {
         Achievement achievement = Achievement::FirstPin;
         double timeLeft = 0.0;
+        Tier tier = Tier::Bronze; // above bronze: a harder medal for an achievement already earned
     };
     const std::optional<Toast>& toast(int station) const { return toasts_[static_cast<std::size_t>(station)]; }
     int toastsQueued(int station) const { return static_cast<int>(toastQueue_[static_cast<std::size_t>(station)].size()); }
@@ -321,6 +351,24 @@ public:
     struct ExtraGame {
         gameplay::ModeId mode = gameplay::ModeId::Infinite;
         bool finale = false; // the last spin: the gauntlet on the built-in finale pack
+        // A custom match (docs/RULES.md "Custom matches"): the preset's mode and rules, free play only.
+        // It is a friendly: no high scores, records, record games, ghost, achievements or stats.
+        std::optional<MatchPreset> preset;
+        static ExtraGame of(gameplay::ModeId m) {
+            ExtraGame g;
+            g.mode = m;
+            return g;
+        }
+        static ExtraGame lastSpin() {
+            ExtraGame g;
+            g.finale = true;
+            return g;
+        }
+        static ExtraGame custom(MatchPreset p) {
+            ExtraGame g;
+            g.preset = std::move(p);
+            return g;
+        }
         bool operator==(const ExtraGame&) const = default;
     };
     // From the attract or press start screen; false anywhere else (or the last spin without its pack).
@@ -328,6 +376,7 @@ public:
     const std::optional<ExtraGame>& extraGame() const { return extra_; }
     bool finaleAvailable() const { return finaleLevels_.size() > 0; }
     bool finalePlaying() const { return extra_ && extra_->finale; } // the extra game is the last spin
+    bool friendly() const { return extra_ && extra_->preset.has_value(); } // a custom match
     const gameplay::LevelPack& finalePack() const { return finaleLevels_.pack(); }
     // The modes the next vote offers: the extra game's alone, else the enabled vote modes.
     std::vector<gameplay::ModeId> voteModes() const;
@@ -388,7 +437,7 @@ private:
     gameplay::MatchConfig matchConfig(bool demo, gameplay::ModeId mode);
     void startMatchWith(gameplay::ModeId mode, const std::optional<players::Lineup>& keep);
     void tickRematch(const ArcadeInput& input);
-    void startGhost();
+    void startGhost(const gameplay::MatchConfig& planned);
     void tickGhost();
 
     config::Settings settings_;
@@ -440,10 +489,26 @@ private:
     std::string matchDate_;                              // the station whose name the kept replay carries
     void maybeKeepReplay();
     std::array<std::optional<Toast>, gameplay::kMaxStations> toasts_{};
-    std::array<std::vector<Achievement>, gameplay::kMaxStations> toastQueue_{};
+    struct QueuedToast {
+        Achievement achievement = Achievement::FirstPin;
+        Tier tier = Tier::Bronze;
+    };
+    std::array<std::vector<QueuedToast>, gameplay::kMaxStations> toastQueue_{};
     std::array<int, gameplay::kMaxStations> spindles_{}; // SPINDLE ranks reached this match (purple patch)
+    std::array<int, gameplay::kMaxStations> launches_{}; // needles launched this match
+    std::array<std::array<int, kRingKindCount>, gameplay::kMaxStations> ringsTaken_{}; // rings taken this match, per kind
+    Records records_;
+    int bossRushCleared_ = 0;
+    struct PendingRecord {
+        gameplay::ModeId mode = gameplay::ModeId::Battle;
+        RecordKind kind = RecordKind::HighestScore;
+        std::int64_t value = 0;
+    };
+    std::array<std::vector<PendingRecord>, gameplay::kMaxStations> newRecords_{}; // set this match, named once initials are in
     bool christmasActive_ = false;
     StationProgress stationProgress(int station) const;
+    void submitRecords(int station, const StationProgress& sp);
+    void nameRecords(int station, std::string_view name);
     void earned(int station, const std::vector<Achievement>& list);
     void updateProgress();
     std::array<std::optional<InitialsEntry>, gameplay::kMaxStations> entries_{};
@@ -494,6 +559,13 @@ private:
     } advent_;
     std::uint32_t adventSeed_ = 1;
     std::optional<AdventResult> adventEnded_;
+    Championship championship_;
+    std::array<int, gameplay::kMaxStations> heatEntrant_{-1, -1, -1, -1}; // the entrant at each station
+    std::array<int, gameplay::kMaxStations> heatNeedles_{};
+    std::optional<HeatEnded> heatEnded_;
+    void beginHeat();
+    void heatMatchOver();
+    void finishHeat(std::optional<HeatEnded> ended);
     void beginAdventAttempt();
     void adventMatchOver();
     void finishAdvent();

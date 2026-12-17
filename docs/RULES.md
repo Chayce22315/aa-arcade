@@ -373,6 +373,66 @@ A free game for learning rounds: no credit is used and nothing is counted.
 - Nothing is recorded: no bookkeeping, high scores, replays, achievements, standings or Game Center
   scores.
 
+## Extras
+
+Games outside the vote, and the pages that remember what the cabinet has seen.
+
+- **Opening them:** X on the attract or press start screen (`[Keys.System] extras`), the *extras*
+  row on a phone's gear page, or a gamepad's back button held for a second (a tap is still *online*).
+- **Infinite arcade:** no last round. A boss every 5 rounds, worth double; the script's own ramp up to
+  round 25, then 4 % faster every round. It goes on until everyone is out. Its own score table
+  (`infinite`), record game, ghost and records.
+- **Boss rush:** ten boss rounds in a row, each 6 % faster than the one before; tries carry over from
+  round to round. Beating all ten unlocks the *obsidian* needles and the *boss slayer* look (embers
+  round the circle). Its own table (`bossrush`).
+- **The last spin:** the built-in finale pack, ten levels that use everything spindle has, ending on a
+  boss, played as a gauntlet with its own table (`lastspin`). The first clear rolls the credits.
+- These three wait on press start like any game (a credit each on a coin cabinet) and their vote has
+  one card.
+
+### Custom matches
+
+- **Presets:** up to 8 saved sets of rules: the mode (any vote mode but daily), tries (1-9), round
+  time (10-300 s), start round (1-50), circle speed and needle speed (50-200 %), the fire meter, boss
+  rounds, and which rings can turn up. Saved in `presets.ini` as they are edited.
+- A new preset is named after its mode ("battle", "battle 2") and its name follows the mode while it
+  is still that automatic name.
+- **Share codes:** *share code* copies the preset as an `SPP1-` code (and opens the share sheet on a
+  phone); *paste a code* on another cabinet adds it. A clash of names gets a number.
+- **Playing one** (free play only): *play* goes to press start with the preset's rules and no vote.
+  A custom match is a *friendly*: no high scores, records, record games, ghost, achievements or
+  statistics. A rematch is the same custom match.
+
+### World championship
+
+An offline knock-out tournament for 2 to 16 entrants on one cabinet (free play only).
+
+- **The setup:** how many entrants, the heat mode (any vote mode but teams, gauntlet and daily), the
+  rules (the cabinet's, or a preset whose mode is allowed: its mode is the heat mode), and who plays:
+  each entrant is a player, by three initials, or a CPU (easy to expert) with its own name.
+- **Heats:** each round splits the field into `ceil(n / 4)` heats of balanced sizes (differing by at
+  most one), drawn at random. Each heat is one match; its winner goes through (the match's winner,
+  else the best score, then the lower station). The last heat is the final and its winner is the
+  champion. 2-4 entrants play one heat; 5-16 play two rounds.
+- **Before each heat** a card says who sits at which station: pass the cabinet. Players play with
+  their station's buttons; CPUs play themselves. The lanes carry the entrants' names.
+- **A heat left from the pause menu** is played again; *restart* starts it over.
+- **The bracket** shows every round, each heat and its winner, and the heat up next.
+- **The champion** gets the cup, a spotlight and confetti (no confetti with reduce flashes), and the
+  championship's numbers for everyone: heats won, needles, times knocked out and best heat score.
+- A championship in progress is saved in `championship.ini` and survives a restart; *abandon* (asked
+  twice) or *new championship* forgets it. Heats count only in the championship: no high scores,
+  records, achievements or statistics.
+
+### Rematch and the ghost
+
+- **Rematch:** for 10 s after a local match's results come up, the humans who played press start at
+  their stations (a credit each unless free play) to play it again: the same mode, settings and CPUs,
+  no vote. Online rooms keep their own rematch.
+- **Ghost of your best** (`[Arcade] ghost`, on by default): starting a mode alone that has a record
+  game set by one human, with the same settings, races that record live, see-through, in a free
+  column, on the same levels. Not in custom matches, practice or online.
+
 ## Online
 
 Up to four players, each on their own device, play one match in a room with a six-letter code

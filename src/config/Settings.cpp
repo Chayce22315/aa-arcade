@@ -43,7 +43,8 @@ constexpr Choice<render::ThemeId> kThemeChoices[] = {
 constexpr Choice<render::NeedleSkin> kNeedleSkinChoices[] = {{"classic", render::NeedleSkin::Classic},
                                                              {"neon", render::NeedleSkin::Neon},
                                                              {"candy_cane", render::NeedleSkin::CandyCane},
-                                                             {"gold", render::NeedleSkin::Gold}};
+                                                             {"gold", render::NeedleSkin::Gold},
+                                                             {"obsidian", render::NeedleSkin::Obsidian}};
 constexpr Choice<EventSwitch> kEventChoices[] = {{"auto", EventSwitch::Auto}, {"on", EventSwitch::On}, {"off", EventSwitch::Off}};
 constexpr Choice<LogLevelSetting> kLogLevelChoices[] = {{"error", LogLevelSetting::Error},
                                                         {"warn", LogLevelSetting::Warn},
@@ -179,6 +180,7 @@ void visitAll(Settings& s, V& v) {
     v.text("menu_back", s.systemKeys.menuBack, false, "");
     v.text("pause", s.systemKeys.pause, false, "opens the pause menu (solo, practice, free play)");
     v.text("online", s.systemKeys.online, false, "opens online play from the attract screen");
+    v.text("extras", s.systemKeys.extras, false, "opens the extras from the attract screen (a gamepad: hold back a second)");
 
     v.section("Input", "Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftshoulder, ...).");
     v.choice("assignment", s.input.assignment, choices(kAssignmentChoices),

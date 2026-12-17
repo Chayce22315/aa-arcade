@@ -1,6 +1,7 @@
 // Cabinet flow: attract -> coin -> join -> match -> game over -> attract, with bots and humans.
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -596,7 +597,7 @@ config::Settings freePlay(int bots) {
 TEST_CASE(arcade_extra_game_waits_on_press_start_and_votes_its_one_card) {
     gameplay::LevelScript levels;
     ArcadeMachine m(freePlay(0), levels, factory(), {}, 1);
-    CHECK(m.chooseExtra({gameplay::ModeId::Infinite}));
+    CHECK(m.chooseExtra(ArcadeMachine::ExtraGame::of(gameplay::ModeId::Infinite)));
     CHECK(m.state() == ArcadeState::InsertCoin);
     REQUIRE(m.extraGame().has_value());
     m.tick(startAt(0));
@@ -609,7 +610,7 @@ TEST_CASE(arcade_extra_game_waits_on_press_start_and_votes_its_one_card) {
     CHECK(m.currentMode() == gameplay::ModeId::Infinite);
     CHECK_EQ(m.scoreTable(), std::string_view("infinite"));
     CHECK(m.match()->mode().bossEvery == gameplay::kInfiniteBossEvery);
-    CHECK(!m.chooseExtra({gameplay::ModeId::BossRush})); // not in the middle of a game
+    CHECK(!m.chooseExtra(ArcadeMachine::ExtraGame::of(gameplay::ModeId::BossRush))); // not in the middle of a game
     m.quitMatch();
     CHECK(m.state() == ArcadeState::Attract);
     CHECK(!m.extraGame().has_value()); // the attract loop drops it
@@ -621,7 +622,7 @@ TEST_CASE(arcade_last_spin_plays_the_finale_pack_in_its_own_table) {
     ArcadeMachine m(freePlay(0), levels, factory(), {}, 1);
     REQUIRE(m.finaleAvailable());
     CHECK_EQ(m.finalePack().levels.size(), std::size_t{10});
-    CHECK(m.chooseExtra({gameplay::ModeId::Infinite, true}));
+    CHECK(m.chooseExtra(ArcadeMachine::ExtraGame::lastSpin()));
     REQUIRE(m.extraGame().has_value());
     CHECK(m.extraGame()->mode == gameplay::ModeId::Gauntlet); // the finale is a gauntlet, whatever was asked
     m.tick(startAt(0));
@@ -740,6 +741,17 @@ TEST_CASE(arcade_ghost_races_the_record_game_in_a_free_column) {
     while (again.tickCount() < m.ghost()->tickCount()) again.tick(player.presses(again.tickCount()));
     CHECK_EQ(again.participant(1)->score + again.field(1).placed(), m.ghost()->participant(1)->score + m.ghost()->field(1).placed());
 
+    // Other settings than the record's (a later start round): no ghost, the operator's settings stand.
+    m.quitMatch();
+    config::Settings later = s;
+    later.gameplay.startRound = 5;
+    m.applySettings(later);
+    m.tick(startAt(0));
+    voteBattleAndPlay(m, {0});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.ghost() == nullptr);
+    CHECK_EQ(m.match()->config().startRound, 5);
+
     // Off: no ghost.
     m.quitMatch();
     s.arcade.ghost = false;
@@ -748,4 +760,146 @@ TEST_CASE(arcade_ghost_races_the_record_game_in_a_free_column) {
     voteBattleAndPlay(m, {0});
     REQUIRE(m.state() == ArcadeState::Playing);
     CHECK(m.ghost() == nullptr);
+}
+
+TEST_CASE(arcade_records_come_from_a_finished_match_and_take_the_initials) {
+    gameplay::LevelScript levels;
+    ArcadeMachine m(freePlay(1), levels, factory(), {}, 9);
+    m.tick(startAt(0));
+    voteBattleAndPlay(m, {0});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    // P1 fires twice a second until the match is over: needles, a score, a few rounds.
+    for (int i = 0; i < 600 * kSecond && m.state() == ArcadeState::Playing; ++i) {
+        ArcadeInput in;
+        in.stations[0].firePresses = i % (kSecond / 2) == 0 ? 1 : 0;
+        m.tick(in);
+    }
+    REQUIRE((m.state() == ArcadeState::Initials || m.state() == ArcadeState::GameOver));
+    const std::vector<arcade::RecordKind> kinds = m.newRecords(0);
+    REQUIRE(!kinds.empty());
+    CHECK(m.newRecords(1).empty()); // the CPU sets none
+    const arcade::RecordEntry& survival = m.records().get(gameplay::ModeId::Battle, arcade::RecordKind::LongestSurvival);
+    CHECK(survival.set && survival.value >= 1);
+    bool saved = false;
+    for (const auto& e : m.takeEvents()) saved |= e.type == arcade::ArcadeEventType::SaveRecords;
+    CHECK(saved);
+    // The initials shot for the high score name the records too.
+    const bool entering = m.state() == ArcadeState::Initials;
+    for (int i = 0; i < 60 * kSecond && m.state() == ArcadeState::Initials; ++i) {
+        ArcadeInput in;
+        in.stations[0].startPressed = i % 40 == 0;
+        m.tick(in);
+    }
+    if (entering) {
+        CHECK(!survival.name.empty());
+        CHECK_EQ(survival.name, m.highScores().tables("battle").allTime.rows().front().name);
+    }
+}
+
+
+TEST_CASE(arcade_custom_match_plays_the_preset_as_a_friendly) {
+    gameplay::LevelScript levels;
+    ArcadeMachine coins(testSettings(), levels, factory(), {}, 9);
+    arcade::MatchPreset p;
+    p.name = "slow and long";
+    p.mode = gameplay::ModeId::Battle;
+    p.tries = 2;
+    p.roundSeconds = 90;
+    p.startRound = 4;
+    p.speed = 0.6;
+    p.rings.clear();
+    p.fireMeter = false;
+    CHECK(!coins.chooseExtra(ArcadeMachine::ExtraGame::custom(p))); // free play only
+    arcade::MatchPreset daily = p;
+    daily.mode = gameplay::ModeId::Daily;
+    ArcadeMachine m(freePlay(1), levels, factory(), {}, 9);
+    CHECK(!m.chooseExtra(ArcadeMachine::ExtraGame::custom(daily)));
+    REQUIRE(m.chooseExtra(ArcadeMachine::ExtraGame::custom(p)));
+    CHECK(m.friendly());
+    m.tick(startAt(0));
+    REQUIRE(m.state() == ArcadeState::Vote);
+    REQUIRE(m.vote().modes().size() == 1);
+    m.tick(startAt(0));
+    for (int i = 0; i < 10 * kSecond && m.state() == ArcadeState::Vote; ++i) m.tick({});
+    REQUIRE(m.state() == ArcadeState::Playing);
+    REQUIRE(m.match() != nullptr);
+    const gameplay::MatchConfig& c = m.match()->config();
+    CHECK_EQ(c.tries, 2);
+    CHECK_EQ(c.startRound, 4);
+    CHECK(c.powerups.empty());
+    CHECK(!c.fireMeter);
+    CHECK(std::abs(c.rotationScale - 0.6) < 1e-9);
+    // Play it out: no table, no records, no achievements or stats.
+    const auto statsBefore = m.progress().stats();
+    for (int i = 0; i < 900 * kSecond && m.state() == ArcadeState::Playing; ++i) {
+        ArcadeInput in;
+        in.stations[0].firePresses = i % (kSecond / 2) == 0 ? 1 : 0;
+        m.tick(in);
+    }
+    CHECK(m.state() == ArcadeState::GameOver); // no initials to shoot
+    CHECK(m.newRecords(0).empty());
+    CHECK(m.highScores().tables("battle").allTime.rows().empty());
+    CHECK_EQ(m.progress().stats().matches, statsBefore.matches);
+    for (const auto& e : m.takeEvents()) {
+        CHECK(e.type != arcade::ArcadeEventType::SaveRecords);
+        CHECK(e.type != arcade::ArcadeEventType::SaveReplay);
+    }
+    // A rematch is the same custom match.
+    REQUIRE(m.rematchOpen());
+    m.tick(startAt(0));
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.friendly());
+    CHECK_EQ(m.match()->config().startRound, 4);
+}
+
+TEST_CASE(arcade_championship_plays_each_heat_and_crowns_a_champion) {
+    gameplay::LevelScript levels;
+    std::vector<arcade::Entrant> entrants;
+    for (int i = 0; i < 5; ++i) { // two heats (3 and 2), then a final of two
+        arcade::Entrant e;
+        e.name = std::string(1, static_cast<char>('A' + i));
+        e.skill = config::Difficulty::Expert;
+        entrants.push_back(e);
+    }
+    ArcadeMachine coins(testSettings(), levels, factory(), {}, 3);
+    CHECK(!coins.startChampionship(entrants, gameplay::ModeId::Battle, std::nullopt)); // free play only
+    ArcadeMachine m(freePlay(0), levels, factory(), {}, 3);
+    CHECK(!m.startChampionship(entrants, gameplay::ModeId::Teams, std::nullopt));
+    REQUIRE(m.startChampionship(entrants, gameplay::ModeId::Battle, std::nullopt));
+    bool saved = false;
+    for (const auto& e : m.takeEvents()) saved |= e.type == arcade::ArcadeEventType::SaveChampionship;
+    CHECK(saved);
+    CHECK_EQ(m.championship().totalRounds(), 2);
+    // A heat left from the pause menu is played again.
+    REQUIRE(m.playChampionshipHeat());
+    REQUIRE(m.state() == ArcadeState::Playing);
+    CHECK(m.championshipPlaying());
+    const arcade::Heat first = *m.championship().currentHeat();
+    CHECK_EQ(m.lineup().bots, static_cast<int>(first.entrants.size()));
+    CHECK_EQ(m.heatName(0), std::string_view(m.championship().entrants()[static_cast<std::size_t>(first.entrants[0])].name));
+    CHECK_EQ(m.match()->config().seed, m.championship().heatSeed());
+    m.quitMatch();
+    CHECK(m.state() == ArcadeState::Attract);
+    auto left = m.takeHeatEnded();
+    REQUIRE(left.has_value());
+    CHECK(!left->recorded);
+    CHECK_EQ(m.championship().heatIndex(), 0);
+    // Every heat played out by the CPUs.
+    for (int heat = 0; heat < 3; ++heat) {
+        REQUIRE(m.playChampionshipHeat());
+        for (int i = 0; i < 900 * kSecond && m.state() == ArcadeState::Playing; ++i) m.tick({});
+        REQUIRE(m.state() == ArcadeState::Attract);
+        auto ended = m.takeHeatEnded();
+        REQUIRE(ended.has_value());
+        CHECK(ended->recorded);
+        CHECK(ended->winner >= 0);
+        CHECK(!ended->heat.empty());
+    }
+    REQUIRE(m.championship().finished());
+    REQUIRE(m.championship().champion().has_value());
+    CHECK(!m.playChampionshipHeat());
+    // Heats are the championship's own: nothing goes into the cabinet's tables.
+    CHECK(m.highScores().tables("battle").allTime.rows().empty());
+    m.abandonChampionship();
+    CHECK(!m.championship().started());
 }

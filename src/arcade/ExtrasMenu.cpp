@@ -13,7 +13,6 @@ std::string_view extrasRowName(ExtrasRow row) {
     case ExtrasRow::Finale: return "the last spin";
     case ExtrasRow::Championship: return "world championship";
     case ExtrasRow::CustomMatch: return "custom match";
-    case ExtrasRow::Presets: return "match presets";
     case ExtrasRow::Watch: return "watch";
     case ExtrasRow::Records: return "records";
     case ExtrasRow::Statistics: return "statistics";
@@ -32,8 +31,7 @@ std::string_view extrasRowBlurb(ExtrasRow row) {
     case ExtrasRow::BossRush: return "ten bosses in a row, each one faster - your tries carry over";
     case ExtrasRow::Finale: return "ten levels from everything spindle had, and one last boss";
     case ExtrasRow::Championship: return "2 to 16 players in heats of four - the winners go through to the final";
-    case ExtrasRow::CustomMatch: return "a match on one of your presets - no vote";
-    case ExtrasRow::Presets: return "save up to 8 match setups, and share them as codes";
+    case ExtrasRow::CustomMatch: return "your own rules, saved as up to 8 presets and shared as codes - no vote";
     case ExtrasRow::Watch: return "a CPU exhibition, a saved record game, or an online room by its code";
     case ExtrasRow::Records: return "the cabinet's best in every mode";
     case ExtrasRow::Statistics: return "everything this cabinet has counted";

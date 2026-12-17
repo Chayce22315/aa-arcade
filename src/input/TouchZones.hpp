@@ -37,6 +37,8 @@ struct TouchHit {
 inline constexpr float kServiceCornerWidth = 0.07f;
 inline constexpr float kServiceCornerHeight = 0.12f;
 inline constexpr double kServiceHoldSeconds = 3.0;
+// A gamepad's back / select held this long opens the extras instead of online play.
+inline constexpr double kExtrasHoldSeconds = 1.0;
 bool inServiceCorner(float nx, float ny);
 // The top-right corner: the gear (attract) and the pause button (solo match) on phones.
 inline constexpr float kButtonCornerWidth = 0.09f;

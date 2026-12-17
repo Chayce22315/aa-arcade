@@ -94,7 +94,8 @@ bool lookOn(const ScreenContext& c, arcade::Look look);
 Color fireColor(const ScreenContext& c);
 Color fireHotColor(const ScreenContext& c);
 void decorativeCircle(const ScreenContext& c, Vec2 centre, float scale, double t);
-void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col);
+// title: replaces "P1".."P4" (the ghost's lane says "ghost").
+void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col, std::string_view title = {});
 void drawStationStatus(const ScreenContext& c, int s, std::string_view text, Color col, float cap = 30);
 // A stroke-drawn crown; `base` is the middle of its band, `size` its width in screen pixels. During the
 // Christmas event it wears a Santa hat.
@@ -130,6 +131,7 @@ void drawVote(const ScreenContext& c);                                          
 void drawInitialsState(const ScreenContext& c);                                     // Results.cpp
 void drawGameOver(const ScreenContext& c);
 void drawRematch(const ScreenContext& c);
+void drawNewRecords(const ScreenContext& c);
 void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the new screen
 void drawDisconnectOverlay(const ScreenContext& c);
 void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle
@@ -138,6 +140,8 @@ void drawAdventPanel(const ScreenContext& c);                                   
 // Pause.cpp: a card (dark glass, a thin rim, an accent line along the top), and a touch menu's rows in
 // it, sliding in `slide` seconds after the page appeared. Fills hits; returns the y under the last row.
 void drawCard(const ScreenContext& c, const Rect& r, Color accent);
+// A medal tier's metal: bronze, silver, gold, platinum (None draws as bronze).
+Color tierColor(arcade::Tier t);
 float menuRowHeight(const ScreenContext& c);
 float menuRowsHeight(const ScreenContext& c, const MenuPage& page, float rowH);
 float drawMenuRows(const ScreenContext& c, const MenuPage& page, float x, float w, float y, float rowH, double slide, MenuHits& hits);
