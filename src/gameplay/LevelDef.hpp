@@ -18,6 +18,7 @@ struct LevelDef {
     RotationProgram rotation;    // before Gameplay.rotation_speed_scale is applied
     std::vector<Pickup> pickups; // powerup rings on the circle (relative angles)
     int junk = 0;                // sabotage: the last `junk` prepins were sent by rivals (one station only)
+    bool boss = false;           // a level pack's boss level: plays as a boss round (the match reads it via bossLevelAt)
 };
 
 struct LevelLimits {
@@ -52,6 +53,9 @@ public:
     // A boss round (docs/RULES.md "Boss rounds"), when the provider has one; nullopt = play an ordinary
     // round instead (it still scores double).
     virtual std::optional<LevelDef> bossLevel(int /*round*/, std::uint32_t /*seed*/) { return std::nullopt; }
+    // True when the provider's own level for this round is a boss level (a level pack's `boss = yes`),
+    // whatever the mode's boss rounds say.
+    virtual bool bossLevelAt(int /*round*/) const { return false; }
 };
 
 } // namespace spindle::gameplay

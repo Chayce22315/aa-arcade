@@ -15,7 +15,7 @@
 namespace spindle::arcade {
 namespace {
 
-constexpr std::array<std::string_view, 6> kCases = {"battle", "teams", "chaos", "bounty", "boss", "gauntlet"};
+constexpr std::array<std::string_view, 8> kCases = {"battle", "teams", "chaos", "bounty", "boss", "gauntlet", "infinite", "bossrush"};
 constexpr std::string_view kGoldenPath = "determinism/golden.txt";
 // A runaway replay (a damaged end tick) stops here instead of running for hours.
 constexpr std::uint64_t kMaxGateTicks = 30ull * 60ull * 240ull;

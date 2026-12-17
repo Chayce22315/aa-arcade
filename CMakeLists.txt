@@ -207,6 +207,7 @@ set(SPINDLE_EMBEDDED_FILES
   art/flame.png
   packs/starter.pack
   packs/advent.pack
+  packs/finale.pack
   music/title.song
   music/lobby.song
   music/match_a.song
@@ -224,6 +225,8 @@ set(SPINDLE_EMBEDDED_FILES
   determinism/bounty.replay
   determinism/boss.replay
   determinism/gauntlet.replay
+  determinism/infinite.replay
+  determinism/bossrush.replay
   determinism/golden.txt
   certs/cacert.pem)
 spindle_embed_files(
