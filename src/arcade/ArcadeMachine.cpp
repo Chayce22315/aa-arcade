@@ -925,6 +925,14 @@ StationProgress ArcadeMachine::stationProgress(int station) const {
     for (int s = 0; s < gameplay::kMaxStations; ++s) players += cur->participant(s) ? 1 : 0;
     const gameplay::ModeRules rules = gameplay::modeRules(currentMode_);
     sp.flawless = sp.won && players >= 2 && rules.knockouts && !rules.teams && p->tries >= cur->config().tries;
+    // 1.3 statistics. Launches and rings per kind are not kept per match by the core (only the totals
+    // above), so needlesFired and ringsByKind stay 0 here.
+    sp.knockedOut = p->eliminated;
+    sp.seconds = static_cast<double>(p->eliminated ? p->eliminatedTick : cur->tickCount()) * gameplay::geom::kTickSeconds;
+    sp.bestCombo = p->bestCombo;
+    // The style meter keeps no peak: a SPINDLE rank reached this match, else the rank it holds now.
+    sp.bestRank = sp.spindles > 0 ? static_cast<int>(gameplay::style::Rank::Spindle) : static_cast<int>(p->style.rank());
+    sp.date = matchDate_;
     return sp;
 }
 

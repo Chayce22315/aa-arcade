@@ -41,7 +41,7 @@ std::optional<ScoreSubmission> scoreSubmission(const arcade::MatchResult& result
 
 std::vector<arcade::Achievement> AchievementSync::take(const arcade::Progress& progress) {
     std::vector<arcade::Achievement> out;
-    for (std::size_t i = 0; i < arcade::kAchievementCount; ++i) {
+    for (std::size_t i = 0; i < arcade::kGameCenterAchievementCount; ++i) {
         const auto a = static_cast<arcade::Achievement>(i);
         if (reported_[i] || !progress.earned(a)) continue;
         reported_[i] = true;
