@@ -129,6 +129,7 @@ void drawInsertCoin(const ScreenContext& c);
 void drawVote(const ScreenContext& c);                                              // Lobby.cpp
 void drawInitialsState(const ScreenContext& c);                                     // Results.cpp
 void drawGameOver(const ScreenContext& c);
+void drawRematch(const ScreenContext& c);
 void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the new screen
 void drawDisconnectOverlay(const ScreenContext& c);
 void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle

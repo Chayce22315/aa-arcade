@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <string>
 
@@ -132,6 +133,23 @@ void drawGameOver(const ScreenContext& c) {
                 const std::string shown = arcade::formatDailyCode(*code);
                 c.r.text(shown, {x, col.y + px(c, 676)}, fitCap(shown, col.w - px(c, 30), capPx(c, 20)), colors::kWhite, Align::Center);
             }
+    }
+}
+
+// Rematch: the humans who played press start again within the time to play it again at once.
+void drawRematch(const ScreenContext& c) {
+    const auto& a = c.arcade;
+    if (!a.rematchOpen()) return;
+    const float cx = midX(c);
+    c.r.fillRect({0, areaY(c, 930), c.layout.width, px(c, 120)}, colors::kBlack.withAlpha(0.8f));
+    const int left = static_cast<int>(std::ceil(a.rematchTimeLeft()));
+    textAt(c, std::format("rematch?  {}", left), cx, areaY(c, 944), 30, kGold);
+    if (blink(c.time)) textAt(c, std::string(startPrompt(c)) + "  at your station", cx, areaY(c, 994), 18, colors::kWhite);
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        if (!a.rematchWanted(s)) continue;
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+        const bool in = a.rematchIn(s);
+        textAt(c, in ? "in!" : "?", col.x + col.w * 0.5f, areaY(c, 880), 26, in ? kGold : colors::kDim);
     }
 }
 

@@ -33,8 +33,12 @@ void drawModeBanner(const ScreenContext& c, const gameplay::Match& m, bool demo)
     case gameplay::ModeId::OneShot: line += "  one try"; break;
     case gameplay::ModeId::Bounty: line += std::format("  first to {},{:03}", mode.target / 1000, mode.target % 1000); break;
     case gameplay::ModeId::Gauntlet: line += std::format("  stage {} of {}", std::min(m.round(), mode.target), mode.target); break;
+    case gameplay::ModeId::Infinite: line += std::format("  round {}", m.round()); break;
+    case gameplay::ModeId::BossRush: line += std::format("  boss {} of {}", std::min(m.round(), mode.target), mode.target); break;
     default: break;
     }
+    if (!demo && mode.levelPack && c.arcade.extraGame() && c.arcade.extraGame()->finale)
+        line = std::format("the last spin  stage {} of {}", std::min(m.round(), mode.target), mode.target);
     if (demo) line = (c.arcade.showingReplay() ? "replay  " : "demo  ") + line;
     if (m.suddenDeath()) line = "sudden death";
     if (m.phase() == gameplay::MatchPhase::Ready) {
@@ -540,6 +544,32 @@ static void drawSpindleLane(const ScreenContext& c, const gameplay::Match& m, in
     c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.28f * fade));
 }
 
+// Ghost of your best: the record game's lane, drawn into the free column it was given and laid over the
+// screen see-through. A copy of the layout puts the record holder's station in that column.
+static void drawGhostLane(const ScreenContext& c) {
+    const gameplay::Match* g = c.arcade.ghost();
+    const int gs = c.arcade.ghostStation(), at = c.arcade.ghostColumn();
+    if (!g || gs < 0 || gs >= gameplay::kMaxStations || at < 0 || at >= gameplay::kMaxStations || !g->participant(gs)) return;
+    render::ScreenLayout layout = c.layout;
+    layout.columns[static_cast<std::size_t>(gs)] = c.layout.columns[static_cast<std::size_t>(at)];
+    layout.circleCenter[static_cast<std::size_t>(gs)] = c.layout.circleCenter[static_cast<std::size_t>(at)];
+    const ScreenContext gc{c.r, layout, c.arcade, c.time, c.subTick, c.exitHold, c.exitHoldLimit, c.flame, c.touchUi, nullptr, nullptr};
+    const Rect& col = c.layout.columns[static_cast<std::size_t>(at)];
+    constexpr Color kGhost{0.78f, 0.86f, 1.0f, 0.45f};
+    const int w = std::max(8, static_cast<int>(std::ceil(col.w))), h = std::max(8, static_cast<int>(std::ceil(col.h)));
+    if (c.r.beginLayer(at, w, h, true)) {
+        c.r.pushTransform(1.0f, {-col.x, -col.y});
+        drawLane(gc, *g, gs, true);
+        c.r.popTransform();
+        if (SDL_Texture* t = c.r.endLayer()) c.r.gradientQuad(t, col, kGhost, kGhost.withAlpha(0.3f));
+    } else {
+        drawLane(gc, *g, gs, true); // no render targets: the lane as it is, under the label
+    }
+    const auto& p = *g->participant(gs);
+    c.r.fillRect({col.x, col.y + px(c, 996), col.w, px(c, 52)}, colors::kBlack.withAlpha(0.55f));
+    textAt(c, std::format("ghost  {}  {}", c.arcade.ghostName(), p.score), col.x + col.w * 0.5f, col.y + px(c, 1012), 18, kGhost.withAlpha(1.0f));
+}
+
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
@@ -548,9 +578,11 @@ void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
             drawSpindleLane(c, m, s, demo);
             continue;
         }
+        if (!demo && s == c.arcade.ghostColumn() && !p) continue; // the ghost's lane goes here
         drawLane(c, m, s, demo);
         drawStyleHud(c, m, s);
     }
+    if (!demo) drawGhostLane(c);
     // Someone just reached SPINDLE: a short purple flash over the whole screen.
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const auto& p = m.participant(s);

@@ -348,6 +348,14 @@ void drawAchievementToasts(const ScreenContext& c) {
 void drawInsertCoin(const ScreenContext& c) {
     const float cx = midX(c);
     const auto& credits = c.arcade.credits();
+    // An extra game picked on the extras screen: what the next start plays.
+    if (const auto& extra = c.arcade.extraGame()) {
+        const gameplay::ModeId mode = extra->mode;
+        drawModeIcon(c, mode, {cx, areaY(c, 120)}, px(c, 46), kGold);
+        textAt(c, extra->finale ? std::string("the last spin") : std::string(gameplay::modeName(mode)), cx, areaY(c, 196), 40, kGold);
+        textAt(c, extra->finale ? std::string_view("ten levels from everything spindle had - and a final boss") : gameplay::modeBlurb(mode), cx,
+               areaY(c, 244), 18, colors::kDim);
+    }
     textAt(c, credits.freePlay() ? std::string("FREE PLAY") : std::format("CREDIT {}", credits.credits()), cx, areaY(c, 300), 80,
            colors::kWhite);
     if (credits.canJoin()) {
