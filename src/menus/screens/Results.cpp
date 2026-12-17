@@ -141,7 +141,7 @@ void drawGameOver(const ScreenContext& c) {
 void drawNewRecords(const ScreenContext& c) {
     if (const int cleared = c.arcade.bossRushCleared(); cleared > 0) {
         const float cx = midX(c);
-        c.r.fillRect({0, areaY(c, 774), c.layout.width, px(c, cleared == 2 ? 92 : 56)}, colors::kBlack.withAlpha(0.75f));
+        c.r.fillRect({0, areaY(c, 774), c.layout.width, px(c, cleared == 2 ? 92.0f : 56.0f)}, colors::kBlack.withAlpha(0.75f));
         textAt(c, "all ten bosses beaten!", cx, areaY(c, 782), 28, kFire);
         if (cleared == 2) textAt(c, "unlocked: obsidian needles + the boss slayer look", cx, areaY(c, 826), 17, kGold);
     }
