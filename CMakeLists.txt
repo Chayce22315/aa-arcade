@@ -283,6 +283,7 @@ add_library(spindle_core STATIC
   src/arcade/PracticeMenu.cpp
   src/arcade/Events.cpp
   src/arcade/AdventMenu.cpp
+  src/arcade/Backup.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
@@ -477,7 +478,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestAimGuide.cpp
     tests/TestPractice.cpp
     tests/TestPause.cpp
-    tests/TestEvents.cpp)
+    tests/TestEvents.cpp
+    tests/TestBackup.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
