@@ -209,12 +209,9 @@ void drawSpectator(const ScreenContext& c, const gameplay::Match& m) {
         if (!lane) continue;
         const bool focused = s == focus;
         if (focused) {
-            // The circle drawn bigger moves right by what it grew, so its left edge stays clear of the
-            // style meter's strip (its right edge still fits the lane).
-            render::ScreenLayout ll = arcade::laneLayout(c.layout, s, *lane, l.scales[static_cast<std::size_t>(s)]);
-            const float grew = (arcade::kFocusFieldZoom - 1.0f) * render::ScreenLayout::kFieldScale *
-                               static_cast<float>(geom::kNeedleLength + geom::kBallRadius);
-            ll.circleCenter[static_cast<std::size_t>(s)].x += grew * ll.scale;
+            // The circle is drawn a little bigger about its own centre: the lane's margins take the
+            // growth on both sides (moving it over would push its far side out of the lane's box).
+            const render::ScreenLayout ll = arcade::laneLayout(c.layout, s, *lane, l.scales[static_cast<std::size_t>(s)]);
             drawLaneAt({c.r, ll, c.arcade, c.time, c.subTick, c.exitHold, c.exitHoldLimit, c.flame, c.touchUi, c.online, nullptr}, m, s,
                        arcade::kFocusFieldZoom);
         } else {

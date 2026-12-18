@@ -87,7 +87,7 @@ inline constexpr float kSpectatorGapRef = 14.0f; // reference px between the par
 inline constexpr float kBoardShare = 0.56f;      // the scoreboard's part of the panel, the feed below
 // The focused lane's circle is drawn this much bigger again (it still clears the status line above it
 // and the round clock below its queue of needles).
-inline constexpr float kFocusFieldZoom = 1.12f;
+inline constexpr float kFocusFieldZoom = 1.08f;
 
 struct SpectatorLayout {
     std::array<std::optional<render::Rect>, gameplay::kMaxStations> lanes{}; // on screen; empty: not shown
