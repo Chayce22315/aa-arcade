@@ -186,7 +186,9 @@ bool ArcadeMachine::stationWaitingForReconnect(int station) const {
     if (station < 0 || station >= gameplay::kMaxStations) return false;
     const auto i = static_cast<std::size_t>(station);
     // An online match never waits for anyone (the other devices would stall): the player just stops firing.
-    return disconnected_[i] && state_ == ArcadeState::Playing && !linked_ && lineup_.seats[i] == players::SeatKind::Human;
+    // Nor does a match only watched (a record game's players are its recording).
+    return disconnected_[i] && state_ == ArcadeState::Playing && !linked_ && session_ != SoloSession::Watch &&
+           lineup_.seats[i] == players::SeatKind::Human;
 }
 
 bool ArcadeMachine::pausedForDisconnect() const {
@@ -276,6 +278,7 @@ bool ArcadeMachine::restartMatch() {
     case SoloSession::TestPlay: beginTestMatch(); break;
     case SoloSession::Practice: beginPracticeAttempt(); break;
     case SoloSession::Championship: beginHeat(); break;
+    case SoloSession::Watch: beginWatch(); break;
     case SoloSession::Advent: return false; // a door's tries are its own: no free restarts
     case SoloSession::None:
         log::info("arcade: match restarted");
@@ -293,6 +296,7 @@ void ArcadeMachine::quitMatch() {
     case SoloSession::Practice: finishPractice(); return;
     case SoloSession::Advent: finishAdvent(); return; // the attempts already over still count
     case SoloSession::Championship: finishHeat(HeatEnded{false, -1, championship_.heatLabel()}); return; // played again
+    case SoloSession::Watch: finishWatch(); return;
     case SoloSession::None: break;
     }
     // Nothing from an abandoned game is kept but the time it was played.
@@ -327,7 +331,7 @@ void ArcadeMachine::sound(audio::SoundId id, bool demo) {
 }
 
 void ArcadeMachine::haptic(HapticKind kind, int station, bool demo) {
-    if (demo || station >= gameplay::kMaxStations) return;
+    if (demo || session_ == SoloSession::Watch || station >= gameplay::kMaxStations) return; // nobody holds a pad while watching
     if (station < 0) { // every human station
         for (int s = 0; s < gameplay::kMaxStations; ++s) haptic(kind, s);
         return;
@@ -858,6 +862,86 @@ std::optional<ArcadeMachine::HeatEnded> ArcadeMachine::takeHeatEnded() {
     return r;
 }
 
+// ------------------------------------------------------------------ watching
+
+bool ArcadeMachine::startExhibition(gameplay::ModeId mode, const std::vector<config::Difficulty>& skills) {
+    if ((state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) || serviceOpen_ || !gameplay::isVoteMode(mode)) return false;
+    if (skills.size() < 2 || skills.size() > static_cast<std::size_t>(gameplay::kMaxStations)) return false;
+    watch_ = WatchPlan{};
+    watch_.mode = mode;
+    watch_.skills = skills;
+    if (gameplay::modeRules(mode).teams) // teams always seats four: the last skill fills the rest
+        while (watch_.skills.size() < static_cast<std::size_t>(gameplay::kMaxStations)) watch_.skills.push_back(watch_.skills.back());
+    watch_.seed = settings_.gameplay.seed != 0 ? settings_.gameplay.seed : (rng_.next() | 1u);
+    enter(ArcadeState::Playing);
+    session_ = SoloSession::Watch;
+    watchEnded_ = false;
+    beginWatch();
+    log::info("arcade: watching {} CPUs play {}", watch_.skills.size(), gameplay::modeKey(mode));
+    return true;
+}
+
+bool ArcadeMachine::watchRecord(gameplay::ModeId mode) {
+    if ((state_ != ArcadeState::Attract && state_ != ArcadeState::InsertCoin) || serviceOpen_) return false;
+    if (gameplay::modeIndex(mode) >= replays_.size() || !replays_[gameplay::modeIndex(mode)]) return false;
+    watch_ = WatchPlan{};
+    watch_.record = true;
+    watch_.mode = mode;
+    enter(ArcadeState::Playing);
+    session_ = SoloSession::Watch;
+    watchEnded_ = false;
+    beginWatch();
+    log::info("arcade: watching the {} record game ({})", gameplay::modeKey(mode), replays_[gameplay::modeIndex(mode)]->name);
+    return true;
+}
+
+// The watched match from its start: CPUs with brains of their own skill, or the record's own presses.
+void ArcadeMachine::beginWatch() {
+    currentMode_ = watch_.mode;
+    lineup_ = players::Lineup{};
+    lineup_.mode = players::GameMode::Demo;
+    for (auto& b : bots_) b.reset();
+    joined_.fill(false);
+    replayPlayer_.reset();
+    suspended_ = false;
+    resumeLeft_ = 0.0;
+    countSaid_ = 0;
+    watchOverTime_ = 0.0;
+    lastResult_.reset();
+    if (watch_.record) {
+        const Replay& r = *replays_[gameplay::modeIndex(watch_.mode)];
+        for (const auto& spec : r.participants) {
+            lineup_.seats[static_cast<std::size_t>(spec.station)] = spec.kind == gameplay::ParticipantKind::Bot ? players::SeatKind::Bot : players::SeatKind::Human;
+            ++(spec.kind == gameplay::ParticipantKind::Bot ? lineup_.bots : lineup_.humans);
+        }
+        match_ = std::make_unique<gameplay::Match>(r.config, r.participants, levelsFor(watch_.mode));
+        replayPlayer_.emplace(r); // the presses are the record's, its CPUs' included
+    } else {
+        for (std::size_t i = 0; i < watch_.skills.size() && i < bots_.size(); ++i) {
+            lineup_.seats[i] = players::SeatKind::Bot;
+            ++lineup_.bots;
+            if (botFactory_) bots_[i] = botFactory_(watch_.skills[i], (static_cast<std::uint64_t>(watch_.seed) << 8) | i);
+        }
+        gameplay::MatchConfig c = matchConfig(false, watch_.mode);
+        c.seed = watch_.seed; // a restart plays the same levels again
+        match_ = std::make_unique<gameplay::Match>(c, lineup_.participants(), levelsFor(watch_.mode));
+    }
+    updatePause();
+}
+
+void ArcadeMachine::finishWatch() {
+    session_ = SoloSession::None;
+    watchEnded_ = true;
+    log::info("arcade: watching over");
+    enter(ArcadeState::Attract);
+}
+
+bool ArcadeMachine::takeWatchEnded() {
+    const bool ended = watchEnded_;
+    watchEnded_ = false;
+    return ended;
+}
+
 // A drill attempt is over: a clear moves on to the next round, a miss plays this one again. A run that
 // is over ends practice.
 void ArcadeMachine::practiceMatchOver() {
@@ -979,6 +1063,11 @@ void ArcadeMachine::endMatch() {
     }
     if (session_ == SoloSession::Championship) {
         heatMatchOver();
+        return;
+    }
+    if (session_ == SoloSession::Watch) { // the end stays up a moment, then the watch screen comes back
+        watchOverTime_ += gameplay::geom::kTickSeconds;
+        if (watchOverTime_ >= kWatchEndHold) finishWatch();
         return;
     }
     MatchResult r = resultOf(*match_);
@@ -1555,7 +1644,8 @@ void ArcadeMachine::tickMatch(const ArcadeInput& input, bool demo) {
                                            match_->tickCount() + 1);
         }
     }
-    if (demo && replayPlayer_) fire = replayPlayer_->presses(match_->tickCount()); // the attract loop shows a record game
+    // The attract loop shows a record game, and so does watching one.
+    if ((demo || session_ == SoloSession::Watch) && replayPlayer_) fire = replayPlayer_->presses(match_->tickCount());
     const bool solo = session_ != SoloSession::None; // test play and practice keep nothing
     if (!demo && !solo && !match_->paused() && !match_->over()) recorder_.record(match_->tickCount(), fire);
     match_->tick(fire);
@@ -1754,6 +1844,8 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
             // start at a station still playing pauses (where pausing is allowed).
             if (stationWaitingForReconnect(s))
                 stationReconnected(s);
+            else if (session_ == SoloSession::Watch) // any start opens the pause menu: the way out of watching
+                requestPause();
             else if (lineup_.seats[i] == players::SeatKind::Human && !entering(s) && match_ && match_->participant(s) &&
                      !match_->participant(s)->eliminated)
                 requestPause();

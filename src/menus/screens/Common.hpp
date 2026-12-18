@@ -114,6 +114,12 @@ void frame(const ScreenContext& c, const Rect& r, float thickness, Color col);
 // ------------------------------------------------------------------ screens (one file each)
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo);       // Field.cpp
 void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s);       // StyleHud.cpp: score, rank arc, score log
+// Field.cpp: one lane as the spectator view draws it (its layout already moved into place), the circle
+// fieldZoom times its usual size, with its style meter and score.
+void drawWatchedLane(const ScreenContext& c, const gameplay::Match& m, int s, float fieldZoom);
+void drawSpectator(const ScreenContext& c, const gameplay::Match& m);              // Spectator.cpp
+void drawNetMonitor(const ScreenContext& c);                                       // NetMonitor.cpp: the overlay
+void drawNetInfoButton(const ScreenContext& c);                                    // NetMonitor.cpp: phones
 inline Color lerpColor(Color a, Color b, float t) {
     return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
@@ -158,5 +164,6 @@ void drawOnlineResults(const ScreenContext& c);
 void drawOnlineBanner(const ScreenContext& c);
 std::optional<std::string> onlineLaneLabel(const ScreenContext& c, int s);
 void drawOnlineLaneMarks(const ScreenContext& c, int s);
+void drawOnlineLaneEmotes(const ScreenContext& c, int s); // one lane's emotes (the spectator view's lanes)
 
 } // namespace spindle::menus::screens

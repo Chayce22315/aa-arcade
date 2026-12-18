@@ -11,6 +11,9 @@
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
+#include "arcade/Spectate.hpp"
+#include "arcade/WatchMenu.hpp"
+#include "net/NetMonitor.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
@@ -47,6 +50,11 @@ struct ScreenContext {
     bool touchUi = false;         // phones and tablets: "tap" prompts instead of buttons
     const arcade::OnlinePlay* online = nullptr; // online play: its pages, and the names on the lanes
     OnlineHits* onlineHits = nullptr;           // filled by the online pages for taps
+    // Watching a match (a local exhibition or record game, or an online room as a watcher): the
+    // spectator view instead of the four lanes.
+    const arcade::SpectatorView* spectator = nullptr;
+    const net::NetMonitor* monitor = nullptr; // online: the connection monitor, while it is showing
+    bool netInfoButton = false;               // phones in an online room: the monitor's button under the corner
 };
 
 // Draws the whole cabinet screen for the current arcade state (everything procedural).
@@ -88,5 +96,7 @@ void drawPresets(const ScreenContext& ctx, const arcade::PresetsMenu& menu, Menu
 // The world championship (screens/Championship.cpp): its setup, the card before each heat, the
 // bracket and the champion.
 void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& menu, MenuHits& hits);
+// Watch (screens/Spectator.cpp): an exhibition's mode and CPUs, or a record game, to watch.
+void drawWatch(const ScreenContext& ctx, const arcade::WatchMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

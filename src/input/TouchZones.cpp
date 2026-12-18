@@ -20,6 +20,10 @@ std::optional<int> emoteChoiceAt(float nx, float ny) {
     return i;
 }
 
+bool inNetInfoButton(float nx, float ny) {
+    return nx <= 1.0f && nx > 1.0f - kButtonCornerWidth && ny >= kButtonCornerHeight && ny < 2.0f * kButtonCornerHeight;
+}
+
 int columnAt(const TouchContext& c, float nx) {
     for (int s = 0; s < 3; ++s)
         if (nx < c.columnEdges[static_cast<std::size_t>(s) + 1]) return s;
@@ -49,6 +53,7 @@ std::optional<TouchHit> touchHit(const TouchContext& c, float nx, float ny) {
         if (c.screen == TouchScreen::Playing && c.pause) return TouchHit{Action::Pause, -1};
     }
     if (c.screen == TouchScreen::Playing && c.emote && (inEmoteButton(nx, ny) || (c.emoteOpen && emoteChoiceAt(nx, ny)))) return std::nullopt;
+    if (c.netInfo && inNetInfoButton(nx, ny)) return std::nullopt;
     switch (c.screen) {
     case TouchScreen::Ignore: return std::nullopt;
     case TouchScreen::Lobby: {

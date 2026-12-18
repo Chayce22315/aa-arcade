@@ -48,7 +48,10 @@ struct Seat {
 struct Roster {
     std::array<Seat, kWireStations> seats{};
     bool matchRunning = false;
+    std::uint8_t watchers = 0; // a bit per relay slot whose device watches (no seat, no input)
     bool operator==(const Roster&) const = default;
+
+    int watching() const; // how many devices watch
 
     int occupied() const;
     int humans() const;
@@ -108,14 +111,15 @@ enum class LobbyType : std::uint8_t {
     EmoteSent,  // anyone -> host -> all
     Leave,      // guest -> host: I am going (the relay also says so)
     Drop,       // host -> all: a station leaves the match at a tick
-    BackToLobby // host -> all: the match is over, back to the line-up
+    BackToLobby,// host -> all: the match is over, back to the line-up
+    Watch       // guest -> host: my build and name, and I only watch (Welcome's station is then kNoSlot)
 };
 
 struct LobbyMessage {
     LobbyType type = LobbyType::Hello;
-    std::string build;               // Hello
-    std::string name;                // Hello, Name
-    std::uint8_t station = 0;        // Welcome, EmoteSent
+    std::string build;               // Hello, Watch
+    std::string name;                // Hello, Name, Watch
+    std::uint8_t station = 0;        // Welcome (kNoSlot: you watch), EmoteSent
     RefuseReason refuse = RefuseReason::RoomFull;
     Roster roster;                   // RosterSync
     bool ready = false;              // Ready

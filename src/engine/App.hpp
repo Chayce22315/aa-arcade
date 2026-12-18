@@ -8,6 +8,8 @@
 
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/OnlinePlay.hpp"
+#include "arcade/Spectate.hpp"
+#include "arcade/WatchMenu.hpp"
 #include "assets/ControllerDb.hpp"
 #include "audio/AudioSystem.hpp"
 #include "config/IniDocument.hpp"
@@ -22,6 +24,7 @@
 #include "menus/LevelEditorScreen.hpp"
 #include "menus/Screens.hpp"
 #include "menus/ServiceMenu.hpp"
+#include "net/NetMonitor.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
@@ -99,6 +102,9 @@ public:
     arcade::ExtrasMenu& extrasMenu() { return extrasMenu_; }
     arcade::PresetsMenu& presetsMenu() { return presetsMenu_; }
     arcade::ChampionshipMenu& championshipMenu() { return championshipMenu_; }
+    arcade::WatchMenu& watchMenu() { return watchMenu_; }
+    const arcade::SpectatorView& spectator() const { return spectator_; }
+    bool netInfoShown() const { return netInfo_; }
     const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
@@ -141,8 +147,17 @@ private:
     void updatePresetsMenu(const input::TickInput& in, double dt);
     void openChampionship(std::string message = {});
     void updateChampionshipMenu(const input::TickInput& in, double dt);
+    // Watch (docs/RULES.md "Watch"): the setup page, and the spectator view over a match nobody here plays.
+    void openWatch(std::string message = {});
+    void updateWatchMenu(const input::TickInput& in, double dt);
+    bool spectating() const;
+    void updateSpectator(const input::TickInput& in);
+    // The connection monitor (docs/ONLINE.md "The connection monitor"): shown in a room and over its match.
+    bool netInfoAvailable() const;
+    void updateNetInfo(const input::TickInput& in);
+    void sampleMonitor(std::uint64_t nowUs);
     // The extras or a page of them.
-    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen(); }
+    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || watchMenu_.isOpen(); }
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -201,6 +216,11 @@ private:
     menus::MenuHits presetsHits_;
     arcade::ChampionshipMenu championshipMenu_;
     menus::MenuHits championshipHits_;
+    arcade::WatchMenu watchMenu_;
+    menus::MenuHits watchHits_;
+    arcade::SpectatorView spectator_;
+    net::NetMonitor monitor_;
+    bool netInfo_ = false; // the connection monitor is showing (N, or the phone's button)
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

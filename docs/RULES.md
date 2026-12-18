@@ -424,6 +424,27 @@ An offline knock-out tournament for 2 to 16 entrants on one cabinet (free play o
   twice) or *new championship* forgets it. Heats count only in the championship: no high scores,
   records, achievements or statistics.
 
+### Watch
+
+The *watch* row: a match nobody here plays, in the spectator view. Free play or not, nothing is kept:
+no credits, high scores, records, record games, statistics or achievements, and no vibration.
+
+- **A CPU exhibition:** pick the mode (any vote mode) and how many CPUs (2-4; teams always seats
+  four), each with its own skill (easy to expert). *start watching* begins it from the attract or press
+  start screen.
+- **A record game:** pick any mode's record game (*watch: a record game*) and it plays back to its
+  end, exactly as it was set.
+- **The spectator view:** the lane in focus big (its circle drawn a little bigger again), the others
+  small beside it (below it on a tall screen), each with its player and score; a live scoreboard (the
+  winner, those still in, the mode's count, then the score, with the tries left as dots); and a feed
+  of lost tries, knockouts and the winner. Left / right (a station's or the menu keys) moves the focus
+  round the lanes, a tap on a lane focuses it, and when the lane in focus goes out the focus moves to
+  the best player still in.
+- Start (or the pause key, or a phone's corner button) opens the pause menu: *restart* plays the
+  exhibition again (the same seed), *quit* leaves. At the end the result holds for 4 s, then the watch
+  page comes back.
+- Online rooms can be watched by their code too (docs/ONLINE.md "Watching a room").
+
 ### Rematch and the ghost
 
 - **Rematch:** for 10 s after a local match's results come up, the humans who played press start at

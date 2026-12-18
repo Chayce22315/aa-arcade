@@ -76,6 +76,7 @@ int InputSystem::configure(const config::Settings& settings) {
     bind(k.pause, dk.pause, Action::Pause, -1, "pause");
     bind(k.online, dk.online, Action::Online, -1, "online");
     bind(k.extras, dk.extras, Action::Extras, -1, "extras");
+    bind(k.netinfo, dk.netinfo, Action::NetInfo, -1, "netinfo");
 
     fireButtons_ = parseButtons(settings.input.gamepadFire, defaults.input.gamepadFire, "gamepad_fire", issues);
     startButtons_ = parseButtons(settings.input.gamepadStart, defaults.input.gamepadStart, "gamepad_start", issues);

@@ -266,7 +266,7 @@ void drawLobbyPage(const ScreenContext& c, const arcade::OnlinePlay& o) {
     const float leftW = W * 0.5f - gap * 1.5f;
     const float x = gap;
     float y = gap + px(c, 20.0f);
-    textAt(c, o.hosting() ? "your room" : "the room", x + leftW * 0.5f, y, 22, kPanelText);
+    textAt(c, o.hosting() ? "your room" : o.watching() ? "watching the room" : "the room", x + leftW * 0.5f, y, 22, kPanelText);
     y += px(c, 44.0f);
     // The code, big: it is what the others type.
     const std::string& code = o.roomCode();
@@ -277,7 +277,9 @@ void drawLobbyPage(const ScreenContext& c, const arcade::OnlinePlay& o) {
         c.r.text(std::string_view(&code[i], 1), {cx, y}, codeCap * 0.78f, colors::kWhite, Align::Center, codeCap * 0.09f);
     }
     y += codeCap + px(c, 22.0f);
-    const std::string sub = o.hosting() ? "share the code - your friends pick \"join a room\" and type it" : "waiting for the host to start";
+    const std::string sub = o.hosting()    ? "share the code - your friends pick \"join a room\" and type it"
+                            : o.watching() ? "you watch: no seat, the host starts the match"
+                                           : "waiting for the host to start";
     c.r.text(sub, {x + leftW * 0.5f, y}, fitCap(sub, leftW, capPx(c, 17.0f)), colors::kDim, Align::Center);
     y += px(c, 60.0f);
     const float seatH = std::min(px(c, 92.0f), (H - y - gap) / 4.4f);
@@ -296,7 +298,8 @@ void drawLobbyPage(const ScreenContext& c, const arcade::OnlinePlay& o) {
     const Rect card{W * 0.5f + gap * 0.5f, std::max(gap, H * 0.5f - cardH * 0.5f), W * 0.5f - gap * 1.5f, cardH};
     drawCard(c, card, kOnlineAccent.withAlpha(grow));
     const net::Roster& r = o.client()->roster();
-    const std::string title = std::format("room  -  {} of {} seats", r.occupied(), gameplay::kMaxStations);
+    std::string title = std::format("room  -  {} of {} seats", r.occupied(), gameplay::kMaxStations);
+    if (r.watching() > 0) title += std::format("  -  {} watching", r.watching());
     c.r.text(title, {card.x + px(c, 30.0f), card.y + px(c, 30.0f)}, fitCap(title, card.w - px(c, 60.0f), capPx(c, 30.0f)), colors::kWhite);
     drawMenuRows(c, page, card.x, card.w, card.y + head, rowH, o.pageTime(), rowHits(c));
     hint(c, card, c.touchUi ? "tap a row - a value's left half steps back" : "up / down: choose     left / right: change     enter: pick");
@@ -346,6 +349,16 @@ void drawPhoneEmotes(const ScreenContext& c, const arcade::OnlinePlay& o) {
 
 } // namespace
 
+void drawOnlineLaneEmotes(const ScreenContext& c, int s) {
+    if (!onlineLanes(c)) return;
+    for (const auto& p : c.online->emotePops()) {
+        if (p.station != s) continue;
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+        emoteBubble(c, {col.x + col.w * 0.62f, col.y + px(c, 86.0f)}, arcade::emoteText(p.emote),
+                    static_cast<float>(p.age / arcade::OnlinePlay::kEmoteSeconds), 0.85f);
+    }
+}
+
 std::optional<std::string> onlineLaneLabel(const ScreenContext& c, int s) {
     if (!onlineLanes(c)) return std::nullopt;
     return laneLabel(*c.online, s);
@@ -393,10 +406,10 @@ void drawOnlineLobby(const ScreenContext& c) {
 void drawOnlineMatch(const ScreenContext& c) {
     if (!onlineLanes(c)) return;
     const arcade::OnlinePlay& o = *c.online;
-    laneEmotes(c, o);
+    if (!c.spectator) laneEmotes(c, o); // the spectator view pops them on its own lanes
     const int me = o.localStation();
     if (c.touchUi) {
-        drawPhoneEmotes(c, o);
+        if (!o.watching()) drawPhoneEmotes(c, o);
     } else if (me >= 0 && o.emotesBetweenRounds()) {
         // Between rounds: the four emotes under this device's lane, left / right to choose.
         const Rect& col = c.layout.columns[static_cast<std::size_t>(me)];

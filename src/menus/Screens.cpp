@@ -63,8 +63,12 @@ void drawArcade(const ScreenContext& c) {
     case arcade::ArcadeState::InsertCoin: drawInsertCoin(c); break;
     case arcade::ArcadeState::Vote: drawVote(c); break;
     case arcade::ArcadeState::Playing:
-        dividers(c);
-        if (const gameplay::Match* m = a.match()) drawMatch(c, *m, false);
+        if (c.spectator) {
+            if (const gameplay::Match* m = a.match()) drawSpectator(c, *m); // watching: one lane big, the board, the feed
+        } else {
+            dividers(c);
+            if (const gameplay::Match* m = a.match()) drawMatch(c, *m, false);
+        }
         if (a.practicing()) drawPracticePanel(c);
         if (a.adventPlaying()) drawAdventPanel(c);
         if (a.pausedForDisconnect()) drawDisconnectOverlay(c); // the pause menu draws itself (App)
@@ -84,12 +88,15 @@ void drawArcade(const ScreenContext& c) {
     case arcade::ArcadeState::OnlineLobby: drawOnlineLobby(c); break;
     }
     drawAchievementToasts(c);
-    if (!a.inOnline()) creditLine(c); // online is free play: credits wait for the next local game
+    if (!a.inOnline() && !c.spectator) creditLine(c); // online is free play: credits wait for the next local game; watching is free
     exitHint(c);
     if (c.touchUi) {
         if (a.state() == arcade::ArcadeState::Attract || a.state() == arcade::ArcadeState::InsertCoin) cornerButton(c, true);
-        if (soloPauseAvailable(a) || (a.linked() && a.state() == arcade::ArcadeState::Playing)) cornerButton(c, false); // online: the live menu
+        const bool watchPause = a.watching() && a.state() == arcade::ArcadeState::Playing && !a.suspended() && !a.resuming() && a.pauseAllowed();
+        if (soloPauseAvailable(a) || watchPause || (a.linked() && a.state() == arcade::ArcadeState::Playing)) cornerButton(c, false); // online: the live menu
+        if (c.netInfoButton) drawNetInfoButton(c);
     }
+    if (c.monitor) drawNetMonitor(c);
     if (a.inOnline()) drawOnlineBanner(c);
     // Every new screen opens with a quick iris out of black.
     const double since = a.state() == arcade::ArcadeState::Attract ? a.pageTime() : a.stateTime();

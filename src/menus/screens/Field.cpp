@@ -390,7 +390,8 @@ void drawTries(const ScreenContext& c, int s, const gameplay::Participant& p, in
 
 // One station's lane: header, tries, the circle and everything around it.
 // ghostName: this is the ghost's lane (the record's holder), headed "ghost" and their name.
-static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo, std::string_view ghostName = {}) {
+// fieldZoom: the circle is drawn this much bigger again (the spectator view's lane in focus).
+static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo, std::string_view ghostName = {}, float fieldZoom = 1.0f) {
     const auto& lineup = c.arcade.lineup();
     const std::uint64_t now = m.tickCount();
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
@@ -467,7 +468,7 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     {
         // The circle is drawn a little smaller (the style meter needs the left strip).
         const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
-        const float k = render::ScreenLayout::kFieldScale * (1.0f + 0.035f * beat);
+        const float k = render::ScreenLayout::kFieldScale * fieldZoom * (1.0f + 0.035f * beat);
         c.r.pushTransform(k, {o.x * (1.0f - k), o.y * (1.0f - k)});
         drawField(c, s, m, look, shake);
         c.r.popTransform();
@@ -589,6 +590,20 @@ static void drawGhostLane(const ScreenContext& c) {
     // The record's score as it stands, next to yours.
     c.r.fillRect({col.x, col.y + px(c, 996), col.w, px(c, 52)}, colors::kBlack.withAlpha(0.55f));
     textAt(c, std::format("ghost  {}", g->liveScore(gs)), col.x + col.w * 0.5f, col.y + px(c, 1012), 18, kGhost.withAlpha(1.0f));
+}
+
+void drawWatchedLane(const ScreenContext& c, const gameplay::Match& m, int s, float fieldZoom) {
+    drawLane(c, m, s, true, {}, fieldZoom);
+    drawStyleHud(c, m, s);
+    // SPINDLE: the lane under its purple wash (the chunky-pixel layer is the cabinet view's own).
+    const auto& p = m.participant(s);
+    if (p && m.phase() != gameplay::MatchPhase::Tally && !p->eliminated && p->style.spindle()) {
+        const Color purple{0.62f, 0.32f, 1.0f, 1.0f};
+        const double left = static_cast<double>(p->style.spindleTicksLeft()) * geom::kTickSeconds;
+        const float fade = static_cast<float>(std::clamp(left, 0.0, 1.0));
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+        c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.3f * fade));
+    }
 }
 
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {

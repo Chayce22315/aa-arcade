@@ -181,6 +181,7 @@ void visitAll(Settings& s, V& v) {
     v.text("pause", s.systemKeys.pause, false, "opens the pause menu (solo, practice, free play)");
     v.text("online", s.systemKeys.online, false, "opens online play from the attract screen");
     v.text("extras", s.systemKeys.extras, false, "opens the extras from the attract screen (a gamepad: hold back a second)");
+    v.text("netinfo", s.systemKeys.netinfo, false, "online: shows or hides the connection monitor");
 
     v.section("Input", "Controllers. Button names are SDL gamepad names (a, b, x, y, back, start, leftshoulder, ...).");
     v.choice("assignment", s.input.assignment, choices(kAssignmentChoices),

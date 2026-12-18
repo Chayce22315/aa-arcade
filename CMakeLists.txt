@@ -290,6 +290,8 @@ add_library(spindle_core STATIC
   src/arcade/ExtrasMenu.cpp
   src/arcade/PresetsMenu.cpp
   src/arcade/ChampionshipMenu.cpp
+  src/arcade/Spectate.cpp
+  src/arcade/WatchMenu.cpp
   src/arcade/Backup.cpp
   src/arcade/ShareCode.cpp
   src/arcade/Presets.cpp
@@ -316,6 +318,7 @@ add_library(spindle_net STATIC
   src/net/Lobby.cpp
   src/net/RollbackSession.cpp
   src/net/OnlineClient.cpp
+  src/net/NetMonitor.cpp
   src/net/WebSocket.cpp
   src/net/RelayAddress.cpp)
 target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
@@ -377,6 +380,8 @@ add_library(spindle_platform STATIC
   src/menus/screens/Advent.cpp
   src/menus/screens/Extras.cpp
   src/menus/screens/Championship.cpp
+  src/menus/screens/NetMonitor.cpp
+  src/menus/screens/Spectator.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
@@ -485,6 +490,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestWebSocket.cpp
     tests/TestRelay.cpp
     tests/TestLobby.cpp
+    tests/TestNetMonitor.cpp
     tests/TestRollback.cpp
     tests/TestOnline.cpp
     tests/TestOnlinePlay.cpp
@@ -498,7 +504,8 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestChampionship.cpp
     tests/TestExtras.cpp
     tests/TestPresetsMenu.cpp
-    tests/TestChampionshipMenu.cpp)
+    tests/TestChampionshipMenu.cpp
+    tests/TestSpectate.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

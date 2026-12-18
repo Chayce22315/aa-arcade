@@ -453,6 +453,20 @@ TEST_CASE(online_phone_emote_button_never_fires) {
     CHECK(input::touchHit(c, 0.3f, 0.6f)->action == input::Action::Fire);
 }
 
+TEST_CASE(online_phone_netinfo_button_never_fires) {
+    input::TouchContext c;
+    c.screen = input::TouchScreen::Playing;
+    c.humans[1] = true;
+    const float bx = 1.0f - 0.5f * input::kButtonCornerWidth, by = input::kButtonCornerHeight * 1.5f;
+    CHECK(input::inNetInfoButton(bx, by));
+    CHECK(!input::inNetInfoButton(bx, input::kButtonCornerHeight * 0.5f)); // the corner above is not it
+    CHECK(!input::inNetInfoButton(1.0f - 1.5f * input::kButtonCornerWidth, by)); // nor the emote choices beside it
+    CHECK(input::touchHit(c, bx, by).has_value()); // offline: the spot fires like any other
+    c.netInfo = true;
+    CHECK(!input::touchHit(c, bx, by).has_value());
+    CHECK(input::touchHit(c, bx, input::kButtonCornerHeight * 2.5f)->action == input::Action::Fire);
+}
+
 TEST_CASE(online_host_plays_a_preset_room) {
     Cabinet c(LoopbackLink::FriendRole::Join);
     arcade::MatchPreset p;
@@ -496,4 +510,83 @@ TEST_CASE(online_host_plays_a_preset_room) {
     REQUIRE(c.runUntil([&] { return c.link()->friendOver(); }, 20 * kSecond));
     REQUIRE(c.online.lastMatchHash().has_value());
     CHECK(c.link()->friendHash() == c.online.lastMatchHash());
+}
+
+TEST_CASE(online_watch_a_room_to_the_end) {
+    // The friend hosts with a CPU in seat 2; this cabinet watches with the room's code.
+    gameplay::LevelScript levels;
+    ArcadeMachine arcade(onlineSettings(), levels, factory(), {}, 7);
+    arcade.setReplayBuild(kBuild);
+    OnlinePlay online(arcade, levels, factory(), 99);
+    arcade::OnlineSetup setup;
+    setup.build = kBuild;
+    setup.name = "EVE";
+    online.configure(setup);
+    LoopbackLink::Options o;
+    o.conditions = {60.0, 10.0, 0.03};
+    o.role = LoopbackLink::FriendRole::Host;
+    o.build = kBuild;
+    o.seed = 21;
+    o.hostCpu = 2;
+    o.hostConfig = arcade.configFor(gameplay::ModeId::Battle);
+    auto made = std::make_unique<LoopbackLink>(o, online.levels());
+    LoopbackLink* link = made.get();
+    for (int i = 0; i < 10 * kSecond && link->friendCode().empty(); ++i) link->pump(0);
+    const std::string code = link->friendCode();
+    REQUIRE(code.size() == net::kCodeLength);
+    online.setLinkFactory([&made](const arcade::OnlineSetup&, std::string&) { return std::unique_ptr<arcade::OnlineLink>(std::move(made)); });
+
+    REQUIRE(online.open());
+    std::vector<std::string> labels;
+    for (const auto& item : online.menu().items()) labels.push_back(item.label);
+    REQUIRE(labels.size() == 5u);
+    CHECK(labels[2] == "watch a room");
+    online.move(2);
+    online.select();
+    REQUIRE(online.page() == OnlinePage::Code);
+    CHECK(online.codeForWatching());
+    for (char ch : code) online.typeChar(ch);
+    online.select();
+    REQUIRE(online.page() == OnlinePage::Connecting);
+    CHECK(online.connectingText() == "watching " + code);
+    CHECK(online.watching());
+    std::uint64_t sounds = 0;
+    const auto run = [&](const std::function<bool()>& done, int max) {
+        for (int i = 0; i < max && !done(); ++i) {
+            online.tick(0, 1); // a watcher's presses go nowhere
+            arcade.tick({});
+            for (const auto& e : arcade.takeEvents()) sounds += e.type == arcade::ArcadeEventType::Sound ? 1u : 0u;
+            online.takeEvents();
+        }
+        return done();
+    };
+    REQUIRE(run([&] { return online.page() == OnlinePage::Lobby; }, 10 * kSecond));
+    // The friend's match may already be under way: either way this device has no seat and no vote.
+    CHECK(online.localStation() == -1);
+    bool sawRows = false;
+    if (online.page() == OnlinePage::Lobby) {
+        std::vector<std::string> rows;
+        for (const auto& item : online.menu().items()) rows.push_back(item.label);
+        sawRows = rows == std::vector<std::string>{"watching", "copy code", "leave room"};
+    }
+    CHECK(sawRows);
+    CHECK(!online.emoteReady());
+    REQUIRE(run([&] { return online.page() == OnlinePage::Match; }, 20 * kSecond));
+    CHECK(online.client()->watchAccepted());
+    CHECK(arcade.lineup().humans == 0);
+    CHECK(arcade.lineup().seats[0] == players::SeatKind::Remote);
+    CHECK(arcade.lineup().seats[1] == players::SeatKind::Bot);
+    CHECK(!online.emotesBetweenRounds());
+    REQUIRE(run([&] { return online.page() == OnlinePage::Results; }, 500 * kSecond));
+    CHECK(online.matchCounted());
+    REQUIRE(run([&] { return link->friendOver(); }, 20 * kSecond));
+    CHECK(link->friendHash() == online.lastMatchHash()); // the watcher saw the same match to the end
+    CHECK(sounds > 0);
+    // Watching earns nothing.
+    CHECK(!arcade.progress().earned(arcade::Achievement::LongDistance));
+    REQUIRE(online.menu().items().size() == 1);
+    CHECK(online.menu().items()[0].label == "leave room");
+    online.leaveRoom();
+    CHECK(online.page() == OnlinePage::Menu);
+    CHECK(!online.watching());
 }
