@@ -35,6 +35,8 @@ public:
         CopyLevel,
         DeleteLevel,
         MoveLevel,
+        CopyCode,  // the level as a share code, onto the clipboard
+        PasteCode, // a level code from the clipboard, as a new level after this one
         Undo,
         Redo,
         TestPlay,
@@ -47,6 +49,8 @@ public:
     explicit LevelEditorScreen(ServiceHost& host);
 
     void open();
+    // Opens on a given pack (the pack browser's "edit it"): it is edited from there, saved under its name.
+    void openPack(gameplay::LevelPack pack);
     void close();
     bool isOpen() const { return open_; }
     bool testPlaying() const { return testing_; }

@@ -56,6 +56,10 @@ public:
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
+    // Share codes (docs/RULES.md "Level packs and share codes"): puts a code on the clipboard (and offers
+    // the share sheet on a phone) and says what happened; the clipboard's text ("" when empty).
+    virtual std::string copyCode(const std::string& /*code*/) { return "there is no clipboard here"; }
+    virtual std::string clipboardText() { return {}; }
     virtual double frameMilliseconds() const = 0;
     // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
     // Online play's menu (docs/ONLINE.md "Playing online"), from the player options on the title.

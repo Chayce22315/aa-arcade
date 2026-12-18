@@ -55,6 +55,24 @@ keyboard reports separately. Each station can then be tied to one keyboard with 
 by pressing a key on that keyboard). A station whose keyboard is not connected accepts its keys from
 any keyboard, so the cabinet keeps working.
 
+## Backups
+
+The extras' *backup* page (docs/RULES.md "Backups") reads and writes these, all in the user folder:
+
+| Path | What |
+|---|---|
+| `exports/` | `spindle-backup-<YYYY-MM-DD>.txt`, written by *export a backup* (a second export the same day replaces it) |
+| `imports/` | put a backup here (any `*.txt`); *import a backup* lists them. Nothing in it is changed or removed |
+| `<file>.bak` | the last version of each save file a merge changed (`settings.ini.bak`, `progress.ini.bak`, `records.ini.bak`, `presets.ini.bak`); packs are only ever added, never overwritten |
+| `packs/imported.txt` | the packs that came from a level code or a backup, one file name per line (shown as *imported*) |
+
+Only these settings sections travel in a backup, and a merge replaces only them: `[Appearance]`,
+`[Audio]`, `[Feedback]`, `[Accessibility]` and every `[Keys.*]` section. The rest (`[Display]`,
+`[Gameplay]`, `[Arcade]`, `[Modes]`, `[Online]` and so on) belong to the cabinet and are never
+exported. A merge changes those values in place and keeps every comment and the key order, as Save &
+Exit does. Phones have no folders to drop files in: they export through the share sheet and
+import from the clipboard.
+
 ## Reference
 
 ### [Display]

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 
+#include "arcade/ShareCode.hpp"
 #include "collision/Collision.hpp"
 #include "config/IniDocument.hpp"
 #include "engine/Log.hpp"
@@ -18,6 +19,7 @@ constexpr double kDegToRad = gameplay::geom::kPi / 180.0;
 constexpr float kCircleScale = 1.7f;                 // the editing circle, relative to the playing one
 constexpr float kCircleX = 640.0f, kCircleY = 520.0f; // reference px of the 1920 x 1080 area
 constexpr float kPanelX = 1250.0f, kPanelW = 610.0f, kPanelTop = 40.0f, kRowH = 44.0f;
+constexpr float kPanelBottom = 960.0f; // the rows share this much height when there are many (reference px below kPanelTop)
 constexpr double kMessageSeconds = 3.0;
 constexpr std::string_view kNameLetters = "abcdefghijklmnopqrstuvwxyz0123456789 -";
 constexpr int kNameDelete = static_cast<int>(kNameLetters.size());
@@ -61,6 +63,13 @@ void LevelEditorScreen::open() {
     log::info("editor: opened ({} level(s) in '{}')", editor_.levelCount(), editor_.pack().name);
 }
 
+void LevelEditorScreen::openPack(gameplay::LevelPack pack) {
+    if (pack.levels.empty()) pack = arcade::LevelEditor::blankPack(pack.name.empty() ? std::string_view("my pack") : std::string_view(pack.name));
+    editor_ = arcade::LevelEditor(std::move(pack));
+    open();
+    say(std::format("editing '{}' ({} level{})", editor_.pack().name, editor_.levelCount(), editor_.levelCount() == 1 ? "" : "s"));
+}
+
 void LevelEditorScreen::close() {
     open_ = false;
     testing_ = false;
@@ -81,8 +90,8 @@ void LevelEditorScreen::rebuildRows() {
     if (editor_.tool() == arcade::EditorTool::Spin) {
         for (Row r : {Row::Segment, Row::Speed, Row::Ramp, Row::Hold}) rows_.push_back(r);
     }
-    for (Row r : {Row::Preview, Row::NewLevel, Row::CopyLevel, Row::DeleteLevel, Row::MoveLevel, Row::Undo, Row::Redo, Row::TestPlay, Row::Save,
-                  Row::UseInGauntlet, Row::Load, Row::Exit})
+    for (Row r : {Row::Preview, Row::NewLevel, Row::CopyLevel, Row::DeleteLevel, Row::MoveLevel, Row::CopyCode, Row::PasteCode, Row::Undo, Row::Redo,
+                  Row::TestPlay, Row::Save, Row::UseInGauntlet, Row::Load, Row::Exit})
         rows_.push_back(r);
     const auto it = std::find(rows_.begin(), rows_.end(), keep);
     selected_ = it != rows_.end() ? static_cast<int>(it - rows_.begin()) : std::clamp(selected_, 0, static_cast<int>(rows_.size()) - 1);
@@ -112,6 +121,8 @@ std::string LevelEditorScreen::rowLabel(Row row) const {
     case Row::CopyLevel: return "copy this level";
     case Row::DeleteLevel: return "delete this level";
     case Row::MoveLevel: return "move this level";
+    case Row::CopyCode: return "copy this level's code";
+    case Row::PasteCode: return "paste a level code";
     case Row::Undo: return "undo";
     case Row::Redo: return "redo";
     case Row::TestPlay: return "test play";
@@ -224,6 +235,32 @@ void LevelEditorScreen::activate() {
         else say("a pack needs at least one level");
         break;
     case Row::MoveLevel: editor_.moveLevel(1); break;
+    case Row::CopyCode: {
+        if (auto problem = editor_.problem()) {
+            say("this level cannot be shared yet: " + *problem);
+            break;
+        }
+        const auto code = arcade::levelShareCode(editor_.level(), editor_.pack().name);
+        if (!code) {
+            say("this level is too big for a code (fewer pins or spin segments)");
+            break;
+        }
+        say(host_.copyCode(*code));
+        log::info("editor: level {} of '{}' as a code: {}", editor_.levelIndex() + 1, editor_.pack().name, *code);
+        break;
+    }
+    case Row::PasteCode: {
+        const std::string text = host_.clipboardText();
+        std::string err;
+        auto pasted = arcade::levelFromShareCode(text, gameplay::defaultLimits(), &err);
+        if (!pasted)
+            say(config::trim(text).empty() ? std::string("the clipboard is empty - copy a level code first") : "not a level code: " + err);
+        else if (!editor_.insertLevel(pasted->levels.front()))
+            say("a pack holds at most 99 levels");
+        else
+            say(std::format("pasted '{}' as level {} (undo takes it out)", pasted->name, editor_.levelIndex() + 1));
+        break;
+    }
     case Row::Undo: say(editor_.undo() ? "undone" : "nothing to undo"); break;
     case Row::Redo: say(editor_.redo() ? "redone" : "nothing to redo"); break;
     case Row::TestPlay: startTestPlay(); break;
@@ -499,9 +536,10 @@ void LevelEditorScreen::draw(render::Renderer2D& r, const render::ScreenLayout& 
 
     // The panel.
     rowRects_.clear();
+    const float rowH = std::min(kRowH, kPanelBottom / static_cast<float>(std::max<std::size_t>(1, rows_.size())));
     for (std::size_t i = 0; i < rows_.size(); ++i) {
         const Row row = rows_[i];
-        const Rect rect{P(kPanelX, 0).x, P(0, kPanelTop + kRowH * static_cast<float>(i)).y, kPanelW * s, (kRowH - 6.0f) * s};
+        const Rect rect{P(kPanelX, 0).x, P(0, kPanelTop + rowH * static_cast<float>(i)).y, kPanelW * s, (rowH - 6.0f) * s};
         rowRects_.push_back({rect, row});
         const bool sel = static_cast<int>(i) == selected_;
         if (sel) frame(c, rect, px(c, 2.0f), colors::kWhite);

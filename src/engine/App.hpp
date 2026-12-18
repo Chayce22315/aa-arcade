@@ -7,6 +7,7 @@
 #include <string>
 
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/BackupMerge.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "assets/ControllerDb.hpp"
 #include "audio/AudioSystem.hpp"
@@ -86,6 +87,8 @@ public:
     std::optional<gameplay::LevelPack> loadPack(std::string_view file) override;
     bool savePack(const gameplay::LevelPack& pack, std::string* error) override;
     void useGauntletPack(std::string_view file) override;
+    std::string copyCode(const std::string& code) override;
+    std::string clipboardText() override;
     double frameMilliseconds() const override { return frameMs_; }
     bool gameCenterAvailable() const override { return gameServices_->available(); }
     void showGameCenter() override { gameServices_->showDashboard(); }
@@ -99,6 +102,8 @@ public:
     arcade::ExtrasMenu& extrasMenu() { return extrasMenu_; }
     arcade::PresetsMenu& presetsMenu() { return presetsMenu_; }
     arcade::ChampionshipMenu& championshipMenu() { return championshipMenu_; }
+    arcade::PackBrowser& packBrowser() { return packBrowser_; }
+    arcade::BackupMenu& backupMenu() { return backupMenu_; }
     const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
@@ -141,8 +146,27 @@ private:
     void updatePresetsMenu(const input::TickInput& in, double dt);
     void openChampionship(std::string message = {});
     void updateChampionshipMenu(const input::TickInput& in, double dt);
+    // The level pack browser (docs/RULES.md "Level packs and share codes"): every pack, read afresh.
+    std::vector<arcade::PackEntry> packEntries() const;
+    arcade::PackBrowserRules packRules() const;
+    void openPackBrowser(std::string_view select = {});
+    void updatePackBrowser(const input::TickInput& in, double dt);
+    // A level code from the clipboard saved as a pack of its own; its file name, or why not in *message.
+    std::optional<std::string> importLevelCode(std::string_view code, std::string* message);
+    std::vector<std::string> importedPacks() const; // packs/imported.txt
+    void markImported(const std::string& file, bool imported);
+    // Backups (docs/SETTINGS.md "Backups").
+    void openBackup();
+    void updateBackupMenu(const input::TickInput& in, double dt);
+    std::vector<std::string> importFiles() const; // the .txt files in imports/
+    arcade::SaveTexts saveTexts() const;          // this cabinet's saves as they are now
+    void exportBackup();
+    void readBackup(std::string_view text, std::string_view where);
+    void applyBackup();
     // The extras or a page of them.
-    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen(); }
+    bool extrasOpen() const {
+        return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() || backupMenu_.isOpen();
+    }
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -201,6 +225,11 @@ private:
     menus::MenuHits presetsHits_;
     arcade::ChampionshipMenu championshipMenu_;
     menus::MenuHits championshipHits_;
+    arcade::PackBrowser packBrowser_;
+    menus::MenuHits packHits_;
+    arcade::BackupMenu backupMenu_;
+    menus::MenuHits backupHits_;
+    std::optional<arcade::BackupMerge> backupPlan_; // the import the backup screen is asking about
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

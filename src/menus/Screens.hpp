@@ -5,10 +5,12 @@
 
 #include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/BackupMenu.hpp"
 #include "arcade/ExtrasMenu.hpp"
 #include "arcade/ChampionshipMenu.hpp"
 #include "arcade/PresetsMenu.hpp"
 #include "arcade/OnlinePlay.hpp"
+#include "arcade/PackBrowser.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
@@ -88,5 +90,8 @@ void drawPresets(const ScreenContext& ctx, const arcade::PresetsMenu& menu, Menu
 // The world championship (screens/Championship.cpp): its setup, the card before each heat, the
 // bracket and the champion.
 void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& menu, MenuHits& hits);
+// The level pack browser and the backup screen (docs/RULES.md "Level packs and share codes", "Backups").
+void drawPackBrowser(const ScreenContext& ctx, const arcade::PackBrowser& menu, MenuHits& hits);
+void drawBackup(const ScreenContext& ctx, const arcade::BackupMenu& menu, MenuHits& hits);
 
 } // namespace spindle::menus

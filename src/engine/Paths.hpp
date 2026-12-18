@@ -27,6 +27,12 @@ struct Paths {
     // Level packs made with the editor (or copied in): packs/<file name>.pack.
     std::filesystem::path packs() const { return writable / "packs"; }
     std::filesystem::path pack(std::string_view fileName) const { return packs() / (std::string(fileName) + ".pack"); }
+    // The file names of the packs that came from a share code or a backup (the pack browser's "imported").
+    std::filesystem::path importedPacks() const { return packs() / "imported.txt"; }
+    // Backups (docs/SETTINGS.md "Backups"): made into exports/, read from imports/ (computers; phones
+    // use the share sheet and the clipboard).
+    std::filesystem::path exports() const { return writable / "exports"; }
+    std::filesystem::path imports() const { return writable / "imports"; }
     // Optional operator overrides of the embedded scripts.
     std::filesystem::path levelScriptOverride() const { return base / "data" / "scripts" / "levels.lua"; }
     std::filesystem::path botScriptOverride() const { return base / "data" / "scripts" / "bots" / "bot.lua"; }

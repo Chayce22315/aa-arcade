@@ -291,6 +291,10 @@ add_library(spindle_core STATIC
   src/arcade/PresetsMenu.cpp
   src/arcade/ChampionshipMenu.cpp
   src/arcade/Backup.cpp
+  src/arcade/BackupMerge.cpp
+  src/arcade/BackupMenu.cpp
+  src/arcade/PackLibrary.cpp
+  src/arcade/PackBrowser.cpp
   src/arcade/ShareCode.cpp
   src/arcade/Presets.cpp
   src/arcade/Championship.cpp
@@ -352,6 +356,7 @@ add_library(spindle_platform STATIC
   src/engine/Paths.cpp
   src/engine/Boot.cpp
   src/engine/App.cpp
+  src/engine/AppPacks.cpp
   src/engine/SelfTest.cpp
   src/assets/Downloader.cpp
   src/assets/ControllerDb.cpp
@@ -377,6 +382,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Advent.cpp
   src/menus/screens/Extras.cpp
   src/menus/screens/Championship.cpp
+  src/menus/screens/Packs.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
@@ -498,7 +504,10 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestChampionship.cpp
     tests/TestExtras.cpp
     tests/TestPresetsMenu.cpp
-    tests/TestChampionshipMenu.cpp)
+    tests/TestChampionshipMenu.cpp
+    tests/TestPackLibrary.cpp
+    tests/TestBackupMerge.cpp
+    tests/TestPackBrowser.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)
