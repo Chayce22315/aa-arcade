@@ -112,9 +112,25 @@ Theme makeSpindle() {
     return t;
 }
 
+// 1.3: every medal platinum. Cool silver on graphite, the players in pale metal tints.
+Theme makePlatinum() {
+    Theme t;
+    t.id = ThemeId::Platinum;
+    t.key = "platinum";
+    t.name = "platinum";
+    t.bg = rgb(0.05f, 0.055f, 0.065f);
+    t.mid = rgb(0.58f, 0.61f, 0.65f);
+    t.fg = rgb(0.95f, 0.97f, 1.0f);
+    t.players = {rgb(0.55f, 0.8f, 1.0f), rgb(1.0f, 0.62f, 0.75f), rgb(0.6f, 0.95f, 0.75f), rgb(1.0f, 0.85f, 0.55f)};
+    t.backdrop = Backdrop::Gradient;
+    t.backdropTop = rgb(0.13f, 0.14f, 0.16f);
+    t.backdropBottom = rgb(0.03f, 0.035f, 0.04f);
+    return t;
+}
+
 const std::array<Theme, kThemeCount>& themes() {
     static const std::array<Theme, kThemeCount> all{makeClassic(), makeMidnight(), makePaper(),  makeSunset(),
-                                                    makePhosphor(), makeFestive(), makeSpindle()};
+                                                    makePhosphor(), makeFestive(), makeSpindle(), makePlatinum()};
     return all;
 }
 

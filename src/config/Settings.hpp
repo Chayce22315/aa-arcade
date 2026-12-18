@@ -164,6 +164,7 @@ struct Settings {
         std::string online = "O";
         std::string extras = "X";
         std::string netinfo = "N";
+        std::string credits = "G"; // not C: during the Christmas event C on the attract screen opens the advent calendar
         bool operator==(const SystemKeys&) const = default;
     } systemKeys;
 

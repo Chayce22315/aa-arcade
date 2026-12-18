@@ -1,0 +1,46 @@
+; The end credits (docs/RULES.md "The end credits"), read from the top as the roll goes up.
+; "! " the big title, "# " a heading, "* " a name, "@logo" the studio's logo, "@numbers" this cabinet's
+; own numbers (the story card's lines), "@end " the last card, which stays; any other line is plain text
+; and an empty line is a gap. Lines are kept short: the roll never wraps them.
+! spindle
+a four station needle battle
+
+# made by
+@logo
+* Pixelated Studios
+
+# spindle
+from the first commit on 25 november 2026
+to its last update, 1.3.0, in december 2026
+twelve modes in the vote, two beyond it
+four stations and one circle that never stops turning
+
+# built with
+* SDL 3
+the window, the input, the sound and the screen
+* Lua 5.4
+the levels and the CPU players
+* Mbed TLS
+the secure link to the online relay
+* Mozilla's CA certificates
+which servers to trust, through certifi
+
+# the music
+every song is a small text file
+played by spindle's own synthesizer
+the christmas song borrows deck the halls
+(traditional, welsh)
+
+# the pictures
+the flame is drawn by a script
+everything else is drawn by code
+
+# this cabinet
+@numbers
+
+# thank you
+to everyone who put in a coin
+to everyone who played
+and to everyone who watched
+
+@end goodbye, spindle

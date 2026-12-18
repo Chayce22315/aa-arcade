@@ -68,11 +68,14 @@ date = 2026-12-14
 [version]
 name = spindle 1.3.0 - goodbye, spindle
 date = 2026-12
-| the last update
+| the last update, made by pixelated studios
 | the infinite arcade, boss rush, the last spin and the world championship
 | custom matches from your own presets, a rematch, and the ghost of your best
-| medal tiers, personal records, the statistics board and these archives
-| your spindle story on one card, and the end credits
+| watching: cpu exhibitions, record games, and online rooms by their code
+| level packs to browse and share as codes, and backups that move a cabinet
+| medal tiers up to platinum, personal records, the statistics board and these archives
+| the cabinet made the operator's own: its attract loop, effects and diagnostics
+| your spindle story on one card, and the end credits with a farewell song
 
 [note first-day]
 title = the first day

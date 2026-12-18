@@ -9,6 +9,7 @@
 
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/BackupMerge.hpp"
+#include "arcade/EndCredits.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/Spectate.hpp"
 #include "arcade/WatchMenu.hpp"
@@ -115,6 +116,7 @@ public:
     arcade::BackupMenu& backupMenu() { return backupMenu_; }
     arcade::PagesMenu& pagesMenu() { return pagesMenu_; }
     arcade::WatchMenu& watchMenu() { return watchMenu_; }
+    const arcade::EndCredits& endCredits() const { return endCredits_; }
     const arcade::SpectatorView& spectator() const { return spectator_; }
     bool netInfoShown() const { return netInfo_; }
     const arcade::Presets& presets() const { return presets_; }
@@ -180,8 +182,12 @@ private:
     // The extras or a page of them.
     bool extrasOpen() const {
         return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() ||
-               backupMenu_.isOpen() || pagesMenu_.isOpen() || watchMenu_.isOpen();
+               backupMenu_.isOpen() || pagesMenu_.isOpen() || watchMenu_.isOpen() || endCredits_.isOpen();
     }
+    // The end credits (docs/RULES.md "The end credits"): from the extras (leaving goes back there), the
+    // credits key on the attract screen, or the last spin's first clear (once the machine is back on attract).
+    void openCredits(bool fromExtras);
+    void updateEndCredits(const input::TickInput& in, double dt);
     // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
     void openPages(arcade::PagesKind kind);
     void updatePagesMenu(const input::TickInput& in, double dt);
@@ -267,6 +273,8 @@ private:
     bool storyCapture_ = false; // the next frames draw the story card alone (saveStory)
     arcade::WatchMenu watchMenu_;
     menus::MenuHits watchHits_;
+    arcade::EndCredits endCredits_;
+    std::optional<int> creditsDue_; // the last spin was cleared for the first time: roll on attract (its station)
     arcade::SpectatorView spectator_;
     net::NetMonitor monitor_;
     bool netInfo_ = false; // the connection monitor is showing (N, or the phone's button)

@@ -6,6 +6,7 @@
 #include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/BackupMenu.hpp"
+#include "arcade/EndCredits.hpp"
 #include "arcade/ExtrasMenu.hpp"
 #include "arcade/ChampionshipMenu.hpp"
 #include "arcade/PresetsMenu.hpp"
@@ -107,5 +108,7 @@ void drawBackup(const ScreenContext& ctx, const arcade::BackupMenu& menu, MenuHi
 void drawPages(const ScreenContext& ctx, const arcade::PagesMenu& menu, MenuHits& hits, bool capture = false);
 // Watch (screens/Spectator.cpp): an exhibition's mode and CPUs, or a record game, to watch.
 void drawWatch(const ScreenContext& ctx, const arcade::WatchMenu& menu, MenuHits& hits);
+// The end credits (screens/EndCredits.cpp): the roll over black, the studio's logo, the last card.
+void drawEndCredits(const ScreenContext& ctx, const arcade::EndCredits& roll);
 
 } // namespace spindle::menus

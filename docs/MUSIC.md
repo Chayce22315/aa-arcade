@@ -31,6 +31,7 @@ and the mode's flavour. Each scene plays one song from `data/music/`:
 | `Results` | `results.song` | the match is over, game over, initials |
 | `Practice` | `practice.song` | practice mode |
 | `Festive` | `festive.song` | the Christmas event's title music |
+| `Credits` | `goodbye.song` | the end credits (docs/RULES.md "The end credits") |
 | `Off` | none | the service menu, and whenever there is nothing to play |
 
 `Lobby`, `Practice` and `Festive` are ready for the screens that use them: a cue with that scene plays the
@@ -164,11 +165,12 @@ All are original except the second half of `festive.song`, an arrangement of the
 | results | C major, 96 | intro, A B | pad, e-piano, bell, sub, soft drums |
 | practice | Eb major, 84, swung | A A B A | lo-fi e-piano, pad, pluck, sub, drums |
 | festive | G major, 132 | intro, A B D1 D2 | sleigh bells, bell, e-piano, pad, bass, pluck, kick, snare; D1 and D2 are "Deck the Halls" |
+| goodbye | D major, 84, lightly swung | intro, A A2 B B2 A A2 C; the bridge C borrows a G minor | pad, e-piano, bell, pluck arpeggio, sub, kick, hats |
 | spindle | the host's | laid over every section | bell shimmer, plucked rush, choir pad, sleigh sparkle |
 
 ## The jukebox and previews
 
-The service menu's sound test lists every song (the match songs at a few intensities). Choosing one plays
+The service menu's sound test lists every song, `goodbye` included (the match songs at a few intensities). Choosing one plays
 it over whatever the machine would play; choosing it again, or leaving the page, stops it.
 
 `spindle_music_preview <dir> [seconds]` (built with the tests) renders every song and a match A ramp from

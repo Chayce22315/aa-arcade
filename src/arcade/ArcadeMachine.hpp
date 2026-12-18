@@ -319,6 +319,9 @@ public:
     // An achievement earned outside the match's own checks (an event, an online race, the self-test):
     // saved with progress and, if it is new, queued as that station's pop-up like any other.
     void awardAchievement(int station, Achievement a) { earned(station, progress_.earn(a)); }
+    // The end credits rolled to their last card (goodbye, spindle): counted, and the pop-up queued for
+    // `station` (the one that cleared the last spin, or the first).
+    void creditsWatched(int station = 0) { earned(station, progress_.addCreditsWatched()); }
     // The pop-up's animation (menus/AchievementAnim.hpp): its length, and when the medal turns over and
     // lands on the trophy counter (each with its sound).
     static constexpr double kToastSeconds = 3.0;

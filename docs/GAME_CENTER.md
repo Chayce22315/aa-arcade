@@ -87,6 +87,12 @@ earned during the event, so you may want to mark them **hidden** until earned.
 | `spindle.ach.door_opener` | door opener | clear 5 advent calendar doors | 40 |
 | `spindle.ach.all_wrapped_up` | all wrapped up | clear all 25 advent calendar doors | 100 |
 
+1.3's 21st achievement, *goodbye, spindle* (watch the end credits to the end), and the medal tiers
+(silver, gold and platinum, docs/RULES.md "Medal tiers") are not reported: Game Center ids exist only
+once they are made in App Store Connect, so `arcade::kGameCenterAchievementCount` keeps the reported
+list at the twenty above. Reporting it later needs an id (for example `spindle.ach.goodbye_spindle`,
+up to 100 points, which would still fit in the 1000) and the count raised to 21.
+
 ## Leaderboards
 
 All twelve are **classic** leaderboards with an **integer** score format and **high to low** sort order.

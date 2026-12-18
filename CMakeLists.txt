@@ -5,7 +5,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "16.4" CACHE STRING "Minimum iOS version")
 endif()
 
-project(spindle VERSION 1.2.1 LANGUAGES C CXX)
+project(spindle VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -217,9 +217,11 @@ set(SPINDLE_EMBEDDED_FILES
   music/results.song
   music/practice.song
   music/festive.song
+  music/goodbye.song
   music/spindle.song
   whats_new.txt
   archives.txt
+  credits.txt
   determinism/battle.replay
   determinism/teams.replay
   determinism/chaos.replay
@@ -293,6 +295,7 @@ add_library(spindle_core STATIC
   src/arcade/ChampionshipMenu.cpp
   src/arcade/Boards.cpp
   src/arcade/Archives.cpp
+  src/arcade/EndCredits.cpp
   src/arcade/PagesMenu.cpp
   src/arcade/Spectate.cpp
   src/arcade/WatchMenu.cpp
@@ -311,6 +314,7 @@ add_library(spindle_core STATIC
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
   src/render/Theme.cpp
+  src/render/StudioLogo.cpp
   src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
   src/menus/MenuModel.cpp
@@ -395,6 +399,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Championship.cpp
   src/menus/screens/Packs.cpp
   src/menus/screens/Pages.cpp
+  src/menus/screens/EndCredits.cpp
   src/menus/screens/NetMonitor.cpp
   src/menus/screens/Spectator.cpp
   src/menus/screens/Online.cpp
@@ -529,7 +534,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestPagesMenu.cpp
     tests/TestCabinet.cpp
     tests/TestDiagnostics.cpp
-    tests/TestSpectate.cpp)
+    tests/TestSpectate.cpp
+    tests/TestStudioLogo.cpp
+    tests/TestEndCredits.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

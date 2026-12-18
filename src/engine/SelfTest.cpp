@@ -1059,14 +1059,15 @@ void SelfTest::build() {
     });
 
     // --- 1.2.1: colour themes, needle skins and the achievement pop-up
-    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere.
+    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere. Platinum (every
+    // medal platinum) is shown at the very end of the run, where earning everything upsets nothing.
     struct ThemeLook {
         render::ThemeId theme;
         render::NeedleSkin skin;
     };
     using render::NeedleSkin;
     using render::ThemeId;
-    static constexpr std::array<ThemeLook, render::kThemeCount> kLooks{{
+    static constexpr std::array<ThemeLook, render::kThemeCount - 1> kLooks{{
         {ThemeId::Classic, NeedleSkin::Classic},
         {ThemeId::Midnight, NeedleSkin::Neon},
         {ThemeId::Paper, NeedleSkin::Classic},
@@ -1115,7 +1116,9 @@ void SelfTest::build() {
     }));
     add("themes: every theme and needle skin is on offer", [this, A] {
         for (std::size_t i = 0; i < render::kThemeCount; ++i)
-            check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+            if (static_cast<ThemeId>(i) != ThemeId::Platinum)
+                check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+        check(!A().progress().themeAvailable(ThemeId::Platinum, true), "platinum open before every medal is platinum");
         for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i)
             check(A().progress().skinAvailable(static_cast<NeedleSkin>(i), true), std::format("skin {} locked", i));
         return true;
@@ -2544,6 +2547,118 @@ void SelfTest::build() {
     }, 5);
     add("watch: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("watch: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- the end credits (docs/RULES.md "The end credits"): from the extras' last row, fast forward to
+    // the studio's logo, then on to the last card, which earns goodbye, spindle and leads back to the
+    // extras; then the credits key on the title, left early, which does not count.
+    const auto creditsBefore = std::make_shared<std::uint64_t>(0);
+    const auto logoMiddle = [this] { // the logo line's middle, in rows from the top of the screen
+        const arcade::EndCredits& roll = app_.endCredits();
+        for (std::size_t i = 0; i < roll.lines().size(); ++i)
+            if (roll.lines()[i].kind == arcade::RollLineKind::Logo)
+                return static_cast<double>(arcade::kRollVisibleRows + roll.lineTop(i) + arcade::rollLineRows(arcade::RollLineKind::Logo) * 0.5f) - roll.scroll();
+        return -1.0;
+    };
+    add("credits: X opens the extras", once([this, A, creditsBefore] {
+        *creditsBefore = A().progress().stats().creditsWatched;
+        tapKey(SDL_SCANCODE_X);
+    }));
+    waitFor("credits: the extras are open", [this] { return app_.extrasMenu().isOpen() && app_.extrasMenu().current(); }, 5);
+    waitFor("credits: to the credits row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (at && at->row == arcade::ExtrasRow::Credits) return true;
+        if (tick_ % 4 == 0 && at) tapKey(at->row < arcade::ExtrasRow::Credits ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 10);
+    add("credits: enter rolls them", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: rolling from the extras, the last spin's numbers woven in", [this] {
+        const arcade::EndCredits& roll = app_.endCredits();
+        if (!roll.isOpen() || app_.extrasMenu().isOpen()) return false;
+        check(roll.fromExtras(), "not from the extras");
+        const auto& lines = roll.lines();
+        check(std::any_of(lines.begin(), lines.end(), [](const arcade::RollLine& l) { return l.kind == arcade::RollLineKind::Name && l.text == "Pixelated Studios"; }),
+              "no studio");
+        check(std::any_of(lines.begin(), lines.end(), [](const arcade::RollLine& l) { return l.kind == arcade::RollLineKind::Number && l.text == "games played"; }),
+              "no numbers");
+        check(app_.screenKey() == "credits", "screen " + app_.screenKey());
+        return true;
+    }, 5);
+    add("credits: enter fast-forwards", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the logo in the middle", [this, logoMiddle] {
+        const double middle = static_cast<double>(arcade::kRollVisibleRows) * 0.5;
+        check(app_.endCredits().fast() || logoMiddle() <= middle, "not fast");
+        return logoMiddle() <= middle;
+    }, 20);
+    add("credits: enter, back to its own pace", taps(SDL_SCANCODE_RETURN, 1));
+    add("credits: let it draw", settle(0.3));
+    add("credits: at its own pace", [this] {
+        check(!app_.endCredits().fast(), "still fast");
+        return true;
+    });
+    shot("69_credits");
+    phoneShot("69_credits_phone");
+    add("credits: enter fast-forwards to the end", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the last card - goodbye, spindle earned", [this, A, creditsBefore] {
+        const arcade::EndCredits& roll = app_.endCredits();
+        if (!roll.atEnd()) return false;
+        check(roll.watched(), "not watched");
+        check(A().progress().stats().creditsWatched == *creditsBefore + 1, std::format("watched {} times", A().progress().stats().creditsWatched));
+        check(A().progress().earned(arcade::Achievement::Goodbye), "goodbye, spindle not earned");
+        check(roll.lines().back().text == "goodbye, spindle", "last card: " + roll.lines().back().text);
+        return true;
+    }, 60);
+    add("credits: the last card stays", settle(arcade::kRollEndHold + 0.4));
+    add("credits: a press can leave now", [this] {
+        check(app_.endCredits().canLeave(), "cannot leave yet");
+        return true;
+    });
+    shot("70_credits_end");
+    phoneShot("70_credits_end_phone");
+    add("credits: enter leaves", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the extras again, on the credits row, watched", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (app_.endCredits().isOpen() || !app_.extrasMenu().isOpen() || !at) return false;
+        check(at->row == arcade::ExtrasRow::Credits, std::format("on {}", arcade::extrasRowName(at->row)));
+        check(at->note.starts_with("watched"), "note: " + at->note);
+        return true;
+    }, 5);
+    add("credits: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("credits: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    add("credits: G on the title rolls them", taps(SDL_SCANCODE_G, 1));
+    waitFor("credits: rolling from the title", [this] { return app_.endCredits().isOpen() && !app_.endCredits().fromExtras(); }, 5);
+    add("credits: a moment of it", settle(1.0));
+    add("credits: back leaves early", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("credits: attract, and not counted", [this, A, creditsBefore] {
+        if (app_.endCredits().isOpen()) return false;
+        check(!app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract, "not back on attract");
+        check(A().progress().stats().creditsWatched == *creditsBefore + 1, std::format("watched {} times", A().progress().stats().creditsWatched));
+        return true;
+    }, 5);
+
+    // ---- the platinum theme (docs/RULES.md "Themes and needle skins"): every medal platinum, merged in at
+    // the very end so nothing after it is changed; worn with the obsidian needles.
+    add("platinum: every medal platinum (a merged-in cabinet)", once([A] {
+        std::string ini = "[Achievements]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = 1\n", arcade::achievementInfo(static_cast<arcade::Achievement>(i)).key);
+        ini += "[Tiers]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = platinum\n", arcade::achievementInfo(static_cast<arcade::Achievement>(i)).key);
+        A().progress().merge(arcade::Progress::parse(config::IniDocument::parse(ini)));
+        A().progress().takeTierUps(); // merged, not earned: no pop-ups
+    }));
+    add("platinum: open now, worn with obsidian needles", [this, A, wear] {
+        check(A().progress().allPlatinum(), "not every medal is platinum");
+        check(A().progress().themeAvailable(render::ThemeId::Platinum, false), "platinum still locked");
+        wear({render::ThemeId::Platinum, render::NeedleSkin::Obsidian})();
+        check(A().theme() == render::ThemeId::Platinum && A().needleSkin() == render::NeedleSkin::Obsidian,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        return true;
+    });
+    add("platinum: let it draw (the title pinned whole)", settle(2.5));
+    shot("71_platinum");
+    phoneShot("71_platinum_phone");
+    add("platinum: classic again", wear({render::ThemeId::Classic, render::NeedleSkin::Classic}));
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

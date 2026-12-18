@@ -8,7 +8,9 @@
 #include <SDL3/SDL_time.h>
 
 #include "arcade/CabinetEffects.hpp"
+#include "arcade/Boards.hpp"
 #include "assets/ControllerDbPin.hpp"
+#include "assets/EmbeddedAssets.hpp"
 #include "arcade/PackLibrary.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/Branding.hpp"
@@ -214,6 +216,8 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
                 if (service_ && service_->isOpen()) {
                     service_->back();
+                } else if (endCredits_.isOpen()) {
+                    endCredits_.back();
                 } else if (practiceMenu_.isOpen()) {
                     practiceMenu_.back();
                 } else if (adventMenu_.isOpen()) {
@@ -353,6 +357,8 @@ void App::tick(std::uint64_t tickEndNs) {
             audio_.play(audio::SoundId::MenuSelect);
         } else if (editor_->isOpen() && !editor_->testPlaying()) {
             editor_->update(in, dt);
+        } else if (endCredits_.isOpen()) {
+            updateEndCredits(in, dt);
         } else if (practiceMenu_.isOpen()) {
             updatePracticeMenu(in, dt);
         } else if (adventMenu_.isOpen()) {
@@ -411,6 +417,9 @@ void App::tick(std::uint64_t tickEndNs) {
                 openOnline();
             } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Extras)] && !editor_->isOpen()) {
                 openExtras();
+            } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Credits)] && !editor_->isOpen() &&
+                       (arcade_->state() == arcade::ArcadeState::Attract || arcade_->state() == arcade::ArcadeState::InsertCoin)) {
+                openCredits(false);
             }
             if (spectating()) updateSpectator(in);
             // Test play from the editor: back or exit stops it; its result returns to the editor.
@@ -446,6 +455,11 @@ void App::tick(std::uint64_t tickEndNs) {
         }
         // A watched match is over (or was left): back to the watch page.
         if (arcade_->takeWatchEnded()) openWatch();
+        // The last spin's first clear: the credits roll once the machine is back on attract and nothing
+        // else is up (after the results and the initials).
+        if (creditsDue_ && arcade_->state() == arcade::ArcadeState::Attract && !endCredits_.isOpen() && !extrasOpen() && !pause_.isOpen() &&
+            !practiceMenu_.isOpen() && !adventMenu_.isOpen() && !editor_->isOpen() && !online_->takesMenuInput())
+            openCredits(false);
     }
     // The network and an online match run every tick, whatever menu is open.
     const std::uint64_t wallUs = (tickEndNs != 0 ? tickEndNs : SDL_GetTicksNS()) / 1000;
@@ -464,7 +478,10 @@ void App::tick(std::uint64_t tickEndNs) {
     {
         // The service menu's jukebox plays over whatever the cabinet would.
         const auto jukebox = service_ && service_->isOpen() ? service_->jukeboxCue() : std::nullopt;
-        const auto cue = jukebox ? *jukebox : arcade_->musicCue();
+        // The end credits play the farewell song.
+        const auto cue = jukebox                 ? *jukebox
+                         : endCredits_.isOpen() ? arcade::ArcadeMachine::MusicCue{audio::MusicScene::Credits, 0.0f}
+                                                : arcade_->musicCue();
         audio_.setMusic(cue.scene, cue.intensity, cue.flavor, cue.late);
     }
     haptics_.update(SDL_GetTicksNS());
@@ -508,6 +525,7 @@ void App::handleArcadeEvents() {
             break;
         }
         case arcade::ArcadeEventType::JoinRefused: audio_.play(audio::SoundId::MenuMove); break;
+        case arcade::ArcadeEventType::RollCredits: creditsDue_ = e.station; break;
         case arcade::ArcadeEventType::MatchEnded:
             if (const auto& result = arcade_->lastResult())
                 if (auto submission = platform::scoreSubmission(*result)) gameServices_->submitScore(submission->leaderboard, submission->score);
@@ -567,7 +585,9 @@ void App::drawFrame(double subTick) {
         if (netInfo_ && netInfoAvailable()) ctx.monitor = &monitor_;
         ctx.netInfoButton = touchUi() && netInfoAvailable();
         onlineHits_.clear();
-        if (practiceMenu_.isOpen())
+        if (endCredits_.isOpen())
+            menus::drawEndCredits(ctx, endCredits_);
+        else if (practiceMenu_.isOpen())
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
         else if (adventMenu_.isOpen())
             menus::drawAdventCalendar(ctx, adventMenu_, adventHits_);
@@ -605,6 +625,7 @@ void App::drawFrame(double subTick) {
 std::string App::screenKey() const {
     if (service_->isOpen()) return "service:" + service_->pageTitle();
     if (editor_->isOpen() && !editor_->testPlaying()) return "editor";
+    if (endCredits_.isOpen()) return "credits";
     if (practiceMenu_.isOpen()) return "practice";
     if (adventMenu_.isOpen()) return "advent";
     if (presetsMenu_.isOpen()) return "presets";
@@ -864,6 +885,10 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
             if (arcade_->replay(mode)) ++records;
         rows.push_back({ExtrasRow::Watch, true, records == 0 ? std::string("cpu exhibitions") : std::format("{} record game{}", records, records == 1 ? "" : "s")});
     }
+    {
+        const auto watched = arcade_->progress().stats().creditsWatched;
+        rows.push_back({ExtrasRow::Credits, true, watched == 0 ? std::string() : std::format("watched {}", watched == 1 ? std::string("once") : std::format("{} times", watched))});
+    }
     return rows;
 }
 
@@ -930,10 +955,54 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
                 extrasMenu_.close();
                 openWatch();
                 return;
+            case arcade::ExtrasRow::Credits:
+                extrasMenu_.close();
+                openCredits(true);
+                return;
             default: log::warn("extras: '{}' is not offered yet", arcade::extrasRowName(a.row)); break;
             }
             if (!extrasMenu_.isOpen()) return;
             break;
+        }
+    }
+}
+
+// ---- the end credits: credits.txt and this cabinet's numbers, rolled over the farewell song.
+void App::openCredits(bool fromExtras) {
+    const auto text = assets::embeddedText("credits.txt");
+    if (!text) {
+        log::error("credits: credits.txt is not embedded");
+        creditsDue_.reset();
+        return;
+    }
+    const arcade::Progress& progress = arcade_->progress();
+    endCredits_.open(arcade::rollLines(*text, arcade::storyPage(arcade::spindleStory(progress, arcade_->records())).lines), fromExtras);
+    log::info("credits: rolling{}", creditsDue_ ? " (the last spin is cleared)" : "");
+}
+
+void App::updateEndCredits(const input::TickInput& in, double dt) {
+    endCredits_.update(dt);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    bool press = pressed(input::Action::MenuSelect) || !in.taps.empty();
+    for (const auto& st : in.stationPressed)
+        if (st[static_cast<std::size_t>(input::Action::Fire)] || st[static_cast<std::size_t>(input::Action::Start)]) press = true;
+    if (press) endCredits_.press();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit) || pressed(input::Action::Credits)) endCredits_.back();
+    for (const arcade::EndCreditsAction& a : endCredits_.takeEvents()) {
+        switch (a.type) {
+        case arcade::EndCreditsEvent::Sound: audio_.play(a.sound); break;
+        case arcade::EndCreditsEvent::Watched: // goodbye, spindle (its pop-up shows on the attract screen)
+            arcade_->creditsWatched(creditsDue_.value_or(0));
+            log::info("credits: watched to the end ({} times now)", arcade_->progress().stats().creditsWatched);
+            break;
+        case arcade::EndCreditsEvent::Close: {
+            audio_.play(a.sound);
+            const bool back = endCredits_.fromExtras();
+            endCredits_.close();
+            creditsDue_.reset();
+            if (back) extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::Credits);
+            return;
+        }
         }
     }
 }

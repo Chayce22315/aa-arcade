@@ -387,6 +387,8 @@ bool Progress::unlocked(Unlock u) const {
     if (u.kind == UnlockKind::None) return true;
     // The boss rush's rewards: no achievement grants them, a cleared run does.
     if (u == unlockSkin(render::NeedleSkin::Obsidian) || u == unlockLook(Look::BossSlayer)) return stats_.bossRushClears > 0;
+    // Every medal platinum: the platinum theme.
+    if (u == unlockTheme(render::ThemeId::Platinum)) return allPlatinum();
     bool gated = false;
     for (std::size_t i = 0; i < kAchievementCount; ++i) {
         if (!achievementInfo(static_cast<Achievement>(i)).grants(u)) continue;

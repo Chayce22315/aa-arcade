@@ -67,8 +67,11 @@ void drawTitle(const ScreenContext& c) {
             c.r.fillCircle({mid, y}, px(c, 11), colors::kWhite);
         }
     }
-    if (const std::string_view tagline = arcade::titleTagline(cab.tagline, kTagline); !tagline.empty())
+    if (const std::string_view tagline = arcade::titleTagline(cab.tagline, kTagline); !tagline.empty()) {
         c.r.text(tagline, {cx, areaY(c, 372)}, fitCap(tagline, c.layout.area.w - px(c, 120), capPx(c, 22)), colors::kDim, Align::Center);
+        // 1.3, the last update: a quiet goodbye under it (gone with the tagline when the operator hides it).
+        textAt(c, "goodbye, spindle", cx, areaY(c, 412), 15, colors::kDim.withAlpha(0.6f));
+    }
     if (const std::string clock = titleClock(c); !clock.empty())
         c.r.text(clock, {c.layout.area.x + c.layout.area.w - px(c, 40), areaY(c, 40)}, capPx(c, 26), colors::kDim, Align::Right);
     textAt(c, std::format("v{}", kVersion), cx, areaY(c, 1010), 14, colors::kFaint);

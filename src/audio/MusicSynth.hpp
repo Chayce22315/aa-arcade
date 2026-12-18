@@ -27,12 +27,13 @@ enum class MusicScene {
     Results,  // the match is over: game over and initials
     Practice, // practice mode
     Festive,  // the Christmas event's title music
+    Credits,  // the end credits: the farewell song
     Attract = Title // the 1.2 name
 };
 
 // The songs, one file each.
-enum class MusicTrack { Title, Lobby, MatchA, MatchB, Boss, Tally, Results, Practice, Festive };
-inline constexpr int kMusicTrackCount = 9;
+enum class MusicTrack { Title, Lobby, MatchA, MatchB, Boss, Tally, Results, Practice, Festive, Goodbye };
+inline constexpr int kMusicTrackCount = 10;
 std::string_view musicTrackFile(MusicTrack track);  // "music/title.song"
 std::string_view musicTrackLabel(MusicTrack track); // "match A"
 // The song a scene plays (nullopt for Off). late: round 10 and on (match B).

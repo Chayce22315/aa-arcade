@@ -86,8 +86,8 @@ Video output. Changes made in the service menu apply immediately.
 | `vsync` | `1` | 0 \| 1 | 1 = sync to the display refresh |
 | `display_index` | `0` | 0..15 | which monitor to use, 0 = primary |
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
-| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch; a locked theme is drawn as classic |
-| `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures; a locked skin is drawn as classic |
+| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle \| platinum | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch, platinum needs every medal platinum; a locked theme is drawn as classic |
+| `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold \| obsidian | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures, obsidian needs a boss rush cleared; a locked skin is drawn as classic |
 | `looks_picked` | `0` | 0 \| 1 | 1 = the theme and needle skin were picked (any picker sets it); while it is 0 the Christmas event draws festive with candy cane needles instead |
 
 `theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
@@ -318,6 +318,8 @@ Cabinet and service keys.
 | `pause` | `P` | text | opens the pause menu (solo, practice, free play); over an online match, the menu that never stops it |
 | `online` | `O` | text | opens online play from the attract or insert coin screen; between rounds of an online match, says the chosen emote |
 | `netinfo` | `N` | text | online: shows or hides the connection monitor in the room and over the match |
+| `extras` | `X` | text | opens the extras from the attract or press start screen (a gamepad: hold back a second) |
+| `credits` | `G` | text | rolls the end credits from the attract or insert coin screen; while they roll, leaves them |
 
 Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 

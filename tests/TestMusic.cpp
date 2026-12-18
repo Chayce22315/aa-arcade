@@ -142,7 +142,8 @@ std::vector<std::string> sectionsVisited(SongPlayer& p, std::size_t samples) {
 }
 
 constexpr MusicTrack kAllTracks[] = {MusicTrack::Title, MusicTrack::Lobby,   MusicTrack::MatchA,   MusicTrack::MatchB, MusicTrack::Boss,
-                                     MusicTrack::Tally, MusicTrack::Results, MusicTrack::Practice, MusicTrack::Festive};
+                                     MusicTrack::Tally, MusicTrack::Results, MusicTrack::Practice, MusicTrack::Festive,
+                                     MusicTrack::Goodbye};
 
 } // namespace
 
@@ -604,6 +605,7 @@ TEST_CASE(music_scenes_pick_their_songs) {
     CHECK(audio::musicTrackFor(MusicScene::Results, false) == MusicTrack::Results);
     CHECK(audio::musicTrackFor(MusicScene::Practice, false) == MusicTrack::Practice);
     CHECK(audio::musicTrackFor(MusicScene::Festive, false) == MusicTrack::Festive);
+    CHECK(audio::musicTrackFor(MusicScene::Credits, false) == MusicTrack::Goodbye);
     // The jukebox reaches every song.
     std::vector<bool> reached(audio::kMusicTrackCount, false);
     for (const auto& j : audio::jukeboxTracks()) {
@@ -624,7 +626,8 @@ TEST_CASE(music_every_song_renders_thirty_seconds_finite_and_unclipped) {
     // The match songs at full SPINDLE intensity: every layer, the hot loop and the SPINDLE layer.
     for (const Cue c : {Cue{MusicScene::Title, 0.0f, false}, Cue{MusicScene::Lobby, 0.0f, false}, Cue{MusicScene::Match, 1.0f, false},
                         Cue{MusicScene::Match, 1.0f, true}, Cue{MusicScene::Boss, 1.0f, false}, Cue{MusicScene::Tally, 0.0f, false},
-                        Cue{MusicScene::Results, 0.0f, false}, Cue{MusicScene::Practice, 0.0f, false}, Cue{MusicScene::Festive, 0.0f, false}}) {
+                        Cue{MusicScene::Results, 0.0f, false}, Cue{MusicScene::Practice, 0.0f, false}, Cue{MusicScene::Festive, 0.0f, false},
+                        Cue{MusicScene::Credits, 0.0f, false}}) {
         MusicSynth m(kLongRate);
         m.setCue(c.scene, c.intensity, c.late);
         const Stats s = renderFor(m, 30.0, 1.0f, kLongRate);

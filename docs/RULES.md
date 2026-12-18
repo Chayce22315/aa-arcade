@@ -567,6 +567,26 @@ Spindle's own history and the cabinet's, in three sections (the *section* row sw
 - *Save the picture* (desktop) writes the card alone as `screenshots/spindle-story-YYYY-MM-DD.png`.
   On a phone *share the picture* opens the share sheet with the PNG.
 
+### The end credits
+
+spindle's goodbye, from `data/credits.txt`, with the farewell song (`goodbye.song`) under it.
+
+- **What rolls:** the title; *made by* Pixelated Studios with its logo (a checkerboard that grows
+  finer and more purple toward a large P, the board round the P erased and its last bits coming
+  loose; drawn by code, still and small); what spindle is; what it is built with (SDL 3, Lua 5.4,
+  Mbed TLS, and Mozilla's CA certificates through certifi); where the music and pictures come from;
+  this cabinet's own numbers (the same as the story card); and a thank you. It ends on *goodbye,
+  spindle*, which stops in the middle of the screen and stays.
+- **Rolling them:** the *credits* row in extras, `G` on the attract or insert coin screen
+  (`[Keys.System] credits`), or the first clear of the last spin (they roll on the attract screen
+  once that game is over).
+- **While they roll**, fire, start, enter or a tap fast-forwards (x4) and does it again to go back to
+  the normal pace; back (`Backspace`, `Escape`, `G`, a gamepad's B or a phone's back button) leaves at
+  any time. On the last card, after 2 s, any of those leaves. Opened from extras, leaving goes back to
+  the credits row.
+- **Watching to the end** (the last card arriving, fast-forwarded or not) earns *goodbye, spindle*
+  and counts once per roll; leaving early counts nothing.
+
 ## Online
 
 Up to four players, each on their own device, play one match in a room with a six-letter code
@@ -627,7 +647,7 @@ as 1.
 
 ## Achievements
 
-The cabinet keeps lifetime stats and 20 achievements in `progress.ini`. spindle has no player accounts,
+The cabinet keeps lifetime stats and 21 achievements in `progress.ini`. spindle has no player accounts,
 so they belong to the machine: whoever earns one earns it for everyone. Only humans earn them, never the
 attract demo. Each has a line-art icon, shown on its medal and in the stats page's list.
 
@@ -653,6 +673,7 @@ attract demo. Each has a line-art icon, shown on its medal and in the stats page
 | unwrapped | open 10 presents | |
 | door opener | clear 5 advent calendar doors | |
 | all wrapped up | clear all 25 advent calendar doors | |
+| goodbye, spindle | watch the end credits to the end | |
 
 A look starts switched on when it unlocks; the service menu's progress page (and, on phones, the options
 behind the gear) switches unlocked looks on and off. Looks are only drawing: they change nothing in play.
@@ -662,10 +683,47 @@ uncalibrated.
 **The pop-up.** An achievement plays out low in the column of the player who earned it, in 3 seconds:
 a burst of light and sparks as a medal pops in back side up; the medal flips over to show the icon; the
 name types in letter by letter under it and a shine sweeps across it (with the unlock line, if any,
-once it has typed); then the medal flies up to the trophy counter in the column's top corner ("10 / 20"),
+once it has typed); then the medal flies up to the trophy counter in the column's top corner ("10 / 21"),
 which ticks up with a bump. The medal turning over and landing each have a sound. Several earned at once
 queue up and play one after another in that column. With reduce flashes on there is no burst and no
 shine: the medal and card fade in gently instead.
+
+### Medal tiers
+
+Every achievement is a **bronze** medal when earned; **silver**, **gold** and **platinum** ask for
+harder versions of the same thing. A tier never goes down. A new tier plays the same pop-up in the
+tier's metal. The steps are uncalibrated.
+
+| Achievement | silver | gold | platinum |
+|---|---|---|---|
+| first pin | 50 needles in one game | 100 | 200 |
+| round 10 | reach round 12 | 15 | 20 |
+| round 25 | reach round 30 | 40 | 50 |
+| close shaves | 10 close calls in one game | 20 | 35 |
+| hot hands | catch fire 5 times in one game | 8 | 12 |
+| crowned | take the crown 25 times (lifetime) | 100 | 250 |
+| royalty | take the crown 7 times in one game | 10 | 15 |
+| ring collector | 10 rings in one game | 15 | 25 |
+| ten thousand | score 25000 in one game | 50000 | 75000 |
+| six figures | score 250000 in one game | 500000 | 1000000 |
+| on the board | initials in a table 10 times | 50 | 100 |
+| flawless | 5 flawless wins | 15 | 40 |
+| tourist | finish the infinite arcade and boss rush too | every vote mode 5 times | 20 times |
+| thousand needles | 5000 needles placed on this machine | 20000 | 50000 |
+| long distance | 10 online matches | 50 | 150 |
+| purple patch | the SPINDLE rank 50 times | 200 | 500 |
+| snowed in | 10 matches during the Christmas event | 25 | 50 |
+| unwrapped | open 50 presents | 150 | 400 |
+| door opener | clear 10 advent doors | 15 | 20 |
+| all wrapped up | 100000 points over the 25 doors' best scores | 250000 | 500000 |
+| goodbye, spindle | watch the credits 3 times | 5 | 10 |
+
+- **What tiers unlock:** the cabinet effects (docs/SETTINGS.md "[Effects]") ask for a number of medals
+  at a tier or better, and **every medal platinum** unlocks the *platinum* theme.
+- The stats page and the statistics board's *medals* page count achievements by tier; the medal's
+  colour on every page is its tier's.
+- Game Center keeps the first 20 achievements as they were (bronze); tiers and *goodbye, spindle* are
+  the cabinet's own (docs/GAME_CENTER.md).
 
 ## Themes and needle skins
 
@@ -683,6 +741,7 @@ Text keeps a contrast of at least 7:1 against the background in every theme.
 | phosphor | green phosphor with scanlines | always |
 | festive | snow falling over a pine-green gradient | during the Christmas event, or for good with snowed in |
 | spindle | lilac on a violet gradient | purple patch |
+| platinum | cool silver on a graphite gradient | every medal platinum |
 
 | Needle skin | Look | Available |
 |---|---|---|
@@ -690,6 +749,7 @@ Text keeps a contrast of at least 7:1 against the background in every theme.
 | neon | a glowing cyan tube | always |
 | candy cane | red and white stripes, a ringed ball | during the Christmas event, or for good with snowed in |
 | gold | gold with a glint | six figures |
+| obsidian | volcanic glass with a violet sheen and an ember in the ball | boss rush cleared |
 
 Skins draw the needles stuck in a circle; the needle that was hit and a rival's junk stay classic so
 they read as such. Both are picked in the service menu's video page and the options behind the gear,

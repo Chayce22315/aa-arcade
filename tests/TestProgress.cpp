@@ -1,6 +1,7 @@
 // Lifetime stats, achievements and unlockable looks (arcade/Progress), and the arcade awarding them.
 
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -192,12 +193,33 @@ TEST_CASE(progress_themes_and_skins_unlock_and_open_for_christmas) {
     CHECK(p.unlocked(arcade::Unlock{}));
 }
 
+TEST_CASE(progress_platinum_theme_wants_every_medal_platinum) {
+    using render::ThemeId;
+    // Every achievement earned, all platinum but the last one's tier, which `lastTier` sets.
+    const auto withTiers = [](std::string_view lastTier) {
+        std::string ini = "[Achievements]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = 1\n", arcade::achievementInfo(static_cast<Achievement>(i)).key);
+        ini += "[Tiers]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = {}\n", arcade::achievementInfo(static_cast<Achievement>(i)).key,
+                               i + 1 == arcade::kAchievementCount ? lastTier : std::string_view("platinum"));
+        return Progress::parse(config::IniDocument::parse(ini));
+    };
+    CHECK(!Progress{}.themeAvailable(ThemeId::Platinum, true));
+    const Progress almost = withTiers("gold");
+    CHECK(!almost.allPlatinum() && !almost.themeAvailable(ThemeId::Platinum, false));
+    const Progress all = withTiers("platinum");
+    CHECK(all.allPlatinum() && all.themeAvailable(ThemeId::Platinum, false));
+    CHECK_EQ(render::themeKey(ThemeId::Platinum), std::string_view("platinum"));
+}
+
 TEST_CASE(progress_pickers_cycle_over_available_choices_only) {
     using render::NeedleSkin;
     using render::ThemeId;
     Progress p;
     CHECK(p.cycleTheme(ThemeId::Classic, 1, false) == ThemeId::Midnight);
-    CHECK(p.cycleTheme(ThemeId::Phosphor, 1, false) == ThemeId::Classic); // festive and spindle are skipped
+    CHECK(p.cycleTheme(ThemeId::Phosphor, 1, false) == ThemeId::Classic); // festive, spindle and platinum are skipped
     CHECK(p.cycleTheme(ThemeId::Classic, -1, false) == ThemeId::Phosphor);
     CHECK(p.cycleTheme(ThemeId::Phosphor, 1, true) == ThemeId::Festive);
     CHECK(p.cycleTheme(ThemeId::Spindle, 1, false) == ThemeId::Classic); // from a locked one

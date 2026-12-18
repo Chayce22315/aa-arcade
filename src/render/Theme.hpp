@@ -13,7 +13,7 @@
 
 namespace spindle::render {
 
-enum class ThemeId { Classic, Midnight, Paper, Sunset, Phosphor, Festive, Spindle, Count };
+enum class ThemeId { Classic, Midnight, Paper, Sunset, Phosphor, Festive, Spindle, Platinum, Count };
 inline constexpr std::size_t kThemeCount = static_cast<std::size_t>(ThemeId::Count);
 
 enum class NeedleSkin { Classic, Neon, CandyCane, Gold, Obsidian, Count };
