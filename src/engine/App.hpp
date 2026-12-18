@@ -99,6 +99,7 @@ public:
     arcade::ExtrasMenu& extrasMenu() { return extrasMenu_; }
     arcade::PresetsMenu& presetsMenu() { return presetsMenu_; }
     arcade::ChampionshipMenu& championshipMenu() { return championshipMenu_; }
+    arcade::PagesMenu& pagesMenu() { return pagesMenu_; }
     const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
@@ -141,8 +142,14 @@ private:
     void updatePresetsMenu(const input::TickInput& in, double dt);
     void openChampionship(std::string message = {});
     void updateChampionshipMenu(const input::TickInput& in, double dt);
+    // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
+    void openPages(arcade::PagesKind kind);
+    void updatePagesMenu(const input::TickInput& in, double dt);
+    // The story card as a picture: saved to screenshots/ on a desktop, handed to the share sheet on a
+    // phone. Returns what to tell the player.
+    std::string saveStory();
     // The extras or a page of them.
-    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen(); }
+    bool extrasOpen() const { return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || pagesMenu_.isOpen(); }
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -201,6 +208,9 @@ private:
     menus::MenuHits presetsHits_;
     arcade::ChampionshipMenu championshipMenu_;
     menus::MenuHits championshipHits_;
+    arcade::PagesMenu pagesMenu_;
+    menus::MenuHits pagesHits_;
+    bool storyCapture_ = false; // the next frames draw the story card alone (saveStory)
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

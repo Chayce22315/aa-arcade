@@ -1970,6 +1970,122 @@ void SelfTest::build() {
     waitFor("championship: the extras again", [this] { return !app_.championshipMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
     add("championship: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("championship: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- the reading pages (docs/RULES.md "Records", "Statistics", "Archives", "Your spindle story"):
+    // the infinite arcade's records, the statistics board, the archives, the story card saved as a
+    // picture, then the board pages and an archive card in the attract loop.
+    const auto pagesOpen = [this](arcade::PagesKind kind) {
+        return [this, kind] { return app_.pagesMenu().isOpen() && !app_.extrasMenu().isOpen() && app_.pagesMenu().kind() == kind; };
+    };
+    const auto extrasOn = [this](arcade::ExtrasRow row) {
+        return [this, row] {
+            const auto* at = app_.extrasMenu().current();
+            return !app_.pagesMenu().isOpen() && app_.extrasMenu().isOpen() && at && at->row == row;
+        };
+    };
+    add("records: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("records: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("records: down to the records", taps(SDL_SCANCODE_DOWN, 5));
+    waitFor("records: the cursor is on them, some standing", [this, extrasOn] {
+        const auto* at = app_.extrasMenu().current();
+        return extrasOn(arcade::ExtrasRow::Records)() && at->note.ends_with(" standing");
+    }, 5);
+    add("records: enter opens them", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("records: open on a mode", pagesOpen(arcade::PagesKind::Records), 5);
+    add("records: right to the infinite arcade", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        if (p && p->icon == gameplay::ModeId::Infinite) return true;
+        if (tick_ % 12 == 0) tapKey(SDL_SCANCODE_RIGHT);
+        return false;
+    }, 10);
+    add("records: the infinite game left its records", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        check(p && p->lines.size() == arcade::kAllRecordKinds.size(), "not four record lines");
+        if (!p) return true;
+        const auto set = std::ranges::count_if(p->lines, [](const arcade::BoardLine& l) { return !l.faint; });
+        check(set >= 2, std::format("{} infinite records standing", set));
+        check(app_.pagesMenu().pageCount() == static_cast<int>(gameplay::kEveryMode.size()), "not a page per mode");
+        return true;
+    });
+    add("records: let it draw", settle(0.5));
+    shot("57_records");
+    phoneShot("57_records_phone");
+    add("records: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("records: the extras again, on the records", extrasOn(arcade::ExtrasRow::Records), 5);
+    add("statistics: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("statistics: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("statistics: the board", pagesOpen(arcade::PagesKind::Statistics), 5);
+    add("statistics: every page, the games counted", [this, A] {
+        const arcade::PagesMenu& m = app_.pagesMenu();
+        check(m.pageCount() == arcade::kStatisticsPages, std::format("{} pages", m.pageCount()));
+        const arcade::BoardPage* p = m.current();
+        check(p && !p->lines.empty() && p->lines.front().value == std::to_string(A().progress().stats().matches), "games played is wrong");
+        return true;
+    });
+    add("statistics: let it draw", settle(0.5));
+    shot("58_statistics");
+    phoneShot("58_statistics_phone");
+    add("statistics: right twice: the modes", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("statistics: the modes page", [this] { return app_.pagesMenu().page() == 2; }, 5);
+    add("statistics: let it draw", settle(0.4));
+    shot("58_statistics_modes");
+    add("statistics: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("statistics: the extras again", extrasOn(arcade::ExtrasRow::Statistics), 5);
+    add("archives: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("archives: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("archives: spindle's history, from the first commit", [this, pagesOpen] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return pagesOpen(arcade::PagesKind::Archives)() && app_.pagesMenu().sections().size() == 3 && p && p->title == "the first commit";
+    }, 5);
+    add("archives: let it draw", settle(0.5));
+    shot("59_archives");
+    phoneShot("59_archives_phone");
+    add("archives: right on the section row: this cabinet", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("archives: this cabinet's firsts", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return app_.pagesMenu().section() == 1 && p && !p->lines.empty() && !p->lines.front().faint; // the first game has a date
+    }, 5);
+    add("archives: let it draw", settle(0.4));
+    shot("59_archives_cabinet");
+    add("archives: right again: the development notes, the first one open", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("archives: the first note", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return app_.pagesMenu().section() == 2 && p && !p->locked && !p->text.empty();
+    }, 5);
+    add("archives: let it draw", settle(0.4));
+    shot("59_archives_note");
+    add("archives: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("archives: the extras again", extrasOn(arcade::ExtrasRow::Archives), 5);
+    add("story: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("story: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("story: the card", pagesOpen(arcade::PagesKind::Story), 5);
+    add("story: let it draw", settle(0.6));
+    shot("60_story");
+    phoneShot("60_story_phone");
+    if constexpr (!platform::kMobile) {
+        add("story: enter saves the picture", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("story: saved with the screenshots", [this] { return app_.pagesMenu().message().starts_with("saved to screenshots/"); }, 5);
+        add("story: the picture is a PNG on disk", [this] {
+            const std::string name = app_.pagesMenu().message().substr(std::string_view("saved to screenshots/").size());
+            const std::filesystem::path file = app_.paths().screenshots() / name;
+            std::error_code ec;
+            check(name.starts_with("spindle-story") && name.ends_with(".png"), std::format("named '{}'", name));
+            check(std::filesystem::file_size(file, ec) > 0 && !ec, std::format("{} not written", pathToUtf8(file)));
+            log::info("selftest: the story picture is {}", pathToUtf8(file));
+            return true;
+        });
+    }
+    add("story: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("story: the extras again", extrasOn(arcade::ExtrasRow::Story), 5);
+    add("story: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("story: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    waitFor("attract: the statistics board follows this machine's stats", [A] {
+        return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Stats && A().pageTime() > arcade::ArcadeMachine::kStatsTime + 1.0;
+    }, 300);
+    shot("58_statistics_attract");
+    waitFor("attract: then a card from the archives", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Archive; }, 30);
+    add("attract: let the card draw", settle(0.8));
+    shot("59_archives_attract");
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

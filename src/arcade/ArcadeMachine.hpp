@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "arcade/Archives.hpp"
 #include "arcade/Bookkeeping.hpp"
 #include "arcade/Championship.hpp"
 #include "arcade/Credits.hpp"
@@ -41,7 +42,7 @@ enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver,
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
 // Holidays: the Christmas card, after the title while the event runs.
-enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats, Holidays };
+enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats, Holidays, Archive };
 // A one-player match outside the coin game: the level editor's test play, practice mode, or a door of
 // the Christmas advent calendar.
 enum class SoloSession { None, TestPlay, Practice, Advent, Championship };
@@ -135,6 +136,11 @@ public:
     const std::vector<std::string>& whatsNew() const { return whatsNew_; }
     const std::string& whatsNewVersion() const { return whatsNewVersion_; }
     bool whatsNewPending() const { return !whatsNew_.empty() && bookkeeping_.seenVersion != whatsNewVersion_; }
+    // The spindle archives (data/archives.txt): the extras page, and one card in the attract loop after
+    // the stats (the next history entry or unlocked note each time round).
+    void setArchives(Archives a) { archives_ = std::move(a); }
+    const Archives& archives() const { return archives_; }
+    std::size_t archiveCardIndex() const { return archiveCard_; }
     double stateTime() const { return stateTime_; }
     double pageTime() const { return pageTime_; }
 
@@ -302,8 +308,9 @@ public:
     static constexpr double kToastSeconds = 3.0;
     static constexpr double kToastFlipAt = 0.35;
     static constexpr double kToastLandAt = 2.4;
-    static constexpr double kStatsTime = 9.0;
+    static constexpr double kStatsTime = 9.0; // "this machine"; the statistics board's pages follow it
     static constexpr double kHolidaysTime = 7.0;
+    static constexpr double kArchiveTime = 10.0;
 
     void setHighScores(HighScores h) { highScores_ = std::move(h); }
     const HighScores& highScores() const { return highScores_; }
@@ -412,6 +419,10 @@ public:
 private:
     void enter(ArcadeState s);
     void enterAttractPage(AttractPage p);
+    // Where the loop goes after the high scores and after the stats (the stats need a game played, the
+    // archive card something to show).
+    AttractPage afterHighScores() const;
+    AttractPage afterStats() const;
     std::vector<std::string> whatsNew_;
     std::string whatsNewVersion_;
     void startDemo();
@@ -525,6 +536,9 @@ private:
     gameplay::ModeId chosenMode_ = gameplay::ModeId::Battle;
     gameplay::ModeId currentMode_ = gameplay::ModeId::Battle;
     int attractTable_ = 0;
+    Archives archives_;
+    std::size_t archiveCard_ = 0;      // the card on the archive page
+    std::size_t archiveCardsShown_ = 0;
     int tallyTicks_ = 0; // round end screen sounds already played this tally
     bool tallyDone_ = false;
     bool tallyCrown_ = false;

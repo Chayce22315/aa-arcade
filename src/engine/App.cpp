@@ -207,6 +207,8 @@ void App::pumpEvents() {
                     presetsMenu_.back();
                 } else if (championshipMenu_.isOpen()) {
                     championshipMenu_.back();
+                } else if (pagesMenu_.isOpen()) {
+                    pagesMenu_.back();
                 } else if (extrasMenu_.isOpen()) {
                     extrasMenu_.back();
                 } else if (pause_.isOpen()) {
@@ -338,6 +340,8 @@ void App::tick(std::uint64_t tickEndNs) {
             updatePresetsMenu(in, dt);
         } else if (championshipMenu_.isOpen()) {
             updateChampionshipMenu(in, dt);
+        } else if (pagesMenu_.isOpen()) {
+            updatePagesMenu(in, dt);
         } else if (extrasMenu_.isOpen()) {
             updateExtrasMenu(in, dt);
         } else if (pause_.isOpen()) {
@@ -518,6 +522,8 @@ void App::drawFrame(double subTick) {
             menus::drawPresets(ctx, presetsMenu_, presetsHits_);
         else if (championshipMenu_.isOpen())
             menus::drawChampionship(ctx, championshipMenu_, championshipHits_);
+        else if (pagesMenu_.isOpen())
+            menus::drawPages(ctx, pagesMenu_, pagesHits_, storyCapture_);
         else if (extrasMenu_.isOpen())
             menus::drawExtras(ctx, extrasMenu_, extrasHits_);
         else if (pause_.isOpen())
@@ -553,7 +559,9 @@ bool App::saveScreenshot(const std::filesystem::path& file) {
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
     const std::string path = pathToUtf8(file);
-    if (!SDL_SaveBMP(surface.get(), path.c_str())) {
+    // A .png is a PNG (the story card); anything else a BMP (the self-test converts its own).
+    const bool png = file.extension() == ".png";
+    if (!(png ? SDL_SavePNG(surface.get(), path.c_str()) : SDL_SaveBMP(surface.get(), path.c_str()))) {
         log::warn("screenshot: cannot write {}: {}", path, SDL_GetError());
         return false;
     }
@@ -744,6 +752,19 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
     // Custom match: the presets can be edited any time; playing one needs free play (the screen says so).
     rows.push_back({ExtrasRow::CustomMatch, true,
                     presets_.empty() ? std::string("no presets yet") : std::format("{} preset{}", presets_.size(), presets_.size() == 1 ? "" : "s")});
+    // The reading pages: always open.
+    {
+        int standing = 0;
+        for (gameplay::ModeId m : gameplay::kEveryMode)
+            for (arcade::RecordKind k : arcade::kAllRecordKinds)
+                if (arcade_->records().get(m, k).set) ++standing;
+        rows.push_back({ExtrasRow::Records, true, standing == 0 ? std::string("none yet") : std::format("{} standing", standing)});
+        const auto games = arcade_->progress().stats().matches;
+        rows.push_back({ExtrasRow::Statistics, true, std::format("{} game{}", games, games == 1 ? "" : "s")});
+        rows.push_back({ExtrasRow::Archives, true,
+                        std::format("{} of {} notes", arcade::devNotesUnlocked(arcade_->progress()), arcade::kDevNoteCount)});
+        rows.push_back({ExtrasRow::Story, true, std::string()});
+    }
     return rows;
 }
 
@@ -787,6 +808,16 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
             case arcade::ExtrasRow::Championship:
                 extrasMenu_.close();
                 openChampionship();
+                return;
+            case arcade::ExtrasRow::Records:
+            case arcade::ExtrasRow::Statistics:
+            case arcade::ExtrasRow::Archives:
+            case arcade::ExtrasRow::Story:
+                extrasMenu_.close();
+                openPages(a.row == arcade::ExtrasRow::Records      ? arcade::PagesKind::Records
+                          : a.row == arcade::ExtrasRow::Statistics ? arcade::PagesKind::Statistics
+                          : a.row == arcade::ExtrasRow::Archives   ? arcade::PagesKind::Archives
+                                                                   : arcade::PagesKind::Story);
                 return;
             default: log::warn("extras: '{}' is not offered yet", arcade::extrasRowName(a.row)); break;
             }
@@ -917,6 +948,81 @@ void App::updateChampionshipMenu(const input::TickInput& in, double dt) {
             return;
         }
     }
+}
+
+// ---- records, statistics, the archives and your spindle story: pages of what the cabinet remembers.
+void App::openPages(arcade::PagesKind kind) {
+    using arcade::PagesKind;
+    const arcade::Progress& progress = arcade_->progress();
+    const arcade::Records& records = arcade_->records();
+    switch (kind) {
+    case PagesKind::Records: {
+        // Opens on the mode played last.
+        int page = 0;
+        for (std::size_t i = 0; i < gameplay::kEveryMode.size(); ++i)
+            if (gameplay::kEveryMode[i] == arcade_->currentMode()) page = static_cast<int>(i);
+        pagesMenu_.open(kind, {{"records", arcade::recordsPages(records)}}, {}, 0, page);
+        break;
+    }
+    case PagesKind::Statistics: pagesMenu_.open(kind, {{"statistics", arcade::statisticsBoard(progress)}}); break;
+    case PagesKind::Archives: pagesMenu_.open(kind, arcade::archiveSections(arcade_->archives(), progress, records)); break;
+    case PagesKind::Story:
+        pagesMenu_.open(kind, {{"story", {arcade::storyPage(arcade::spindleStory(progress, records))}}},
+                        platform::kMobile && platform::shareAvailable() ? "share the picture" : "save the picture");
+        break;
+    }
+}
+
+void App::updatePagesMenu(const input::TickInput& in, double dt) {
+    pagesMenu_.update(dt);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(pagesHits_, tx * layout_.width, ty * layout_.height)) pagesMenu_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) pagesMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) pagesMenu_.move(1);
+    if (pressed(input::Action::MenuLeft)) pagesMenu_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) pagesMenu_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) pagesMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) pagesMenu_.back();
+    // A station's buttons: left / right turn the page, fire picks.
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) pagesMenu_.adjust(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) pagesMenu_.adjust(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) pagesMenu_.select();
+    }
+    for (const arcade::PagesMenuAction& a : pagesMenu_.takeEvents()) {
+        audio_.play(a.sound);
+        switch (a.type) {
+        case arcade::PagesMenuEvent::Sound: break;
+        case arcade::PagesMenuEvent::Action: pagesMenu_.setMessage(saveStory()); break;
+        case arcade::PagesMenuEvent::Close: {
+            const arcade::ExtrasRow row = pagesMenu_.kind() == arcade::PagesKind::Records      ? arcade::ExtrasRow::Records
+                                          : pagesMenu_.kind() == arcade::PagesKind::Statistics ? arcade::ExtrasRow::Statistics
+                                          : pagesMenu_.kind() == arcade::PagesKind::Archives   ? arcade::ExtrasRow::Archives
+                                                                                               : arcade::ExtrasRow::Story;
+            pagesMenu_.close();
+            extrasMenu_.open(extrasEntries(), row);
+            return;
+        }
+        }
+    }
+}
+
+std::string App::saveStory() {
+    if (!renderer_) return "cannot draw the picture here";
+    const std::string date = arcade_->highScores().today();
+    const std::string name = date.empty() ? std::string("spindle-story.png") : std::format("spindle-story-{}.png", date);
+    // Phones share the picture from a folder of their own; desktops keep it with the screenshots.
+    const bool share = platform::kMobile && platform::shareAvailable();
+    const std::filesystem::path file = share ? paths_.writable / "share" / name : paths_.screenshots() / name;
+    storyCapture_ = true;
+    const bool saved = saveScreenshot(file);
+    storyCapture_ = false;
+    if (!saved) return "the picture could not be saved";
+    log::info("story: the card is in {}", pathToUtf8(file));
+    if (share) return platform::shareImage(pathToUtf8(file)) ? std::string("picture shared") : std::string("the share sheet could not open");
+    return std::format("saved to screenshots/{}", name);
 }
 
 void App::updatePracticeMenu(const input::TickInput& in, double dt) {

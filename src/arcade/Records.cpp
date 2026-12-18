@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <format>
 
+#include "arcade/Championship.hpp"
 #include "arcade/HighScores.hpp"
 #include "config/Numbers.hpp"
 #include "gameplay/StyleMeter.hpp"
@@ -58,6 +60,36 @@ std::string_view recordName(RecordKind k) {
 
 bool recordBeats(RecordKind k, std::int64_t a, std::int64_t b) { return k == RecordKind::FastestWin ? a < b : a > b; }
 
+std::string recordValueText(RecordKind k, std::int64_t value) {
+    switch (k) {
+    case RecordKind::FastestWin: {
+        const std::int64_t tenths = std::max<std::int64_t>(0, value) / 100;
+        const std::int64_t minutes = tenths / 600, seconds = (tenths / 10) % 60, tenth = tenths % 10;
+        if (minutes >= 60) return std::format("{}:{:02}:{:02}.{}", minutes / 60, minutes % 60, seconds, tenth);
+        return std::format("{}:{:02}.{}", minutes, seconds, tenth);
+    }
+    case RecordKind::HighestScore: return groupedNumber(value);
+    case RecordKind::LongestSurvival: return std::format("round {}", value);
+    case RecordKind::BestRank:
+        if (value < 0 || value >= gameplay::style::kRankCount) return "?";
+        return std::string(gameplay::style::rankLetter(static_cast<gameplay::style::Rank>(value)));
+    }
+    return "";
+}
+
+std::string groupedNumber(std::int64_t n) {
+    const bool negative = n < 0;
+    const std::uint64_t magnitude = negative ? 0u - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n);
+    const std::string digits = std::to_string(magnitude);
+    std::string out = negative ? "-" : "";
+    const std::size_t lead = digits.size() % 3 == 0 ? 3 : digits.size() % 3;
+    for (std::size_t i = 0; i < digits.size(); ++i) {
+        if (i >= lead && (i - lead) % 3 == 0) out += ' ';
+        out += digits[i];
+    }
+    return out;
+}
+
 const RecordEntry& Records::get(gameplay::ModeId mode, RecordKind kind) const {
     static const RecordEntry kNone;
     const std::size_t m = gameplay::modeIndex(mode), k = static_cast<std::size_t>(kind);
@@ -97,6 +129,21 @@ void Records::merge(const Records& other) {
             RecordEntry& mine = modes_[m][i];
             if (theirs.set && valid(k, theirs.value) && (!mine.set || recordBeats(k, theirs.value, mine.value))) mine = theirs;
         }
+    for (const ChampionEntry& e : other.champions_)
+        if (std::find(champions_.begin(), champions_.end(), e) == champions_.end()) champions_.push_back(e);
+    // By date (an unknown date counts as the oldest), keeping each side's order within a day.
+    std::stable_sort(champions_.begin(), champions_.end(), [](const ChampionEntry& a, const ChampionEntry& b) { return a.date < b.date; });
+    if (champions_.size() > kMaxChampions)
+        champions_.erase(champions_.begin(), champions_.begin() + static_cast<std::ptrdiff_t>(champions_.size() - kMaxChampions));
+}
+
+bool Records::addChampion(ChampionEntry e) {
+    e.name = sanitizeEntrantName(e.name);
+    if (e.name.empty() || e.entrants < kMinEntrants || e.entrants > kMaxEntrants || !championshipModeAllowed(e.mode)) return false;
+    if (!isIsoDate(e.date)) e.date.clear();
+    champions_.push_back(std::move(e));
+    if (champions_.size() > kMaxChampions) champions_.erase(champions_.begin());
+    return true;
 }
 
 bool Records::empty() const {
@@ -121,6 +168,13 @@ std::string Records::serialize() const {
             if (e.set) out += std::format("{} = {}, {}, {}\n", recordKey(k), e.value, e.name, e.date);
         }
     }
+    if (!champions_.empty()) {
+        out += "\n; world champions, oldest first: name | human or cpu | date | entrants | heat mode\n[champions]\n";
+        for (std::size_t i = 0; i < champions_.size(); ++i) {
+            const ChampionEntry& c = champions_[i];
+            out += std::format("{} = {} | {} | {} | {} | {}\n", i + 1, c.name, c.human ? "human" : "cpu", c.date, c.entrants, gameplay::modeKey(c.mode));
+        }
+    }
     return out;
 }
 
@@ -142,6 +196,25 @@ Records Records::parse(const config::IniDocument& doc) {
             if (!value || !valid(k, static_cast<std::int64_t>(*value))) continue;
             r.at(mode, k) = {true, static_cast<std::int64_t>(*value), sanitizeName(parts[1]), isIsoDate(parts[2]) ? std::string(parts[2]) : std::string()};
         }
+    }
+    for (std::size_t i = 1; i <= kMaxChampions; ++i) {
+        const auto text = doc.get("champions", std::to_string(i));
+        if (!text) continue;
+        std::array<std::string_view, 5> parts{};
+        std::string_view rest = *text;
+        std::size_t n = 0;
+        for (; n < parts.size(); ++n) {
+            const std::size_t bar = rest.find('|');
+            parts[n] = config::trim(rest.substr(0, bar));
+            if (bar == std::string_view::npos) break;
+            rest.remove_prefix(bar + 1);
+        }
+        if (n != parts.size() - 1) continue; // not five fields
+        const auto entrants = config::parseInteger(parts[3]);
+        const auto mode = gameplay::modeFromKey(parts[4]);
+        if (!entrants || !mode || (parts[1] != "human" && parts[1] != "cpu")) continue;
+        if (*entrants < kMinEntrants || *entrants > kMaxEntrants) continue;
+        r.addChampion({std::string(parts[0]), parts[1] == "human", std::string(parts[2]), static_cast<int>(*entrants), *mode});
     }
     return r;
 }

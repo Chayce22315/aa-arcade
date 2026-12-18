@@ -45,5 +45,13 @@
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>
         </activity>
+
+        <!-- Your spindle story's card, handed read-only to the app the share sheet picked
+             (ShareHelper.shareImage). Not exported: only a granted content:// address reaches it. -->
+        <provider
+            android:name=".ImageProvider"
+            android:authorities="${applicationId}.images"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

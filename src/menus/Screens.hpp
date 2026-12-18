@@ -9,6 +9,7 @@
 #include "arcade/ChampionshipMenu.hpp"
 #include "arcade/PresetsMenu.hpp"
 #include "arcade/OnlinePlay.hpp"
+#include "arcade/PagesMenu.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
@@ -88,5 +89,8 @@ void drawPresets(const ScreenContext& ctx, const arcade::PresetsMenu& menu, Menu
 // The world championship (screens/Championship.cpp): its setup, the card before each heat, the
 // bracket and the champion.
 void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& menu, MenuHits& hits);
+// The extras' reading pages (screens/Pages.cpp): records, statistics, the archives and your spindle
+// story. capture: the story card alone, as the picture that is saved or shared.
+void drawPages(const ScreenContext& ctx, const arcade::PagesMenu& menu, MenuHits& hits, bool capture = false);
 
 } // namespace spindle::menus

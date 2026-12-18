@@ -433,6 +433,67 @@ An offline knock-out tournament for 2 to 16 entrants on one cabinet (free play o
   game set by one human, with the same settings, races that record live, see-through, in a free
   column, on the same levels. Not in custom matches, practice or online.
 
+### Records
+
+- One page per mode: the 12 vote modes, the infinite arcade and boss rush. Each shows the **fastest
+  win** (match time; a won match, or a completed run), the **highest score**, the **longest survival**
+  (the round reached) and the **best style rank**, with the holder's initials and the date when
+  known. A record nobody has set reads *none yet*.
+- Left / right (or the *mode* row) changes the mode; the page opens on the mode played last.
+- Humans only, and never in a friendly, a championship heat, practice, the advent calendar or
+  online. Kept in
+  `records.ini`; a backup's records merge in (the better of each).
+
+### Statistics
+
+- Every lifetime number on five pages: *the cabinet* (games, time played, the longest game, rounds
+  cleared, needles placed and fired, knock-outs, close calls, fires, crowns), *the best* (best score
+  and round, longest combo, best style rank, SPINDLE ranks, flawless wins, initials on the boards,
+  the first game and the first SPINDLE rank), *the modes* (games per mode, and which ones were
+  finished), *the rings* (each ring taken) and *the medals* (achievements by tier, online and
+  christmas games, presents opened, advent doors, boss rushes cleared, credits watched).
+- **Most played** mode and **most taken** ring come from the counts; on a tie the one earlier in the
+  list wins, and nothing counted shows nothing.
+- In the attract loop the stats page (9 s) is followed by three of the board's pages, 6 s each.
+
+### Archives
+
+Spindle's own history and the cabinet's, in three sections (the *section* row switches them).
+
+- **Spindle's history:** a page per version, from the first commit on 2026-11-25 to 1.3.0 "goodbye,
+  spindle" (December 2026), each with what it added, from `data/archives.txt`.
+- **This cabinet:** the first game and the first SPINDLE rank (dated), how many records stand (of
+  56), who holds the most, the highest score and the oldest record still standing; then the **world
+  champions**, newest first, ten to a page (CPUs marked). The newest 20 champions are kept in
+  `records.ini` (`[champions]`); a championship adds its winner when the final ends.
+- **Development notes:** 12 short notes from making spindle, each unlocked by a milestone. A locked
+  note shows its title and what it waits for, with the count so far.
+
+  | Note | Unlocked by |
+  |---|---|
+  | the first day | a game played |
+  | on phones | 10 games |
+  | twelve ways to play | a game finished in 3 different modes |
+  | style | the SPINDLE rank |
+  | the same on every machine | 1,000 needles placed |
+  | the music | an hour played in all |
+  | rooms and rollback | an online game finished |
+  | a relay for nothing | 5 online games finished |
+  | snow | a game at christmas |
+  | medals | 10 achievements |
+  | ten bosses | a boss rush cleared |
+  | goodbye | the credits watched to the end |
+
+- In the attract loop, after the statistics board, one archive card for 10 s: the next history page
+  or unlocked note each time round.
+
+### Your spindle story
+
+- One card of the cabinet's life: games, needles, time played, the favourite mode, the best rank, the
+  longest combo, the medals by tier, the best score and the records standing, since the first game.
+- *Save the picture* (desktop) writes the card alone as `screenshots/spindle-story-YYYY-MM-DD.png`.
+  On a phone *share the picture* opens the share sheet with the PNG.
+
 ## Online
 
 Up to four players, each on their own device, play one match in a room with a six-letter code

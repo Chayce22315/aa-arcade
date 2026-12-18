@@ -291,6 +291,14 @@ bool App::bootArcade() {
         }
         arcade_->setWhatsNew(std::move(lines), std::string(kVersion));
     }
+    // The spindle archives (extras, and a card in the attract loop); without them both are left out.
+    if (auto text = assets::embeddedText("archives.txt")) {
+        std::string why;
+        if (auto a = arcade::parseArchives(*text, &why))
+            arcade_->setArchives(std::move(*a));
+        else
+            log::warn("archives: data/archives.txt is not readable ({}); the archives are left out", why);
+    }
     service_ = std::make_unique<menus::ServiceMenu>(*this);
     editor_ = std::make_unique<menus::LevelEditorScreen>(*this);
 

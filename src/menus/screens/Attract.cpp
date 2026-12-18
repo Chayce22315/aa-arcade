@@ -183,6 +183,11 @@ void drawHighScores(const ScreenContext& c) {
 
 // The cabinet's lifetime numbers and its achievements (earned in gold, the rest dim).
 void drawStats(const ScreenContext& c) {
+    // After "this machine", a few pages of the statistics board (docs/RULES.md "Statistics").
+    if (const double t = c.arcade.pageTime(); t >= arcade::ArcadeMachine::kStatsTime) {
+        drawStatsBoard(c, static_cast<int>((t - arcade::ArcadeMachine::kStatsTime) / arcade::kAttractBoardPageSeconds));
+        return;
+    }
     const float cx = midX(c);
     const auto& p = c.arcade.progress();
     const auto& st = p.stats();
