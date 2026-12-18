@@ -57,6 +57,7 @@ int App::run() {
     if (options_.selftest) {
         selftest_ = std::make_unique<SelfTest>(*this, options_.selftestOut.value_or(paths_.writable / "selftest"));
         input_.setUseTimestamps(false);
+        platform::setShareSheet(false);
     }
     running_ = true;
     simTimeNs_ = SDL_GetTicksNS();

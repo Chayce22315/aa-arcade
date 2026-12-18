@@ -309,7 +309,8 @@ void App::exportBackup() {
     const arcade::Backup backup = arcade::makeBackup(saveTexts(), date, arcade_->replayBuild());
     const std::string text = arcade::serializeBackup(backup);
     if (touchUi()) {
-        if (platform::shareText(text)) {
+        const bool shared = platform::shareText(text);
+        if (shared) {
             backupMenu_.setMessage("backup shared - keep it somewhere safe");
         } else if (SDL_SetClipboardText(text.c_str())) {
             backupMenu_.setMessage("backup copied to the clipboard");
@@ -318,7 +319,7 @@ void App::exportBackup() {
             log::warn("backup: cannot share or copy: {}", SDL_GetError());
             return;
         }
-        log::info("backup: {} files, {} bytes handed to the share sheet", backup.files.size(), text.size());
+        log::info("backup: {} files, {} bytes handed to the {}", backup.files.size(), text.size(), shared ? "share sheet" : "clipboard");
         return;
     }
     const std::string name = arcade::backupFileName(date);

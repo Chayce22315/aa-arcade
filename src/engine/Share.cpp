@@ -11,12 +11,20 @@
 
 namespace spindle::platform {
 
+namespace {
+bool g_shareSheet = true;
+} // namespace
+
+void setShareSheet(bool enabled) { g_shareSheet = enabled; }
+bool shareSheetEnabled() { return g_shareSheet; }
+
 #if defined(SDL_PLATFORM_ANDROID)
 
-bool shareAvailable() { return true; }
+bool shareAvailable() { return shareSheetEnabled(); }
 
 // io.itch.chayce22315.spindle.ShareHelper.shareText(Activity, String): an ACTION_SEND chooser.
 bool shareText(const std::string& text) {
+    if (!shareSheetEnabled()) return false;
     auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (!env || !activity) {
@@ -44,6 +52,7 @@ bool shareText(const std::string& text) {
 // io.itch.chayce22315.spindle.ShareHelper.shareImage(Activity, String): copies the PNG into the cache
 // folder ImageProvider serves, then an ACTION_SEND chooser with its content:// address.
 bool shareImage(const std::string& pngPath) {
+    if (!shareSheetEnabled()) return false;
     auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (!env || !activity) {

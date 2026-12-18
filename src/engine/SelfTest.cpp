@@ -2105,33 +2105,56 @@ void SelfTest::build() {
 
     waitFor("backup: down to the backup", extrasTo(arcade::ExtrasRow::Backup), 5);
     add("backup: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
-    waitFor("backup: export and import, the folders made", [this] {
-        const auto& m = app_.backupMenu();
-        if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
-        check(std::filesystem::is_directory(app_.paths_.exports()) && std::filesystem::is_directory(app_.paths_.imports()), "no exports/ or imports/");
-        check(m.imports().empty(), "imports/ is not empty");
-        return true;
-    }, 5);
-    add("backup: enter exports", taps(SDL_SCANCODE_RETURN, 1));
-    waitFor("backup: exports/spindle-backup-<date>.txt written", [this, exported] {
-        const std::string& said = app_.backupMenu().message();
-        if (said.empty()) return false;
-        check(said.starts_with("saved exports/spindle-backup-"), "message: " + said);
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(app_.paths_.exports(), ec)) *exported = pathToUtf8(entry.path().filename());
-        check(exported->starts_with("spindle-backup-") && exported->ends_with(".txt"), "exports/ holds '" + *exported + "'");
-        return true;
-    }, 5);
-    add("backup: the file dropped into imports/, a sound setting changed", once([this, exported, uiVolume] {
-        std::error_code ec;
-        std::filesystem::copy_file(app_.paths_.exports() / *exported, app_.paths_.imports() / *exported, ec);
-        check(!ec, "cannot copy the backup into imports/");
+    // Phones share the backup instead of writing exports/, and import it by pasting. The self-test keeps
+    // the share sheet shut, so their backup goes through the clipboard both ways.
+    const auto changeASetting = [this, uiVolume] {
         config::Settings s = app_.currentSettings();
         *uiVolume = s.audio.uiVolume;
         s.audio.uiVolume = s.audio.uiVolume == 40 ? 50 : 40;
         app_.commitSettings(s);
-    }));
-    waitFor("backup: the menu sees it", [this] { return app_.backupMenu().imports().size() == 1; }, 5);
+    };
+    if constexpr (platform::kMobile) {
+        waitFor("backup: share and paste", [this] {
+            const auto& m = app_.backupMenu();
+            if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
+            check(m.phone(), "the computer's rows on a phone");
+            return true;
+        }, 5);
+        add("backup: enter shares it", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: on the clipboard (the share sheet is shut for the self-test)", [this] {
+            const std::string& said = app_.backupMenu().message();
+            if (said.empty()) return false;
+            check(said == "backup copied to the clipboard", "message: " + said);
+            check(app_.clipboardText().starts_with("; spindle backup"), "the clipboard holds no backup");
+            return true;
+        }, 5);
+        add("backup: a sound setting changed", once(changeASetting));
+    } else {
+        waitFor("backup: export and import, the folders made", [this] {
+            const auto& m = app_.backupMenu();
+            if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
+            check(std::filesystem::is_directory(app_.paths_.exports()) && std::filesystem::is_directory(app_.paths_.imports()), "no exports/ or imports/");
+            check(m.imports().empty(), "imports/ is not empty");
+            return true;
+        }, 5);
+        add("backup: enter exports", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: exports/spindle-backup-<date>.txt written", [this, exported] {
+            const std::string& said = app_.backupMenu().message();
+            if (said.empty()) return false;
+            check(said.starts_with("saved exports/spindle-backup-"), "message: " + said);
+            std::error_code ec;
+            for (const auto& entry : std::filesystem::directory_iterator(app_.paths_.exports(), ec)) *exported = pathToUtf8(entry.path().filename());
+            check(exported->starts_with("spindle-backup-") && exported->ends_with(".txt"), "exports/ holds '" + *exported + "'");
+            return true;
+        }, 5);
+        add("backup: the file dropped into imports/, a sound setting changed", once([this, exported, changeASetting] {
+            std::error_code ec;
+            std::filesystem::copy_file(app_.paths_.exports() / *exported, app_.paths_.imports() / *exported, ec);
+            check(!ec, "cannot copy the backup into imports/");
+            changeASetting();
+        }));
+        waitFor("backup: the menu sees it", [this] { return app_.backupMenu().imports().size() == 1; }, 5);
+    }
     add("backup: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("backup: the extras", [this] { return !app_.backupMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
     add("packs: up to the level packs", taps(SDL_SCANCODE_UP, 1));
@@ -2165,11 +2188,17 @@ void SelfTest::build() {
     add("packs: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("backup: down to the backup again", extrasTo(arcade::ExtrasRow::Backup), 5);
     add("backup: enter", taps(SDL_SCANCODE_RETURN, 1));
-    waitFor("backup: open, one file in imports/", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().imports().size() == 1; }, 5);
-    add("backup: down to import", taps(SDL_SCANCODE_DOWN, 1));
-    add("backup: enter lists imports/", taps(SDL_SCANCODE_RETURN, 1));
-    waitFor("backup: the file list", [this] { return app_.backupMenu().page() == arcade::BackupPage::Files; }, 5);
-    add("backup: enter reads it", taps(SDL_SCANCODE_RETURN, 1));
+    if constexpr (platform::kMobile) {
+        waitFor("backup: open", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().page() == arcade::BackupPage::Main; }, 5);
+        add("backup: down to the paste", taps(SDL_SCANCODE_DOWN, 1));
+        add("backup: enter reads the clipboard", taps(SDL_SCANCODE_RETURN, 1));
+    } else {
+        waitFor("backup: open, one file in imports/", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().imports().size() == 1; }, 5);
+        add("backup: down to import", taps(SDL_SCANCODE_DOWN, 1));
+        add("backup: enter lists imports/", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: the file list", [this] { return app_.backupMenu().page() == arcade::BackupPage::Files; }, 5);
+        add("backup: enter reads it", taps(SDL_SCANCODE_RETURN, 1));
+    }
     waitFor("backup: what it would change", [this] {
         const auto& m = app_.backupMenu();
         if (m.page() != arcade::BackupPage::Confirm) return false;
@@ -2178,7 +2207,8 @@ void SelfTest::build() {
         check(all.find("packs: 1 added, 1 already here, 1 broken, skipped") != std::string::npos, "summary:\n" + all);
         check(all.find("settings: 1 setting changes") != std::string::npos, "summary:\n" + all);
         check(all.find("achievements: nothing new") != std::string::npos && all.find("records: none better") != std::string::npos, "summary:\n" + all);
-        check(m.from().starts_with("imports/spindle-backup-"), "from: " + m.from());
+        const std::string_view from = platform::kMobile ? "the clipboard: made " : "imports/spindle-backup-";
+        check(m.from().starts_with(from), "from: " + m.from());
         return true;
     }, 5);
     add("backup: let it draw", settle(0.5));

@@ -28,9 +28,10 @@ UIViewController* topController() {
 
 namespace spindle::platform {
 
-bool shareAvailable() { return true; }
+bool shareAvailable() { return shareSheetEnabled(); }
 
 bool shareText(const std::string& text) {
+    if (!shareSheetEnabled()) return false;
     NSString* body = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
     if (!body) return false;
     void (^show)(void) = ^{
@@ -53,6 +54,7 @@ bool shareText(const std::string& text) {
 }
 
 bool shareImage(const std::string& pngPath) {
+    if (!shareSheetEnabled()) return false;
     NSString* path = [[NSString alloc] initWithBytes:pngPath.data() length:pngPath.size() encoding:NSUTF8StringEncoding];
     if (!path) return false;
     UIImage* image = [UIImage imageWithContentsOfFile:path];
