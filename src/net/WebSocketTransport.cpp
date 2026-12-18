@@ -610,6 +610,8 @@ struct WebSocketTransport::Shared {
     std::string lastError;
     std::atomic<bool> stop{false};
     std::atomic<bool> finished{false};
+    std::atomic<bool> connected{false};
+    std::atomic<int> reconnects{0};
 };
 
 namespace {
@@ -631,6 +633,7 @@ public:
             if (conn_ && leaving_ && pending_.empty()) {
                 conn_->close();
                 conn_.reset();
+                sh_.connected = false;
                 requestPath_.clear();
                 leaving_ = false;
                 continue;
@@ -696,6 +699,8 @@ private:
         const std::string route = roomPath_.empty() ? requestPath_ : roomPath_;
         if (c->open(sh_.options, route, sh_.stop)) {
             conn_ = std::move(c);
+            sh_.connected = true;
+            if (!roomPath_.empty()) ++sh_.reconnects; // back into the room after a lost connection
             return;
         }
         setError(c->error());
@@ -725,6 +730,7 @@ private:
 
     void lost() {
         if (!conn_) return;
+        sh_.connected = false;
         setError(conn_->error());
         serverClosed_ = conn_->closedByServer();
         conn_.reset();
@@ -814,5 +820,9 @@ std::string WebSocketTransport::lastError() const {
     const std::lock_guard<std::mutex> lock(shared_->mutex);
     return shared_->lastError;
 }
+
+bool WebSocketTransport::connected() const { return shared_->connected; }
+
+int WebSocketTransport::reconnects() const { return shared_->reconnects; }
 
 } // namespace spindle::net

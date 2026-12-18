@@ -10,6 +10,8 @@
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/BackupMerge.hpp"
 #include "arcade/OnlinePlay.hpp"
+#include "arcade/Spectate.hpp"
+#include "arcade/WatchMenu.hpp"
 #include "assets/ControllerDb.hpp"
 #include "audio/AudioSystem.hpp"
 #include "config/IniDocument.hpp"
@@ -24,6 +26,7 @@
 #include "menus/LevelEditorScreen.hpp"
 #include "menus/Screens.hpp"
 #include "menus/ServiceMenu.hpp"
+#include "net/NetMonitor.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
@@ -111,6 +114,9 @@ public:
     arcade::PackBrowser& packBrowser() { return packBrowser_; }
     arcade::BackupMenu& backupMenu() { return backupMenu_; }
     arcade::PagesMenu& pagesMenu() { return pagesMenu_; }
+    arcade::WatchMenu& watchMenu() { return watchMenu_; }
+    const arcade::SpectatorView& spectator() const { return spectator_; }
+    bool netInfoShown() const { return netInfo_; }
     const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
@@ -174,7 +180,7 @@ private:
     // The extras or a page of them.
     bool extrasOpen() const {
         return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() ||
-               backupMenu_.isOpen() || pagesMenu_.isOpen();
+               backupMenu_.isOpen() || pagesMenu_.isOpen() || watchMenu_.isOpen();
     }
     // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
     void openPages(arcade::PagesKind kind);
@@ -182,6 +188,15 @@ private:
     // The story card as a picture: saved to screenshots/ on a desktop, handed to the share sheet on a
     // phone. Returns what to tell the player.
     std::string saveStory();
+    // Watch (docs/RULES.md "Watch"): the setup page, and the spectator view over a match nobody here plays.
+    void openWatch(std::string message = {});
+    void updateWatchMenu(const input::TickInput& in, double dt);
+    bool spectating() const;
+    void updateSpectator(const input::TickInput& in);
+    // The connection monitor (docs/ONLINE.md "The connection monitor"): shown in a room and over its match.
+    bool netInfoAvailable() const;
+    void updateNetInfo(const input::TickInput& in);
+    void sampleMonitor(std::uint64_t nowUs);
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -250,6 +265,11 @@ private:
     arcade::PagesMenu pagesMenu_;
     menus::MenuHits pagesHits_;
     bool storyCapture_ = false; // the next frames draw the story card alone (saveStory)
+    arcade::WatchMenu watchMenu_;
+    menus::MenuHits watchHits_;
+    arcade::SpectatorView spectator_;
+    net::NetMonitor monitor_;
+    bool netInfo_ = false; // the connection monitor is showing (N, or the phone's button)
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

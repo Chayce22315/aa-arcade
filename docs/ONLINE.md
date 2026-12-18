@@ -23,7 +23,8 @@ Online is always free play, whatever the cabinet's coin settings, and every devi
   (`[Input] gamepad_coin` with free play off)
 - phones and tablets: **play online**, the first row of the gear menu
 
-The online menu has *host a room*, *join a room*, *your name* and *back*. Its music is the lobby's.
+The online menu has *host a room*, *join a room*, *watch a room*, *your name* and *back*. Its music is
+the lobby's.
 
 **Your name** is what the others see on your seat and lane: A-Z and 0-9, up to 8. Empty shows your
 seat (P1 - P4). It is kept in `[Online] name`.
@@ -70,6 +71,39 @@ There is no host migration and no joining a match already running.
 never writes the local high score tables or a replay. A match that ends out of sync, or that you
 leave, counts for nothing.
 
+**Watching a room.** *watch a room*, then the room's code (typed as for *join*). A watcher takes no seat
+and has no stations, votes or emotes: it sees the room's lobby ("watching the room", the host's banner
+says "someone is watching") and then the match in the spectator view, the same one the extras' *watch*
+uses (docs/RULES.md "Watch"): the lane in focus big, the others small, a live scoreboard and a feed of
+lost tries, knockouts, leavers and the winner. Left / right (or a tap on a lane) moves the focus; when
+the lane in focus goes out, the focus moves to the best player still in.
+
+- Players plus watchers fit the room's four places: a fifth device gets "that room is full".
+- A watcher can open a room whose match is already running: it gets the match from its start and
+  catches up at up to 16 ticks a tick (quietly: no sounds while more than 2 s behind), then follows.
+- A watcher plays a quarter of a second (60 ticks) behind the room and never guesses, so it never
+  rolls back. Nobody waits for a watcher: the players' time sync and drops leave watchers out.
+- Nothing counts on a watcher's device: no stats, achievements, high scores or replays.
+- A watcher that leaves, or whose connection drops, changes nothing for the players.
+
+**The connection monitor.** In a room and over its match, `N` (`[Keys.System] netinfo`) or, on a
+phone, the signal-bars button under the top-right corner shows or hides a panel:
+
+- **connection**: one grade for the room, good, fair or poor: the worst of the slowest device's ping
+  (good under 90 ms, fair under 180 ms), the spread of its recent pings (good under 20 ms, fair under
+  50 ms) and the rollbacks a second (good under 4, fair under 12). Alone in a room the relay's ping
+  counts. A relay that is reconnecting, or silent for 2.5 s, is poor. The limits are named constants
+  in `src/net/NetMonitor.hpp`, uncalibrated beyond the lobby's ping bars.
+- **relay**: udp, ws or wss (loopback in the self-test), connected or reconnecting, how many times a
+  WebSocket came back, its round trip, and the last error, if any.
+- **each other device**: its name (or "watcher", and which is the host), ping bars, the ping, and the
+  last 10 s of pings as a line (faint lines mark the good and fair limits).
+- **in a match**: rollbacks a second (over the last 3 s), the deepest rollback in ticks, and the ticks
+  this device skipped to stay in time with the others.
+
+Samples are taken every quarter second of play; the panel is drawn over the lobby or the lanes and
+changes nothing in the match.
+
 **What the screen says when it can't:**
 
 | Message | Why |
@@ -78,7 +112,7 @@ leave, counts for nothing.
 | the online server "..." isn't an address | `[Online] server` is not `host`, `host:port` or `[ipv6]:port` |
 | can't reach the online server - check the connection | the relay's name did not resolve, no answer to the room request for 5 s, or the relay silent for 10 s |
 | no room with that code | a typo, or the room has closed |
-| that room is full | four players already |
+| that room is full | four devices already (players and watchers) |
 | that room is in a match - try again after it | no joining mid-match |
 | that room plays a different version of spindle | the host runs another build |
 | too many tries - wait a moment | the relay's join and create limits |
@@ -95,7 +129,7 @@ leave, counts for nothing.
 | `spindle_net` (SDL-free library) | `src/net/` | the wire format (`Protocol`), the `Transport` interface with `UdpTransport` (real sockets, DNS on a worker thread) and `SimNetwork` / `MemoryTransport` (an in-memory network with seeded latency, jitter, loss, reordering and duplicates), the `ReliableChannel`, the lobby messages (`Lobby`), the `RollbackSession` and `OnlineClient` (one device's room, lobby and match) |
 | `spindle_relay_core` | `server/relay/` | `RelayRooms`, the relay's whole logic without sockets, and `InProcessRelay`, the same logic on a `SimNetwork` (tests and the self-test) |
 | `spindle_relay` | `server/relay/main.cpp` | the relay server: `RelayRooms` on a UDP socket |
-| `spindle_net_e2e` | `server/relay/NetE2e.cpp` | plays a match between 2-4 players in one process through a running relay on real sockets and checks every device's state hash against an offline replay |
+| `spindle_net_e2e` | `server/relay/NetE2e.cpp` | plays a match between 2-4 players (and up to 2 watchers, 4 devices in all) in one process through a running relay on real sockets and checks every device's state hash, the watchers' included, against an offline replay |
 | `net_protocol_fuzz` | `fuzz/net_protocol_fuzz.cpp` | libFuzzer harness for every decoder and the relay's room logic |
 | `spindle_online` (SDL-free library) | `src/arcade/OnlinePlay.*`, `src/arcade/OnlineLinks.*` | the game's side: the online pages and their rows, code and name entry, the lobby, running the linked match into `ArcadeMachine`, emotes, results and messages; `UdpLink` to a real relay, `WsLink` to a WebSocket relay and `LoopbackLink` (an `InProcessRelay` and a scripted second device on a `SimNetwork`) |
 | WebSocket pieces (in `spindle_net`) | `src/net/WebSocket.*`, `src/net/RelayAddress.*` | pure and tested without a network: `ws://` / `wss://` addresses, SHA-1 and base64 for the upgrade, the upgrade request and the check of its reply, client frames and a frame reader that refuses anything a server may not send; `relayTarget` picks UDP or WebSocket from the setting |
@@ -121,7 +155,16 @@ leave, counts for nothing.
    relay, whose free plan counts messages) to every other device (one DATA, many recipients), starting from the oldest tick any receiver still lacks, at most 256 ticks
    per station and 480 bytes per packet. The host's CPU seats are its own stations: it runs their
    bots and sends their presses like a player's.
-5. **End.** A match is over on a device when it is over in the simulation and every station's input
+5. **Watchers.** A watcher joins with the relay's ordinary JOIN and then says WATCH (the HELLO message
+   under another type: build id and name) instead of HELLO. The host refuses another build or a full
+   room as for a player, else answers WELCOME with no seat (station 255) and sets the watcher's bit in
+   the roster, whose RosterSync carries a trailing byte of watcher bits. A watcher that arrives during
+   a match gets its START. Only the host sends inputs to watchers (every station's, from tick 0 as
+   they ask), and a watcher sends inputs packets with no presses back to the host for its acks and
+   ping; players never send to it and never count it in time sync or drops. The host tells a
+   watcher about a drop once the watcher has every input up to the drop. The relay, its protocol and
+   the Cloudflare Worker are unchanged: a watcher is an ordinary device to them.
+6. **End.** A match is over on a device when it is over in the simulation and every station's input
    up to the end is in; a device keeps sending for 5 s after that so the others get the end too. The
    host can then take everyone back to the lobby.
 
@@ -401,10 +444,18 @@ players' IP addresses, and its dashboard shows the Worker's request counts.
   code no room has, hosts a room the loopback friend joins, adds a CPU, votes, plays the match with
   an emote and the live menu, checks both devices' final hashes, and writes `41_online_menu`,
   `42_code_entry`, `43_online_lobby` and `44_online_match` (with phone-shaped copies on desktops).
+  Later it hosts again, shows the connection monitor with `N` over a running match (`67_netinfo`)
+  and hides it.
+- Watchers (`tests/TestOnline.cpp`, `tests/TestOnlinePlay.cpp`): three players and a watcher end on
+  the same state (the watcher never rolls back), a watcher who opens a match under way catches up,
+  a drop reaches a watcher, players never wait for a watcher who stops, four places in all and a
+  watcher of another build refused, the watch buffer, and the game watching a friend's room to the
+  same end. `tests/TestNetMonitor.cpp` checks the grades and the histories.
 - Real sockets: `spindle_relay --port 47123 --bind 127.0.0.1` and then
   `spindle_net_e2e --relay 127.0.0.1:47123 --players 4`. It prints every device's final tick and hash
   and `PASS` when they all equal the offline replay of the host's confirmed presses. CI runs it on
-  Linux and, with the MSVC build players download, on Windows.
+  Linux and, with the MSVC build players download, on Windows. `--players 3 --watchers 1` adds a
+  watcher, whose hash must match too (CI runs it over UDP on Linux and over `ws://` through the Worker).
 - WebSocket pieces (`tests/TestWebSocket.cpp`): SHA-1 and base64 against their standard vectors, the
   RFC 6455 accept example, addresses, the upgrade request and reply checks, frames, the frame reader
   byte by byte and everything it must refuse, and `WebSocketTransport` against a small WebSocket

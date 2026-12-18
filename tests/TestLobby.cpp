@@ -285,3 +285,36 @@ TEST_CASE(reliable_channel_limits) {
     d.onPacket(PeerPacket{PeerType::Ack, {}, 5, {}, 0});
     CHECK(!d.idle());
 }
+
+TEST_CASE(lobby_watch_messages_round_trip) {
+    LobbyMessage watch;
+    watch.type = LobbyType::Watch;
+    watch.build = "1.3.0+abc+def";
+    watch.name = "EVE";
+    const auto w = roundTrip(watch);
+    CHECK(w.type == LobbyType::Watch);
+    CHECK_EQ(w.build, watch.build);
+    CHECK_EQ(w.name, watch.name);
+
+    LobbyMessage welcome;
+    welcome.type = LobbyType::Welcome;
+    welcome.station = kNoSlot; // you watch
+    CHECK_EQ(roundTrip(welcome).station, kNoSlot);
+    welcome.station = static_cast<std::uint8_t>(kWireStations);
+    CHECK(!decodeLobby(encodeLobby(welcome)).has_value());
+
+    LobbyMessage roster;
+    roster.type = LobbyType::RosterSync;
+    roster.roster = sampleRoster();
+    roster.roster.watchers = 0b0010;
+    const auto r = roundTrip(roster);
+    CHECK(r.roster == roster.roster);
+    CHECK_EQ(r.roster.watching(), 1);
+    roster.roster.watchers = static_cast<std::uint8_t>(1u << kMaxPeers); // no such relay slot
+    CHECK(!decodeLobby(encodeLobby(roster)).has_value());
+
+    Roster two;
+    two.watchers = 0b1010;
+    CHECK_EQ(two.watching(), 2);
+    CHECK_EQ(two.humans(), 0); // watchers take no seat
+}

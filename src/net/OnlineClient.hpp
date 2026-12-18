@@ -38,6 +38,17 @@ inline constexpr std::uint64_t kLingerUs = 5'000'000; // after the end, keep sen
 inline constexpr int kSyncSkipEvery = 60;             // a device ahead of the others skips one tick in 60
 inline constexpr double kSyncSlackTicks = 3.0;        // ... when more than this far ahead (uncalibrated)
 
+// Watching a room (docs/ONLINE.md "Watching a room"): a device in the room with no seat. The host sends
+// it every station's input; it plays the match only where all of that input is known, a little behind.
+inline constexpr std::uint64_t kWatchAnswerUs = 5'000'000; // no answer to a Watch this long: the host can't take watchers
+inline constexpr std::uint64_t kWatchDelayTicks = 60;      // a watcher starts (and restarts) this far behind its input: 250 ms
+inline constexpr std::uint64_t kWatchCatchUpTicks = 480;   // more than 2 s behind: it catches up, quietly
+inline constexpr int kWatchMaxStepsPerTick = 16;           // match ticks per simulation tick while catching up
+// How many match ticks a watcher plays this simulation tick, given the input it has (`frontier`: every
+// station's input is known below it). `buffering` holds back until kWatchDelayTicks are in hand, and
+// comes back whenever the input runs dry. Uncalibrated.
+int watchSteps(std::uint64_t tick, std::uint64_t frontier, bool& buffering);
+
 struct ClientConfig {
     Endpoint relay;
     std::string build; // the replay build id: devices with different builds cannot play together
@@ -118,6 +129,8 @@ public:
 
     void host(std::uint64_t nowUs);
     void join(const std::string& code, std::uint64_t nowUs);
+    // Joins a room to watch: no seat, no votes, no input (a match under way is followed from its start).
+    void watch(const std::string& code, std::uint64_t nowUs);
     void leave();
     // Network in and out, timers: call every frame.
     void update(std::uint64_t nowUs);
@@ -126,10 +139,21 @@ public:
     CloseReason closeReason() const { return closeReason_; }
     const std::string& code() const { return code_; }
     bool isHost() const { return slot_ >= 0 && slot_ == hostSlot_; }
+    bool watching() const { return watching_; }
+    bool watchAccepted() const { return watchAccepted_; } // the host took this device as a watcher
+    // A watcher more than kWatchCatchUpTicks behind the input it has (it joined mid-match, or stalled).
+    bool catchingUp() const;
     std::optional<int> localStation() const { return localStation_; }
     const Roster& roster() const { return roster_; }
     // Round-trip time to the device playing a station, if known.
     std::optional<std::uint32_t> pingMs(int station) const;
+    // ---- the connection monitor (docs/ONLINE.md "The connection monitor")
+    int slot() const { return slot_; }
+    int hostSlot() const { return hostSlot_; }
+    bool peerPresent(int slot) const { return slot >= 0 && slot < kMaxPeers && slot != slot_ && peers_[static_cast<std::size_t>(slot)].present; }
+    std::optional<std::uint32_t> peerPingMs(int slot) const;
+    std::optional<std::uint32_t> relayPingMs() const { return relayRttMs_; }
+    std::uint64_t relayQuietUs() const { return nowUs_ > relayHeardUs_ ? nowUs_ - relayHeardUs_ : 0; } // since the relay last spoke
     std::vector<ClientEvent> takeEvents();
 
     // ---- lobby
@@ -158,6 +182,9 @@ public:
 private:
     struct PeerState {
         bool present = false;
+        bool watching = false;  // host: this device watches (it gets every station's input from the host)
+        bool startSent = false; // host: it has this match's Start
+        std::size_t dropsSent = 0; // host: how many of this match's drops it has been told about
         std::unique_ptr<ReliableChannel> channel; // host: to each guest; guest: to the host only
         std::uint32_t lastStamp = 0;               // the last stamp heard from it
         std::uint64_t stampHeardUs = 0;
@@ -172,7 +199,7 @@ private:
     void sendRelay(const RelayPacket& p);
     void sendPeer(std::uint8_t toMask, const PeerPacket& p);
     void sendLobby(int slot, const LobbyMessage& m);
-    void broadcastLobby(const LobbyMessage& m);
+    void broadcastLobby(const LobbyMessage& m, bool watchers = true);
     void broadcastRoster();
     void close(CloseReason why);
     void event(ClientEventType type, int station = -1, Emote e = Emote::Hello);
@@ -184,7 +211,10 @@ private:
     void hostSeatGuest(int from, const LobbyMessage& hello);
     void freeSeatsOf(int slot);
     void beginMatch(const StartInfo& start, const MatchSetup& setup, gameplay::LevelProvider& levels);
-    void sendInputs();
+    bool sendInputs();        // true when every player has all of this device's input
+    bool sendWatcherInputs(); // host: true when every watcher has all of the input
+    void sendWatcherDrops();  // host: drops a watcher can follow now (it has the input up to them)
+    void hostWatch(int from, const LobbyMessage& m);
     void hostDrops();
     void dropSlot(int slot);
     bool aheadOfOthers() const;
@@ -201,6 +231,11 @@ private:
 
     // relay
     bool hosting_ = false;
+    bool watching_ = false;      // joined to watch
+    bool watchAccepted_ = false; // ... and the host said yes
+    std::uint64_t watchAskedUs_ = 0;
+    bool watchBuffering_ = true;
+    std::optional<std::uint32_t> relayRttMs_;
     std::string code_;
     std::uint32_t nonce_ = 0;
     std::uint64_t token_ = 0;
@@ -221,6 +256,8 @@ private:
     std::string pendingPack_;
     std::optional<StartInfo> pendingInfo_;
     std::vector<DropInfo> pendingDrops_; // drops that came before acceptStart()
+    std::optional<StartInfo> currentStart_; // host: the match under way (a watcher joining late gets it)
+    std::vector<DropInfo> drops_;           // host: the match's drops so far (watchers get them late)
     std::array<std::uint8_t, kWireStations> owners_{kNoSlot, kNoSlot, kNoSlot, kNoSlot};
     std::unique_ptr<RollbackSession> session_;
     std::array<int, gameplay::kMaxStations> heldPresses_{};

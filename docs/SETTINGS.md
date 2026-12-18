@@ -317,6 +317,7 @@ Cabinet and service keys.
 | `menu_back` | `Backspace` | text |  |
 | `pause` | `P` | text | opens the pause menu (solo, practice, free play); over an online match, the menu that never stops it |
 | `online` | `O` | text | opens online play from the attract or insert coin screen; between rounds of an online match, says the chosen emote |
+| `netinfo` | `N` | text | online: shows or hides the connection monitor in the room and over the match |
 
 Shift+P on the attract screen opens practice while free play is on; it is fixed, not a binding.
 

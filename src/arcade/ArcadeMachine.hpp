@@ -43,9 +43,9 @@ enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver,
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
 // AttractPage (arcade/Cabinet.hpp): the loop's pages; [Cabinet] attract_pages says which show and when.
-// A one-player match outside the coin game: the level editor's test play, practice mode, or a door of
-// the Christmas advent calendar.
-enum class SoloSession { None, TestPlay, Practice, Advent, Championship };
+// A match outside the coin game: the level editor's test play, practice mode, a door of the Christmas
+// advent calendar, a championship heat, or a match only watched (an exhibition of CPUs, a record game).
+enum class SoloSession { None, TestPlay, Practice, Advent, Championship, Watch };
 
 struct StationButtons {
     int firePresses = 0;
@@ -285,6 +285,18 @@ public:
         std::string heat;      // the heat's label ("round 1  heat 2 of 4", "final")
     };
     std::optional<HeatEnded> takeHeatEnded();
+
+    // Watching (docs/RULES.md "Watch"): from the attract or press start screen, a match nobody plays:
+    // CPUs of the chosen skills in a mode (2 to 4 of them, teams always 4), or a mode's record game
+    // replayed to its end. Nothing is kept: no credits, scores, records, replays, stats or achievements.
+    // The pause menu leaves it; the end holds kWatchEndHold seconds and takeWatchEnded() is set.
+    bool startExhibition(gameplay::ModeId mode, const std::vector<config::Difficulty>& skills);
+    bool watchRecord(gameplay::ModeId mode);
+    bool watching() const { return session_ == SoloSession::Watch; }
+    bool watchingRecord() const { return watching() && watch_.record; }
+    const Replay* watchedRecord() const { return watchingRecord() ? &*replays_[static_cast<std::size_t>(watch_.mode)] : nullptr; }
+    bool takeWatchEnded();
+    static constexpr double kWatchEndHold = 4.0;
     // Toasts keep turning while a screen outside the attract loop is up (the advent calendar).
     void tickToasts(double dt);
     const Progress& progress() const { return progress_; }
@@ -585,6 +597,16 @@ private:
     void beginHeat();
     void heatMatchOver();
     void finishHeat(std::optional<HeatEnded> ended);
+    struct WatchPlan {
+        bool record = false;
+        gameplay::ModeId mode = gameplay::ModeId::Battle;
+        std::vector<config::Difficulty> skills;
+        std::uint32_t seed = 1;
+    } watch_;
+    double watchOverTime_ = 0.0;
+    bool watchEnded_ = false;
+    void beginWatch();
+    void finishWatch();
     void beginAdventAttempt();
     void adventMatchOver();
     void finishAdvent();

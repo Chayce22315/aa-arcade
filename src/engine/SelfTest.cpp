@@ -1598,7 +1598,7 @@ void SelfTest::build() {
         return O().page() == arcade::OnlinePage::Menu && A().state() == ArcadeState::OnlineMenu && A().musicCue().scene == audio::MusicScene::Lobby;
     }, 5);
     add("online: its rows", [this, O, labels] {
-        check(labels(O().menu()) == "host a room, join a room, your name, back", "rows: " + labels(O().menu()));
+        check(labels(O().menu()) == "host a room, join a room, watch a room, your name, back", "rows: " + labels(O().menu()));
         check(!O().setupProblem().has_value(), "the loopback relay is not set up");
         return true;
     });
@@ -2422,6 +2422,98 @@ void SelfTest::build() {
     serviceMain();
     add("service pages: leave without saving", serviceSelect("exit without saving"));
     waitFor("service pages: closed", [this] { return !app_.serviceMenu().isOpen(); }, 5);
+    // ---- 1.3: the connection monitor over an online match (the loopback relay and the friend who
+    // joins, from the online steps), then watching: the extras' watch page and a CPU exhibition in the
+    // spectator view, its focus moved one lane on.
+    add("netinfo: O on attract", taps(SDL_SCANCODE_O, 1));
+    waitFor("netinfo: the online menu", [O] { return O().page() == arcade::OnlinePage::Menu; }, 5);
+    add("netinfo: host a room", onlineRow("host a room", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: the friend joins", [O] {
+        return O().page() == arcade::OnlinePage::Lobby && O().client() && O().client()->roster().humans() == 2 && O().pingMs(1).has_value();
+    }, 20);
+    add("netinfo: N shows the monitor in the room", taps(SDL_SCANCODE_N, 1));
+    waitFor("netinfo: it is showing", [this] { return app_.netInfoShown(); }, 3);
+    add("netinfo: vote", onlineRow("vote", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: everyone is ready", [O] { return O().client()->roster().allReady(); }, 10);
+    add("netinfo: start", onlineRow("start", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: the match runs with the monitor over it", [this, A, O] {
+        return O().page() == arcade::OnlinePage::Match && A().state() == ArcadeState::Playing && A().linked() && app_.netInfoShown();
+    }, 10);
+    auto netPlayed = std::make_shared<double>(0.0);
+    waitFor("netinfo: a few seconds of careful play (pings, rollbacks)", [this, M, netPlayed] {
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        const bool playing = M() && M()->phase() == gameplay::MatchPhase::Playing;
+        if (playing) *netPlayed += kDt;
+        return playing && *netPlayed > 2.5 && M()->roundTime() > 0.8;
+    }, 60);
+    shot("67_netinfo");
+    phoneShot("67_netinfo_phone");
+    add("netinfo: N hides it", taps(SDL_SCANCODE_N, 1));
+    waitFor("netinfo: hidden", [this] { return !app_.netInfoShown(); }, 3);
+    add("netinfo: leave the room", once([O] { O().leaveRoom(); }));
+    waitFor("netinfo: the online menu, the room gone", [A, O] {
+        return O().page() == arcade::OnlinePage::Menu && !A().linked() && O().client() == nullptr;
+    }, 10);
+    add("netinfo: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("netinfo: attract again", [A, O] { return !O().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    add("watch: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("watch: the extras are open", [this] { return app_.extrasMenu().isOpen() && app_.extrasMenu().current(); }, 5);
+    // Steered to the row: the extras open on whichever row was picked last.
+    waitFor("watch: to the watch row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (at && at->row == arcade::ExtrasRow::Watch) return true;
+        if (tick_ % 4 == 0 && at) tapKey(at->row < arcade::ExtrasRow::Watch ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 10);
+    add("watch: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("watch: the watch page, set for a cpu exhibition", [this] {
+        const auto& w = app_.watchMenu();
+        return w.isOpen() && !app_.extrasMenu().isOpen() && w.kind() == arcade::WatchKind::Exhibition;
+    }, 5);
+    add("watch: four cpus of mixed skill, the record games listed", [this, labels] {
+        const auto& w = app_.watchMenu();
+        check(w.skills().size() == 4, std::format("{} cpus", w.skills().size()));
+        check(labels(w.menu()).find("start watching") != std::string::npos, "rows: " + labels(w.menu()));
+        return true;
+    });
+    add("watch: let the rows come in", settle(0.8));
+    shot("68_watch_setup");
+    phoneShot("68_watch_setup_phone");
+    waitFor("watch: down to start watching", [this] {
+        const auto& page = app_.watchMenu().menu();
+        const int at = page.selected();
+        if (at >= 0 && static_cast<std::size_t>(at) < page.items().size() && page.items()[static_cast<std::size_t>(at)].label == "start watching") return true;
+        if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+        return false;
+    }, 10);
+    add("watch: enter starts it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("watch: the exhibition runs in the spectator view", [this, A, M] {
+        return !app_.watchMenu().isOpen() && A().state() == ArcadeState::Playing && A().watching() && M() && app_.spectator().focus() >= 0 &&
+               A().lineup().humans == 0;
+    }, 10);
+    waitFor("watch: cpu play until the feed has news, in a round under way", [this, M] {
+        const gameplay::Match* m = M();
+        return m && !m->over() && !app_.spectator().feed().empty() && m->phase() == gameplay::MatchPhase::Playing && m->roundTime() > 1.5;
+    }, 240);
+    auto focusBefore = std::make_shared<int>(-1);
+    add("watch: note the lane in focus", once([this, focusBefore] { *focusBefore = app_.spectator().focus(); }));
+    add("watch: right follows the next lane", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("watch: the focus moved", [this, focusBefore] { return app_.spectator().focus() >= 0 && app_.spectator().focus() != *focusBefore; }, 3);
+    add("watch: let it draw", settle(0.3));
+    shot("68_watch_match");
+    phoneShot("68_watch_match_phone");
+    add("watch: leave it", once([A] { A().quitMatch(); }));
+    waitFor("watch: back on the watch page, nothing kept", [this, A] {
+        return app_.watchMenu().isOpen() && !A().watching() && A().state() == ArcadeState::Attract;
+    }, 10);
+    add("watch: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("watch: the extras again, on the watch row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return !app_.watchMenu().isOpen() && app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Watch;
+    }, 5);
+    add("watch: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("watch: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

@@ -173,6 +173,7 @@ jobs:
           wait_for wss --cacert "$RUNNER_TEMP/tls/ca.pem" https://localhost:8788/
           npm run smoke -- ws://127.0.0.1:8787
           ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 4 --timeout 120
+          ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 3 --watchers 1 --seed 13 --timeout 120
           ../../build/e2e/spindle_net_e2e --relay wss://localhost:8788 --ca-file "$RUNNER_TEMP/tls/ca.pem" --players 4 --seed 11 --timeout 120
       - name: wrangler logs
         if: always()
@@ -198,7 +199,7 @@ jobs:
         run: cmake --build build/linux --parallel 4
       - name: Unit tests
         run: build/linux/spindle_tests
-      - name: Online end to end (a real relay, real sockets, four players)
+      - name: Online end to end (a real relay, real sockets, four players; three and a watcher)
         # docs/ONLINE.md: PASS when every device and the offline replay of the confirmed presses agree.
         run: |
           build/linux/spindle_relay --port 47123 --bind 127.0.0.1 &
@@ -206,6 +207,7 @@ jobs:
           sleep 1
           status=0
           build/linux/spindle_net_e2e --relay 127.0.0.1:47123 --players 4 --timeout 120 || status=$?
+          build/linux/spindle_net_e2e --relay 127.0.0.1:47123 --players 3 --watchers 1 --seed 13 --timeout 120 || status=$?
           kill "$RELAY" || true
           exit "$status"
       - name: Four-station self-test (headless)

@@ -21,6 +21,14 @@
 // second player, which the self-test and the tests play against.
 namespace spindle::arcade {
 
+// What the connection monitor shows of the way to the relay.
+struct LinkStatus {
+    std::string kind = "udp"; // "udp", "ws", "wss" or "loopback"
+    bool connected = true;    // UDP has no connection: true once the socket is open
+    int reconnects = 0;       // a WebSocket that came back into the room
+    std::string lastError;    // "" when none
+};
+
 class OnlineLink {
 public:
     virtual ~OnlineLink() = default;
@@ -35,6 +43,7 @@ public:
     virtual void roomOpened(const std::string& /*code*/) {}
     // How often match input goes out (net::ClientConfig::inputSendUs).
     virtual std::uint64_t inputSendUs() const { return net::kInputSendUs; }
+    virtual LinkStatus status() const = 0;
 };
 
 // A UDP socket to a relay at host:port, looked up on a worker thread.
@@ -45,6 +54,7 @@ public:
     net::Transport* transport() override { return transport_.get(); }
     net::Endpoint relay() const override { return relay_; }
     bool failed() const override { return failed_; }
+    LinkStatus status() const override;
 
 private:
     net::HostPort where_;
@@ -59,6 +69,7 @@ private:
 class WsLink final : public OnlineLink {
 public:
     explicit WsLink(net::WsUrl url);
+    LinkStatus status() const override;
     std::uint64_t pump(std::uint64_t wallUs) override { return wallUs; }
     net::Transport* transport() override { return &transport_; }
     net::Endpoint relay() const override { return net::webSocketRelayEndpoint(); }
@@ -66,6 +77,7 @@ public:
     std::uint64_t inputSendUs() const override { return net::kWebSocketInputSendUs; }
 
 private:
+    bool tls_ = true;
     net::WebSocketTransport transport_;
 };
 
@@ -89,6 +101,8 @@ public:
         // Host role: what it starts once everyone in the room is ready.
         gameplay::ModeId hostMode = gameplay::ModeId::Battle;
         gameplay::MatchConfig hostConfig{};
+        // Host role: a CPU of this level in seat 2, played by the friend (a room with one human, to watch).
+        std::optional<std::uint8_t> hostCpu;
     };
 
     LoopbackLink(Options options, gameplay::LevelProvider& levels);
@@ -99,6 +113,7 @@ public:
     net::Endpoint relay() const override { return relay_.endpoint(); }
     bool failed() const override { return false; }
     void roomOpened(const std::string& code) override;
+    LinkStatus status() const override { return {"loopback", true, 0, {}}; }
 
     net::SimNetwork& network() { return net_; }
     const net::OnlineClient& friendClient() const { return *friend_; }

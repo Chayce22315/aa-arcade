@@ -111,13 +111,20 @@ input::TouchContext App::touchContext() const {
         }
         c.pause = touchUi() && arcade_->pauseAllowed() && !arcade_->suspended() && !arcade_->resuming() &&
                   std::count(c.humans.begin(), c.humans.end(), true) == 1;
-        // An online match: the corner opens the live menu, and the emote button sits beside it.
+        // An online match: the corner opens the live menu, and the emote button sits beside it (a
+        // watcher has no emotes).
         const bool online = arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing;
         if (online && touchUi()) {
             c.pause = true;
-            c.emote = true;
-            c.emoteOpen = online_->phoneEmotesOpen();
+            c.emote = !online_->watching();
+            c.emoteOpen = c.emote && online_->phoneEmotesOpen();
         }
+        // Watching a match here: nobody plays, taps pick the lane in focus, the corner opens the pause menu.
+        if (arcade_->watching()) {
+            c.humans.fill(false);
+            c.pause = touchUi() && arcade_->pauseAllowed() && !arcade_->suspended() && !arcade_->resuming();
+        }
+        c.netInfo = touchUi() && netInfoAvailable();
     } else {
         c.screen = input::TouchScreen::Lobby;
         c.gear = touchUi() && (arcade_->state() == arcade::ArcadeState::Attract || arcade_->state() == arcade::ArcadeState::InsertCoin);
@@ -220,6 +227,8 @@ void App::pumpEvents() {
                     backupMenu_.back();
                 } else if (pagesMenu_.isOpen()) {
                     pagesMenu_.back();
+                } else if (watchMenu_.isOpen()) {
+                    watchMenu_.back();
                 } else if (extrasMenu_.isOpen()) {
                     extrasMenu_.back();
                 } else if (pause_.isOpen()) {
@@ -357,6 +366,8 @@ void App::tick(std::uint64_t tickEndNs) {
             updateBackupMenu(in, dt);
         } else if (pagesMenu_.isOpen()) {
             updatePagesMenu(in, dt);
+        } else if (watchMenu_.isOpen()) {
+            updateWatchMenu(in, dt);
         } else if (extrasMenu_.isOpen()) {
             updateExtrasMenu(in, dt);
         } else if (pause_.isOpen()) {
@@ -376,6 +387,7 @@ void App::tick(std::uint64_t tickEndNs) {
                     arcade_->requestPause();
             }
             if (online) {
+                updateNetInfo(in);
                 // Between rounds the stations' left / right pick an emote and the online key says it;
                 // phones have the emote button (taps beside the corner never fire).
                 if (online_->emotesBetweenRounds()) {
@@ -385,7 +397,7 @@ void App::tick(std::uint64_t tickEndNs) {
                     }
                     if (onlineKey) online_->sendChosenEmote();
                 }
-                if (touchUi())
+                if (touchUi() && !online_->watching())
                     for (const auto& [tx, ty] : in.taps) {
                         if (input::inEmoteButton(tx, ty))
                             online_->togglePhoneEmotes();
@@ -399,6 +411,7 @@ void App::tick(std::uint64_t tickEndNs) {
             } else if (in.systemPressed[static_cast<std::size_t>(input::Action::Extras)] && !editor_->isOpen()) {
                 openExtras();
             }
+            if (spectating()) updateSpectator(in);
             // Test play from the editor: back or exit stops it; its result returns to the editor.
             if (editor_->testPlaying() && (in.systemPressed[static_cast<std::size_t>(input::Action::MenuBack)] ||
                                            in.systemPressed[static_cast<std::size_t>(input::Action::Exit)]))
@@ -430,9 +443,19 @@ void App::tick(std::uint64_t tickEndNs) {
                 message = std::format("{}: {} goes through", h->heat, arcade_->championship().entrants()[static_cast<std::size_t>(h->winner)].name);
             openChampionship(std::move(message));
         }
+        // A watched match is over (or was left): back to the watch page.
+        if (arcade_->takeWatchEnded()) openWatch();
     }
     // The network and an online match run every tick, whatever menu is open.
-    online_->tick((tickEndNs != 0 ? tickEndNs : SDL_GetTicksNS()) / 1000, onlinePresses);
+    const std::uint64_t wallUs = (tickEndNs != 0 ? tickEndNs : SDL_GetTicksNS()) / 1000;
+    online_->tick(wallUs, onlinePresses);
+    // The monitor keeps time by the simulation's ticks: a sample every quarter second of play.
+    sampleMonitor(static_cast<std::uint64_t>(static_cast<double>(ticks_) * 1e6 / gameplay::geom::kTickRate));
+    // The spectator view follows the match it shows (and forgets it when there is none).
+    if (spectating())
+        spectator_.observe(*arcade_->match());
+    else if (spectator_.focus() >= 0)
+        spectator_.reset();
     handleOnlineEvents();
     handleArcadeEvents();
     if (progressDirty_) saveProgress();
@@ -539,6 +562,9 @@ void App::drawFrame(double subTick) {
                                 textures_.flame(), touchUi()};
         ctx.online = online_.get();
         ctx.onlineHits = &onlineHits_;
+        if (spectating()) ctx.spectator = &spectator_;
+        if (netInfo_ && netInfoAvailable()) ctx.monitor = &monitor_;
+        ctx.netInfoButton = touchUi() && netInfoAvailable();
         onlineHits_.clear();
         if (practiceMenu_.isOpen())
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
@@ -554,6 +580,8 @@ void App::drawFrame(double subTick) {
             menus::drawBackup(ctx, backupMenu_, backupHits_);
         else if (pagesMenu_.isOpen())
             menus::drawPages(ctx, pagesMenu_, pagesHits_, storyCapture_);
+        else if (watchMenu_.isOpen())
+            menus::drawWatch(ctx, watchMenu_, watchHits_);
         else if (extrasMenu_.isOpen())
             menus::drawExtras(ctx, extrasMenu_, extrasHits_);
         else if (pause_.isOpen())
@@ -828,6 +856,13 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
         rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
     }
     rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
+    // Watch: a CPU exhibition any time, and the record games there are.
+    {
+        int records = 0;
+        for (gameplay::ModeId mode : gameplay::kEveryMode)
+            if (arcade_->replay(mode)) ++records;
+        rows.push_back({ExtrasRow::Watch, true, records == 0 ? std::string("cpu exhibitions") : std::format("{} record game{}", records, records == 1 ? "" : "s")});
+    }
     return rows;
 }
 
@@ -889,6 +924,10 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
                           : a.row == arcade::ExtrasRow::Statistics ? arcade::PagesKind::Statistics
                           : a.row == arcade::ExtrasRow::Archives   ? arcade::PagesKind::Archives
                                                                    : arcade::PagesKind::Story);
+                return;
+            case arcade::ExtrasRow::Watch:
+                extrasMenu_.close();
+                openWatch();
                 return;
             default: log::warn("extras: '{}' is not offered yet", arcade::extrasRowName(a.row)); break;
             }
@@ -1080,6 +1119,63 @@ void App::updatePagesMenu(const input::TickInput& in, double dt) {
     }
 }
 
+// ---- watch: a CPU exhibition or a record game, set up over the extras screen and watched in the
+// spectator view; the page comes back when the match ends.
+void App::openWatch(std::string message) {
+    std::vector<arcade::WatchRecord> records;
+    for (gameplay::ModeId mode : gameplay::kEveryMode)
+        if (const auto& r = arcade_->replay(mode)) records.push_back({r->mode, r->name, r->score});
+    watchMenu_.open(std::move(records));
+    if (!message.empty()) watchMenu_.setMessage(std::move(message));
+}
+
+void App::updateWatchMenu(const input::TickInput& in, double dt) {
+    watchMenu_.update(dt);
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    for (const auto& [tx, ty] : in.taps)
+        if (auto hit = menus::hitRow(watchHits_, tx * layout_.width, ty * layout_.height)) watchMenu_.tap(hit->first, hit->second);
+    if (pressed(input::Action::MenuUp)) watchMenu_.move(-1);
+    if (pressed(input::Action::MenuDown)) watchMenu_.move(1);
+    if (pressed(input::Action::MenuLeft)) watchMenu_.adjust(-1);
+    if (pressed(input::Action::MenuRight)) watchMenu_.adjust(1);
+    if (pressed(input::Action::MenuSelect)) watchMenu_.select();
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) watchMenu_.back();
+    const bool nav = menuKeysPressed(in);
+    for (const auto& st : in.stationPressed) {
+        if (!nav && st[static_cast<std::size_t>(input::Action::Left)]) watchMenu_.move(-1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Right)]) watchMenu_.move(1);
+        if (!nav && st[static_cast<std::size_t>(input::Action::Fire)]) watchMenu_.select();
+    }
+    for (const arcade::WatchMenuAction& a : watchMenu_.takeEvents()) {
+        audio_.play(a.sound);
+        switch (a.type) {
+        case arcade::WatchMenuEvent::Sound: break;
+        case arcade::WatchMenuEvent::Start: {
+            bool started = false;
+            if (watchMenu_.kind() == arcade::WatchKind::Exhibition) {
+                started = arcade_->startExhibition(watchMenu_.mode(), watchMenu_.skills());
+            } else if (const auto r = watchMenu_.record()) {
+                started = arcade_->watchRecord(r->mode);
+            }
+            if (started) {
+                log::info("watch: {} {}", watchMenu_.kind() == arcade::WatchKind::Exhibition ? "an exhibition of" : "the record game of",
+                          gameplay::modeKey(watchMenu_.kind() == arcade::WatchKind::Exhibition ? watchMenu_.mode() : watchMenu_.record()->mode));
+                watchMenu_.close();
+                spectator_.reset();
+                return;
+            }
+            watchMenu_.setMessage(watchMenu_.kind() == arcade::WatchKind::Record && !watchMenu_.record() ? "no record games yet - play one first"
+                                                                                                           : "watching starts from the attract screen");
+            break;
+        }
+        case arcade::WatchMenuEvent::Close:
+            watchMenu_.close();
+            extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::Watch);
+            return;
+        }
+    }
+}
+
 std::string App::saveStory() {
     if (!renderer_) return "cannot draw the picture here";
     const std::string date = arcade_->highScores().today();
@@ -1094,6 +1190,77 @@ std::string App::saveStory() {
     log::info("story: the card is in {}", pathToUtf8(file));
     if (share) return platform::shareImage(pathToUtf8(file)) ? std::string("picture shared") : std::string("the share sheet could not open");
     return std::format("saved to screenshots/{}", name);
+}
+
+bool App::spectating() const {
+    if (!arcade_ || arcade_->state() != arcade::ArcadeState::Playing || !arcade_->match()) return false;
+    return arcade_->watching() || (arcade_->linked() && online_ && online_->watching());
+}
+
+// Left / right (the menu keys or a station's) move the focus round the lanes; a tap on a lane focuses it.
+void App::updateSpectator(const input::TickInput& in) {
+    const gameplay::Match* m = arcade_->match();
+    if (!m) return;
+    int dir = 0;
+    if (in.systemPressed[static_cast<std::size_t>(input::Action::MenuLeft)]) --dir;
+    if (in.systemPressed[static_cast<std::size_t>(input::Action::MenuRight)]) ++dir;
+    if (!menuKeysPressed(in))
+        for (const auto& st : in.stationPressed) {
+            if (st[static_cast<std::size_t>(input::Action::Left)]) --dir;
+            if (st[static_cast<std::size_t>(input::Action::Right)]) ++dir;
+        }
+    if (dir != 0) {
+        spectator_.cycle(dir, *m);
+        audio_.play(audio::SoundId::MenuMove);
+    }
+    if (in.taps.empty()) return;
+    const arcade::SpectatorLayout l = arcade::spectatorLayout(layout_, spectator_.focus(), arcade::lanesInPlay(*m));
+    for (const auto& [tx, ty] : in.taps) {
+        if (touchUi() && (input::inButtonCorner(tx, ty) || input::inNetInfoButton(tx, ty))) continue; // the corner's buttons
+        if (const auto s = arcade::laneAt(l, tx * layout_.width, ty * layout_.height); s && *s != spectator_.focus() && spectator_.focusOn(*s, *m))
+            audio_.play(audio::SoundId::MenuMove);
+    }
+}
+
+// ---- the connection monitor
+bool App::netInfoAvailable() const {
+    if (!online_ || !online_->client()) return false;
+    return online_->page() == arcade::OnlinePage::Lobby || (arcade_->linked() && arcade_->state() == arcade::ArcadeState::Playing);
+}
+
+void App::updateNetInfo(const input::TickInput& in) {
+    if (!netInfoAvailable()) return;
+    bool toggle = in.systemPressed[static_cast<std::size_t>(input::Action::NetInfo)];
+    if (touchUi())
+        for (const auto& [tx, ty] : in.taps)
+            if (input::inNetInfoButton(tx, ty)) toggle = !toggle;
+    if (!toggle) return;
+    netInfo_ = !netInfo_;
+    audio_.play(audio::SoundId::MenuMove);
+}
+
+void App::sampleMonitor(std::uint64_t nowUs) {
+    const net::OnlineClient* client = online_->client();
+    if (!client) {
+        if (monitor_.samples() > 0) monitor_.reset();
+        return;
+    }
+    net::MonitorSample s;
+    for (int i = 0; i < net::kMaxPeers; ++i) {
+        s.present[static_cast<std::size_t>(i)] = client->peerPresent(i);
+        s.pingMs[static_cast<std::size_t>(i)] = client->peerPingMs(i);
+    }
+    s.relayPingMs = client->relayPingMs();
+    const arcade::OnlineLink* link = online_->link();
+    s.relayConnected = (!link || link->status().connected) && client->relayQuietUs() < net::kQuietRelayUs;
+    if (const net::RollbackSession* session = client->session(); session && arcade_->linked()) {
+        s.inMatch = true;
+        s.rollbacks = session->stats().rollbacks;
+        s.deepest = session->stats().deepest;
+        s.stalls = session->stats().stalls;
+    }
+    s.skipped = client->skippedTicks();
+    monitor_.sample(nowUs, s);
 }
 
 void App::updatePracticeMenu(const input::TickInput& in, double dt) {
@@ -1150,7 +1317,9 @@ void App::openOnline() {
 
 void App::updateOnline(const input::TickInput& in) {
     const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    updateNetInfo(in);
     for (const auto& [tx, ty] : in.taps) {
+        if (touchUi() && netInfoAvailable() && input::inNetInfoButton(tx, ty)) continue; // the monitor's button
         const float x = tx * layout_.width;
         const float y = ty * layout_.height;
         if (const auto key = onlineHits_.keyAt(x, y))

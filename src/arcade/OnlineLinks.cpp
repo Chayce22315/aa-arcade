@@ -33,6 +33,14 @@ std::uint64_t UdpLink::pump(std::uint64_t wallUs) {
     return wallUs;
 }
 
+LinkStatus UdpLink::status() const {
+    LinkStatus s;
+    s.kind = "udp";
+    s.connected = transport_ != nullptr;
+    if (failed_) s.lastError = "can't reach " + where_.host;
+    return s;
+}
+
 // ------------------------------------------------------------------ WebSocket
 
 namespace {
@@ -44,7 +52,16 @@ net::WebSocketOptions wsOptions(net::WsUrl url) {
 }
 } // namespace
 
-WsLink::WsLink(net::WsUrl url) : transport_(wsOptions(url)) { log::info("online: relay {}", url.toString()); }
+WsLink::WsLink(net::WsUrl url) : tls_(url.tls), transport_(wsOptions(url)) { log::info("online: relay {}", url.toString()); }
+
+LinkStatus WsLink::status() const {
+    LinkStatus s;
+    s.kind = tls_ ? "wss" : "ws";
+    s.connected = transport_.connected();
+    s.reconnects = transport_.reconnects();
+    s.lastError = transport_.lastError();
+    return s;
+}
 
 // ------------------------------------------------------------------ loopback
 
@@ -106,6 +123,8 @@ void LoopbackLink::stepFriend(std::uint64_t now) {
         f.setReady(true);
         voted_ = true;
     }
+    if (st == net::ClientState::Lobby && f.isHost() && options_.hostCpu && f.roster().seats[1].kind == net::SeatKind::Empty)
+        f.setCpuSeat(1, true, *options_.hostCpu);
     if (st == net::ClientState::Lobby && f.isHost() && f.roster().occupied() >= 2 && f.roster().allReady()) {
         net::MatchSpec spec;
         spec.mode = options_.hostMode;
@@ -127,6 +146,11 @@ void LoopbackLink::stepFriend(std::uint64_t now) {
             emoted_ = true;
         }
     }
+    // Its CPU seat presses on a pattern of its own (the host plays its CPUs' input).
+    for (int st2 = 0; st2 < gameplay::kMaxStations; ++st2)
+        if (options_.hostCpu && s.isLocal(st2) && f.localStation() != std::optional<int>(st2) && options_.pressEvery > 0 &&
+            (m.tickCount() + static_cast<std::uint64_t>(st2) * 29) % static_cast<std::uint64_t>(options_.pressEvery) == 0)
+            presses[static_cast<std::size_t>(st2)] = 1;
     const net::StepResult r = f.stepMatch(presses);
     if (r == net::StepResult::Over && !friendOver_) {
         friendOver_ = true;

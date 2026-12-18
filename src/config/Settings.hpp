@@ -163,6 +163,7 @@ struct Settings {
         std::string pause = "P";
         std::string online = "O";
         std::string extras = "X";
+        std::string netinfo = "N";
         bool operator==(const SystemKeys&) const = default;
     } systemKeys;
 

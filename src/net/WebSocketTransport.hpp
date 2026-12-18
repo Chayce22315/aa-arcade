@@ -59,6 +59,9 @@ public:
     std::optional<Datagram> receive() override;
     // The last connection problem, for the log ("" when none).
     std::string lastError() const;
+    // The connection monitor: a connection is open now, and how many times it came back into a room.
+    bool connected() const;
+    int reconnects() const;
 
     struct Shared;
 

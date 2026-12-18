@@ -25,6 +25,7 @@ enum class Action {
     Pause,   // phones: the pause button during a solo match
     Online,  // the attract screen: online play (docs/ONLINE.md)
     Extras,  // the attract screen: the extras (docs/RULES.md "Extras")
+    NetInfo, // online: the connection monitor on and off (docs/ONLINE.md "The connection monitor")
     Count
 };
 

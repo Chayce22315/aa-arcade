@@ -367,3 +367,157 @@ TEST_CASE(online_unreachable_relay) {
     CHECK(client.closeReason() == CloseReason::RelayUnreachable);
     CHECK(now >= kHandshakeTimeoutUs);
 }
+
+// ------------------------------------------------------------------ watching (docs/ONLINE.md "Watching a room")
+
+TEST_CASE(online_watcher_follows_the_match_to_the_same_end) {
+    World w(120, {.latencyMs = 25.0, .jitterMs = 8.0, .loss = 0.03});
+    Device& host = w.add("ace");
+    Device& bob = w.add("bob");
+    Device& cy = w.add("cy");
+    Device& eve = w.add("eve");
+    const std::string code = w.hostRoom(host);
+    bob.client->join(code, w.net.timeUs());
+    cy.client->join(code, w.net.timeUs());
+    eve.client->watch(code, w.net.timeUs());
+    REQUIRE(w.runUntil([&] { return host.client->roster().humans() == 3 && eve.client->watchAccepted() && bob.client->roster().watching() == 1; }, 3000));
+    CHECK(eve.client->watching());
+    CHECK(!eve.client->localStation().has_value());
+    CHECK_EQ(host.client->roster().humans(), 3); // a watcher takes no seat
+    CHECK(host.client->roster().watchers == (1u << eve.client->slot()));
+
+    const auto config = nettest::quickConfig(4, 31);
+    MatchSpec spec;
+    spec.config = config;
+    const MatchSetup setup = setupOf(*host.client, config);
+    REQUIRE(host.client->startMatch(spec, host.levels));
+    bool behind = true; // the watcher never runs ahead of the room
+    REQUIRE(w.runUntil(
+        [&] {
+            if (eve.client->session() && host.client->session() && eve.client->session()->tick() > host.client->session()->tick() + 1) behind = false;
+            return w.allOver({&host, &bob, &cy, &eve});
+        },
+        240 * 300));
+    CHECK(behind);
+    checkSameEnd({&host, &bob, &cy, &eve}, setup);
+    CHECK_EQ(eve.client->session()->stats().rollbacks, 0u); // it never guesses, so it never rolls back
+    for (int s = 0; s < kMaxStations; ++s) CHECK(!eve.client->session()->isLocal(s));
+}
+
+TEST_CASE(online_watcher_joins_a_match_under_way) {
+    World w(121, {.latencyMs = 15.0, .jitterMs = 4.0});
+    Device& host = w.add("ace");
+    Device& bob = w.add("bob");
+    Device& eve = w.add("eve");
+    const std::string code = w.hostRoom(host);
+    bob.client->join(code, w.net.timeUs());
+    REQUIRE(w.runUntil([&] { return host.client->roster().humans() == 2; }, 3000));
+    const auto config = nettest::quickConfig(6, 32);
+    MatchSpec spec;
+    spec.config = config;
+    const MatchSetup setup = setupOf(*host.client, config);
+    REQUIRE(host.client->startMatch(spec, host.levels));
+    REQUIRE(w.runUntil([&] { return host.client->session()->tick() > 2400; }, 4000));
+    eve.client->watch(code, w.net.timeUs());
+    bool caughtUp = false, wasBehind = false;
+    REQUIRE(w.runUntil(
+        [&] {
+            if (eve.client->catchingUp()) wasBehind = true;
+            if (wasBehind && !eve.client->catchingUp() && eve.client->session()) caughtUp = true;
+            return w.allOver({&host, &bob, &eve});
+        },
+        240 * 300));
+    CHECK(wasBehind);
+    CHECK(caughtUp);
+    checkSameEnd({&host, &bob, &eve}, setup);
+}
+
+TEST_CASE(online_watcher_follows_a_drop) {
+    World w(122, {.latencyMs = 30.0, .jitterMs = 10.0, .loss = 0.05});
+    Device& host = w.add("ace");
+    Device& bob = w.add("bob");
+    Device& cy = w.add("cy");
+    Device& eve = w.add("eve");
+    const std::string code = w.hostRoom(host);
+    bob.client->join(code, w.net.timeUs());
+    cy.client->join(code, w.net.timeUs());
+    eve.client->watch(code, w.net.timeUs());
+    REQUIRE(w.runUntil([&] { return host.client->roster().humans() == 3 && eve.client->watchAccepted(); }, 3000));
+    const auto config = nettest::quickConfig(6, 33);
+    MatchSpec spec;
+    spec.config = config;
+    const MatchSetup setup = setupOf(*host.client, config);
+    REQUIRE(host.client->startMatch(spec, host.levels));
+    REQUIRE(w.runUntil([&] { return cy.client->session() && cy.client->session()->tick() > 1500; }, 4000));
+    cy.running = false;
+    REQUIRE(w.runUntil([&] { return w.allOver({&host, &bob, &eve}); }, 240 * 300));
+    REQUIRE(host.client->session()->drops().size() == 1u);
+    CHECK(eve.client->session()->drops() == host.client->session()->drops());
+    CHECK(eve.saw(ClientEventType::StationDropped));
+    checkSameEnd({&host, &bob, &eve}, setup);
+}
+
+TEST_CASE(online_players_never_wait_for_a_watcher) {
+    World w(123, {.latencyMs = 20.0});
+    Device& host = w.add("ace");
+    Device& bob = w.add("bob");
+    Device& eve = w.add("eve");
+    const std::string code = w.hostRoom(host);
+    bob.client->join(code, w.net.timeUs());
+    eve.client->watch(code, w.net.timeUs());
+    REQUIRE(w.runUntil([&] { return host.client->roster().humans() == 2 && eve.client->watchAccepted(); }, 3000));
+    const auto config = nettest::quickConfig(4, 34);
+    MatchSpec spec;
+    spec.config = config;
+    const MatchSetup setup = setupOf(*host.client, config);
+    REQUIRE(host.client->startMatch(spec, host.levels));
+    REQUIRE(w.runUntil([&] { return host.client->session()->tick() > 600; }, 3000));
+    eve.running = false; // the watcher vanishes: nobody waits, nobody is dropped
+    const std::uint64_t stallsBefore = host.client->session()->stats().stalls;
+    REQUIRE(w.runUntil([&] { return w.allOver({&host, &bob}); }, 240 * 300));
+    CHECK(host.client->session()->drops().empty());
+    CHECK(!host.saw(ClientEventType::StationDropped));
+    CHECK(host.client->session()->stats().stalls - stallsBefore < 240); // no ten second wait for it
+    checkSameEnd({&host, &bob}, setup);
+}
+
+TEST_CASE(online_watchers_and_players_share_four_places) {
+    World w(124);
+    Device& host = w.add("ace");
+    Device& bob = w.add("bob");
+    Device& eve = w.add("eve");
+    Device& fay = w.add("fay");
+    Device& gus = w.add("gus");
+    Device& old = w.add("old", "1.2.0+other+levels");
+    const std::string code = w.hostRoom(host);
+    bob.client->join(code, w.net.timeUs());
+    eve.client->watch(code, w.net.timeUs());
+    fay.client->watch(code, w.net.timeUs());
+    REQUIRE(w.runUntil([&] { return host.client->roster().watching() == 2 && host.client->roster().humans() == 2; }, 3000));
+    gus.client->join(code, w.net.timeUs()); // a fifth device: the relay has no place for it
+    REQUIRE(w.runUntil([&] { return gus.client->state() == ClientState::Closed; }, 3000));
+    CHECK(gus.client->closeReason() == CloseReason::RoomFull);
+    // A watcher leaving frees its place and the host forgets it.
+    fay.client->leave();
+    REQUIRE(w.runUntil([&] { return host.client->roster().watching() == 1; }, 3000));
+    old.client->watch(code, w.net.timeUs()); // another build may not watch either
+    REQUIRE(w.runUntil([&] { return old.client->state() == ClientState::Closed; }, 3000));
+    CHECK(old.client->closeReason() == CloseReason::BuildMismatch);
+    CHECK_EQ(host.client->roster().watching(), 1);
+}
+
+TEST_CASE(online_watch_steps_buffer_then_follow) {
+    bool buffering = true;
+    CHECK_EQ(watchSteps(0, 10, buffering), 0); // not enough in hand yet
+    CHECK(buffering);
+    CHECK_EQ(watchSteps(0, kWatchDelayTicks, buffering), 1);
+    CHECK(!buffering);
+    CHECK_EQ(watchSteps(100, 100 + kWatchDelayTicks, buffering), 1);
+    CHECK_EQ(watchSteps(100, 100 + 2 * kWatchDelayTicks + 1, buffering), 2); // fell behind: a little faster
+    CHECK_EQ(watchSteps(100, 100 + kWatchCatchUpTicks + 1000, buffering), kWatchMaxStepsPerTick); // far behind
+    CHECK_EQ(watchSteps(100, 100 + kWatchCatchUpTicks + 1, buffering), static_cast<int>(kWatchCatchUpTicks + 1 - kWatchDelayTicks > 16 ? 16 : kWatchCatchUpTicks + 1 - kWatchDelayTicks));
+    CHECK_EQ(watchSteps(200, 200, buffering), 0); // ran dry
+    CHECK(buffering);
+    CHECK_EQ(watchSteps(200, 230, buffering), 0); // waits for the delay again
+    CHECK_EQ(watchSteps(200, 200 + kWatchDelayTicks, buffering), 1);
+}

@@ -223,6 +223,13 @@ void OnlinePlay::buildMenu() {
     rows.push_back(action("join a room", [this] {
         entry_.clear();
         keyCursor_ = 0;
+        watchCode_ = false;
+        goTo(OnlinePage::Code);
+    }));
+    rows.push_back(action("watch a room", [this] {
+        entry_.clear();
+        keyCursor_ = 0;
+        watchCode_ = true;
         goTo(OnlinePage::Code);
     }));
     menus::MenuItem name = action("your name", [this] {
@@ -242,6 +249,28 @@ void OnlinePlay::buildMenu() {
 void OnlinePlay::buildLobby() {
     const int keep = menu_.title() == "room" ? menu_.selected() : 0;
     std::vector<menus::MenuItem> rows;
+    if (watching()) { // a watcher: no seat, no vote, nothing to say
+        menus::MenuItem status;
+        status.label = "watching";
+        status.enabled = false;
+        status.value = [this] {
+            if (!client_ || !client_->watchAccepted()) return std::string("asking the host");
+            const int n = client_->roster().occupied();
+            return std::format("{} player{}, the host starts", n, n == 1 ? "" : "s");
+        };
+        rows.push_back(std::move(status));
+        menus::MenuItem copy = action("copy code", [this] {
+            if (!client_) return;
+            events_.push_back({OnlineEventType::Copy, audio::SoundId::MenuSelect, client_->code()});
+            showBanner("code copied");
+        });
+        copy.separatorBefore = true;
+        rows.push_back(std::move(copy));
+        rows.push_back(action("leave room", [this] { leaveRoom(); }));
+        menu_ = menus::MenuPage("room", std::move(rows));
+        menu_.select(std::max(1, keep));
+        return;
+    }
     const bool host = hosting();
     menus::MenuItem vote;
     vote.label = "vote";
@@ -469,7 +498,7 @@ void OnlinePlay::pressKey(int index) {
             }
             sound(audio::SoundId::MenuSelect);
             joinCode_ = entry_;
-            startRoom(Pending::Join);
+            startRoom(watchCode_ ? Pending::Watch : Pending::Join);
         }
         break;
     }
@@ -524,9 +553,10 @@ void OnlinePlay::startRoom(Pending what) {
     banner_.reset(); // an old "no room with that code" does not follow into the next attempt
     link_ = std::move(link);
     pending_ = what;
-    joining_ = what == Pending::Join;
+    joining_ = what != Pending::Host;
+    watchCode_ = what == Pending::Watch;
     goTo(OnlinePage::Connecting);
-    log::info("online: {} ...", what == Pending::Host ? "opening a room" : "joining " + joinCode_);
+    log::info("online: {} ...", what == Pending::Host ? "opening a room" : (what == Pending::Watch ? "watching " : "joining ") + joinCode_);
 }
 
 void OnlinePlay::openClient() {
@@ -539,6 +569,8 @@ void OnlinePlay::openClient() {
     client_ = std::make_unique<net::OnlineClient>(*link_->transport(), c);
     if (pending_ == Pending::Host)
         client_->host(nowUs_);
+    else if (pending_ == Pending::Watch)
+        client_->watch(joinCode_, nowUs_);
     else
         client_->join(joinCode_, nowUs_);
     pending_ = Pending::None;
@@ -621,7 +653,7 @@ std::string_view OnlinePlay::seatName(int station) const {
 
 std::string OnlinePlay::connectingText() const {
     if (!link_ || !link_->transport()) return "finding the online server";
-    if (joining_) return "joining " + joinCode_;
+    if (joining_) return (watchCode_ ? "watching " : "joining ") + joinCode_;
     return "opening a room";
 }
 
@@ -685,6 +717,10 @@ void OnlinePlay::onEvent(const net::ClientEvent& e) {
                 sound(audio::SoundId::RoomLeave);
             }
             if (!was && is && page_ == OnlinePage::Lobby) sound(audio::SoundId::RoomJoin);
+        }
+        if (now.watching() != lastRoster_.watching() && page_ == OnlinePage::Lobby && !watching()) {
+            showBanner(now.watching() > lastRoster_.watching() ? "someone is watching" : "a watcher left");
+            sound(now.watching() > lastRoster_.watching() ? audio::SoundId::RoomJoin : audio::SoundId::RoomLeave);
         }
         lastRoster_ = now;
         if (page_ == OnlinePage::Lobby) buildLobby();
@@ -758,7 +794,10 @@ void OnlinePlay::linkMatch() {
     arcade_.beginLinkedMatch(m, matchMode_, lineup);
     emoteChoice_ = 0;
     goTo(OnlinePage::Match);
-    log::info("online: {} match in room {}: station P{} is this device", gameplay::modeKey(matchMode_), client_->code(), me + 1);
+    if (me >= 0)
+        log::info("online: {} match in room {}: station P{} is this device", gameplay::modeKey(matchMode_), client_->code(), me + 1);
+    else
+        log::info("online: watching a {} match in room {}", gameplay::modeKey(matchMode_), client_->code());
 }
 
 void OnlinePlay::stepMatch(int localPresses) {
@@ -783,7 +822,8 @@ void OnlinePlay::stepMatch(int localPresses) {
         shown.push_back(te.event);
     }
     s.takeConfirmedEvents(); // progress counts the final state, at the end
-    if (!matchDone_) arcade_.linkedEvents(shown);
+    // A watcher catching up on a match under way plays it fast and quietly.
+    if (!matchDone_ && !client_->catchingUp()) arcade_.linkedEvents(shown);
     if (r == net::StepResult::Over && !matchDone_) finishMatch(true);
     if (r == net::StepResult::Desynced && !matchDone_) {
         finishMatch(false);
@@ -906,7 +946,7 @@ void OnlinePlay::moveEmote(int dir) {
 }
 
 bool OnlinePlay::emoteReady() const {
-    if (!client_ || emoteCooldown_ > 0.0) return false;
+    if (!client_ || emoteCooldown_ > 0.0 || client_->watching()) return false; // watchers keep quiet
     const net::ClientState st = client_->state();
     return st == net::ClientState::Lobby || st == net::ClientState::InMatch;
 }
@@ -922,7 +962,7 @@ bool OnlinePlay::sendEmote(net::Emote e) {
 }
 
 bool OnlinePlay::emotesBetweenRounds() const {
-    if (page_ != OnlinePage::Match || !linkedSession_ || matchDone_) return false;
+    if (page_ != OnlinePage::Match || !linkedSession_ || matchDone_ || watching()) return false;
     return linkedSession_->match().phase() != gameplay::MatchPhase::Playing;
 }
 

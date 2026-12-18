@@ -28,6 +28,7 @@ const char* actionName(Action a) {
     case Action::Pause: return "pause";
     case Action::Online: return "online";
     case Action::Extras: return "extras";
+    case Action::NetInfo: return "netinfo";
     case Action::Count: break;
     }
     return "?";

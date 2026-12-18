@@ -32,7 +32,7 @@ std::string_view extrasRowBlurb(ExtrasRow row) {
     case ExtrasRow::Finale: return "ten levels from everything spindle had, and one last boss";
     case ExtrasRow::Championship: return "2 to 16 players in heats of four - the winners go through to the final";
     case ExtrasRow::CustomMatch: return "your own rules, saved as up to 8 presets and shared as codes - no vote";
-    case ExtrasRow::Watch: return "a CPU exhibition, a saved record game, or an online room by its code";
+    case ExtrasRow::Watch: return "a CPU exhibition or a saved record game (online rooms: \"watch a room\" in online play)";
     case ExtrasRow::Records: return "the cabinet's best in every mode";
     case ExtrasRow::Statistics: return "everything this cabinet has counted";
     case ExtrasRow::Archives: return "how spindle came to be, and what this cabinet has seen";
