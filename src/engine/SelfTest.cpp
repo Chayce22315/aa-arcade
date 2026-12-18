@@ -2214,7 +2214,15 @@ void SelfTest::build() {
     };
     add("records: X opens the extras", taps(SDL_SCANCODE_X, 1));
     waitFor("records: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
-    add("records: down to the records", taps(SDL_SCANCODE_DOWN, 5));
+    // The extras open on the row chosen last, which an earlier block may have left below the records:
+    // step toward them from wherever the cursor is (the rows are in ExtrasRow order).
+    add("records: to the records", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (!at) return false;
+        if (at->row == arcade::ExtrasRow::Records) return true;
+        if (tick_ % 4 == 0) tapKey(at->row < arcade::ExtrasRow::Records ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 5);
     waitFor("records: the cursor is on them, some standing", [this, extrasOn] {
         const auto* at = app_.extrasMenu().current();
         return extrasOn(arcade::ExtrasRow::Records)() && at->note.ends_with(" standing");
