@@ -41,10 +41,38 @@ bool shareText(const std::string& text) {
     return ok;
 }
 
+// io.itch.chayce22315.spindle.ShareHelper.shareImage(Activity, String): copies the PNG into the cache
+// folder ImageProvider serves, then an ACTION_SEND chooser with its content:// address.
+bool shareImage(const std::string& pngPath) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) {
+        log::warn("share: no Android activity");
+        return false;
+    }
+    bool ok = false;
+    jclass helper = env->FindClass("io/itch/chayce22315/spindle/ShareHelper");
+    if (helper) {
+        jmethodID share = env->GetStaticMethodID(helper, "shareImage", "(Landroid/app/Activity;Ljava/lang/String;)Z");
+        if (share) {
+            jstring jpath = env->NewStringUTF(pngPath.c_str());
+            ok = env->CallStaticBooleanMethod(helper, share, activity, jpath) == JNI_TRUE;
+            env->DeleteLocalRef(jpath);
+            ok = ok && !env->ExceptionCheck();
+        }
+        env->DeleteLocalRef(helper);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(activity);
+    if (!ok) log::warn("share: the picture could not be shared");
+    return ok;
+}
+
 #elif !defined(SDL_PLATFORM_IOS)
 
 bool shareAvailable() { return false; }
 bool shareText(const std::string&) { return false; }
+bool shareImage(const std::string&) { return false; }
 
 #endif
 

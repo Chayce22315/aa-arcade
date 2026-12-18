@@ -104,6 +104,7 @@ public:
     arcade::ChampionshipMenu& championshipMenu() { return championshipMenu_; }
     arcade::PackBrowser& packBrowser() { return packBrowser_; }
     arcade::BackupMenu& backupMenu() { return backupMenu_; }
+    arcade::PagesMenu& pagesMenu() { return pagesMenu_; }
     const arcade::Presets& presets() const { return presets_; }
     // The Christmas event from [Events] and the local date (arcade/Events.hpp); applied to the machine
     // when it changes. `date` replaces today's date (the self-test).
@@ -165,8 +166,15 @@ private:
     void applyBackup();
     // The extras or a page of them.
     bool extrasOpen() const {
-        return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() || backupMenu_.isOpen();
+        return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() ||
+               backupMenu_.isOpen() || pagesMenu_.isOpen();
     }
+    // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
+    void openPages(arcade::PagesKind kind);
+    void updatePagesMenu(const input::TickInput& in, double dt);
+    // The story card as a picture: saved to screenshots/ on a desktop, handed to the share sheet on a
+    // phone. Returns what to tell the player.
+    std::string saveStory();
     std::vector<arcade::PracticePack> practicePacks();
     void handleArcadeEvents();
     // Online play's pages (docs/ONLINE.md "Playing online"), its events, and its settings.
@@ -230,6 +238,9 @@ private:
     arcade::BackupMenu backupMenu_;
     menus::MenuHits backupHits_;
     std::optional<arcade::BackupMerge> backupPlan_; // the import the backup screen is asking about
+    arcade::PagesMenu pagesMenu_;
+    menus::MenuHits pagesHits_;
+    bool storyCapture_ = false; // the next frames draw the story card alone (saveStory)
     std::optional<bool> eventChristmas_; // last applied to the machine (nullopt: not yet)
     int eventDoors_ = -1;
 

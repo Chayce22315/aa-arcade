@@ -338,6 +338,35 @@ TEST_CASE(arcade_attract_shows_high_scores_once_there_are_any) {
     CHECK(sawPage);
 }
 
+TEST_CASE(arcade_attract_shows_the_next_archive_card_each_loop) {
+    gameplay::LevelScript levels;
+    ArcadeMachine m(testSettings(), levels, factory(), {}, 1);
+    // No archives: the loop goes from the demo straight back to the title.
+    const int loop = static_cast<int>((ArcadeMachine::kTitleTime + ArcadeMachine::kHowToTime + ArcadeMachine::kDemoMaxTime + ArcadeMachine::kArchiveTime) * kSecond);
+    bool sawArchive = false;
+    for (int i = 0; i < loop && !sawArchive; ++i) {
+        m.tick({});
+        sawArchive = m.attractPage() == arcade::AttractPage::Archive;
+    }
+    CHECK(!sawArchive);
+    arcade::Archives a;
+    a.history.push_back({"one", "2026-11-25", {"a"}});
+    a.history.push_back({"two", "2026-11-26", {"b"}});
+    m.setArchives(a);
+    std::vector<std::size_t> cards;
+    for (int i = 0; i < 3 * loop && cards.size() < 3; ++i) {
+        const arcade::AttractPage before = m.attractPage();
+        m.tick({});
+        if (m.attractPage() == arcade::AttractPage::Archive && before != arcade::AttractPage::Archive) cards.push_back(m.archiveCardIndex());
+    }
+    REQUIRE(cards.size() == 3);
+    CHECK_EQ(cards[0], std::size_t{0});
+    CHECK_EQ(cards[1], std::size_t{1});
+    CHECK_EQ(cards[2], std::size_t{2}); // the screen wraps it to the first card again
+    ticks(m, static_cast<int>(ArcadeMachine::kArchiveTime * kSecond) + 1);
+    CHECK(m.attractPage() == arcade::AttractPage::Title);
+}
+
 TEST_CASE(arcade_haptics_go_to_human_stations_only_and_never_the_demo) {
     gameplay::LevelScript levels;
     config::Settings s = testSettings();
@@ -898,6 +927,16 @@ TEST_CASE(arcade_championship_plays_each_heat_and_crowns_a_champion) {
     REQUIRE(m.championship().finished());
     REQUIRE(m.championship().champion().has_value());
     CHECK(!m.playChampionshipHeat());
+    // The archives remember the champion (records.ini), once.
+    REQUIRE(m.records().champions().size() == 1);
+    const arcade::ChampionEntry& champ = m.records().champions().front();
+    CHECK_EQ(champ.name, m.championship().entrants()[static_cast<std::size_t>(*m.championship().champion())].name);
+    CHECK(!champ.human);
+    CHECK_EQ(champ.entrants, 5);
+    CHECK(champ.mode == gameplay::ModeId::Battle);
+    bool recordsSaved = false;
+    for (const auto& e : m.takeEvents()) recordsSaved |= e.type == arcade::ArcadeEventType::SaveRecords;
+    CHECK(recordsSaved);
     // Heats are the championship's own: nothing goes into the cabinet's tables.
     CHECK(m.highScores().tables("battle").allTime.rows().empty());
     m.abandonChampionship();

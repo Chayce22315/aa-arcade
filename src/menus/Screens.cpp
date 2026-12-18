@@ -58,6 +58,7 @@ void drawArcade(const ScreenContext& c) {
         case arcade::AttractPage::HighScores: drawHighScores(c); break;
         case arcade::AttractPage::Stats: drawStats(c); break;
         case arcade::AttractPage::Holidays: drawHolidays(c); break;
+        case arcade::AttractPage::Archive: drawArchiveCard(c); break;
         }
         break;
     case arcade::ArcadeState::InsertCoin: drawInsertCoin(c); break;

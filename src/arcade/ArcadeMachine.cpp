@@ -395,9 +395,16 @@ void ArcadeMachine::setWhatsNew(std::vector<std::string> lines, std::string vers
     whatsNewVersion_ = std::move(version);
 }
 
+AttractPage ArcadeMachine::afterHighScores() const { return progress_.stats().matches > 0 ? AttractPage::Stats : afterStats(); }
+
+AttractPage ArcadeMachine::afterStats() const {
+    return archiveCard(archives_, progress_, archiveCardsShown_) ? AttractPage::Archive : AttractPage::Title;
+}
+
 void ArcadeMachine::enterAttractPage(AttractPage p) {
     attractPage_ = p;
     pageTime_ = 0.0;
+    if (p == AttractPage::Archive) archiveCard_ = archiveCardsShown_++;
     replayPlayer_.reset();
     replayShowing_.reset();
     if (p == AttractPage::WhatsNew) { // seen once is enough
@@ -834,8 +841,13 @@ void ArcadeMachine::heatMatchOver() {
     const int winner = championship_.rounds()[static_cast<std::size_t>(round)].heats[static_cast<std::size_t>(heatIndex)].winner;
     log::info("arcade: championship {}: {} goes through", label,
               winner >= 0 ? championship_.entrants()[static_cast<std::size_t>(winner)].name : std::string("nobody"));
-    if (const auto champ = championship_.champion())
-        log::info("arcade: {} is the world champion", championship_.entrants()[static_cast<std::size_t>(*champ)].name);
+    if (const auto champ = championship_.champion()) {
+        const Entrant& e = championship_.entrants()[static_cast<std::size_t>(*champ)];
+        log::info("arcade: {} is the world champion", e.name);
+        // The archives remember every champion (records.ini).
+        if (records_.addChampion({e.name, e.human, std::string(highScores_.today()), static_cast<int>(championship_.entrants().size()), championship_.heatMode()}))
+            events_.push_back({ArcadeEventType::SaveRecords, audio::SoundId::Coin, -1});
+    }
     events_.push_back({ArcadeEventType::SaveChampionship, audio::SoundId::Winner, -1});
     events_.push_back({ArcadeEventType::SaveBookkeeping, audio::SoundId::Coin, -1});
     finishHeat(HeatEnded{true, winner, label});
@@ -1694,7 +1706,7 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
                 if (nextAttractTable())
                     enterAttractPage(replays_[static_cast<std::size_t>(attractTable_)] ? AttractPage::Replay : AttractPage::HighScores);
                 else
-                    enterAttractPage(progress_.stats().matches > 0 ? AttractPage::Stats : AttractPage::Title);
+                    enterAttractPage(afterHighScores());
             }
             break;
         case AttractPage::Replay:
@@ -1703,10 +1715,13 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
             if (!match_ || demoOverTime_ >= kDemoEndHold || pageTime_ >= kReplayMaxTime) enterAttractPage(AttractPage::HighScores);
             break;
         case AttractPage::HighScores:
-            if (pageTime_ >= kHighScoresTime) enterAttractPage(progress_.stats().matches > 0 ? AttractPage::Stats : AttractPage::Title);
+            if (pageTime_ >= kHighScoresTime) enterAttractPage(afterHighScores());
             break;
         case AttractPage::Stats:
-            if (pageTime_ >= kStatsTime) enterAttractPage(AttractPage::Title);
+            if (pageTime_ >= kStatsTime + kAttractBoardPages * kAttractBoardPageSeconds) enterAttractPage(afterStats());
+            break;
+        case AttractPage::Archive:
+            if (pageTime_ >= kArchiveTime) enterAttractPage(AttractPage::Title);
             break;
         }
         for (int s = 0; s < gameplay::kMaxStations && state_ == ArcadeState::Attract; ++s)

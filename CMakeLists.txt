@@ -219,6 +219,7 @@ set(SPINDLE_EMBEDDED_FILES
   music/festive.song
   music/spindle.song
   whats_new.txt
+  archives.txt
   determinism/battle.replay
   determinism/teams.replay
   determinism/chaos.replay
@@ -290,6 +291,9 @@ add_library(spindle_core STATIC
   src/arcade/ExtrasMenu.cpp
   src/arcade/PresetsMenu.cpp
   src/arcade/ChampionshipMenu.cpp
+  src/arcade/Boards.cpp
+  src/arcade/Archives.cpp
+  src/arcade/PagesMenu.cpp
   src/arcade/Backup.cpp
   src/arcade/BackupMerge.cpp
   src/arcade/BackupMenu.cpp
@@ -383,6 +387,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Extras.cpp
   src/menus/screens/Championship.cpp
   src/menus/screens/Packs.cpp
+  src/menus/screens/Pages.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
   src/menus/LevelEditorScreen.cpp
@@ -507,7 +512,10 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestChampionshipMenu.cpp
     tests/TestPackLibrary.cpp
     tests/TestBackupMerge.cpp
-    tests/TestPackBrowser.cpp)
+    tests/TestPackBrowser.cpp
+    tests/TestBoards.cpp
+    tests/TestArchives.cpp
+    tests/TestPagesMenu.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

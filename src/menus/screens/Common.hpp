@@ -8,7 +8,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "arcade/Boards.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/Match.hpp"
 #include "menus/Screens.hpp"
@@ -136,6 +138,13 @@ void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the
 void drawDisconnectOverlay(const ScreenContext& c);
 void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle
 void drawHolidays(const ScreenContext& c);                                          // Advent.cpp: the attract loop's Christmas card
+// Pages.cpp: the extras' reading pages. A board page's lines and prose inside `area`; the story card; the
+// attract loop's statistics board pages (after "this machine") and its archive card.
+std::vector<std::string> wrapWords(std::string_view s, float width, float cap);
+void drawBoardContent(const ScreenContext& c, const arcade::BoardPage& page, const Rect& area, float alpha);
+void drawStoryCard(const ScreenContext& c, const arcade::SpindleStory& s, const Rect& r, float alpha);
+void drawStatsBoard(const ScreenContext& c, int index);
+void drawArchiveCard(const ScreenContext& c);
 void drawAdventPanel(const ScreenContext& c);                                       // Advent.cpp: the door being played, beside the circle
 // Pause.cpp: a card (dark glass, a thin rim, an accent line along the top), and a touch menu's rows in
 // it, sliding in `slide` seconds after the page appeared. Fills hits; returns the y under the last row.

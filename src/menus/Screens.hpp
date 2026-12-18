@@ -11,6 +11,7 @@
 #include "arcade/PresetsMenu.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/PackBrowser.hpp"
+#include "arcade/PagesMenu.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
 #include "render/Layout.hpp"
@@ -93,5 +94,8 @@ void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& 
 // The level pack browser and the backup screen (docs/RULES.md "Level packs and share codes", "Backups").
 void drawPackBrowser(const ScreenContext& ctx, const arcade::PackBrowser& menu, MenuHits& hits);
 void drawBackup(const ScreenContext& ctx, const arcade::BackupMenu& menu, MenuHits& hits);
+// The extras' reading pages (screens/Pages.cpp): records, statistics, the archives and your spindle
+// story. capture: the story card alone, as the picture that is saved or shared.
+void drawPages(const ScreenContext& ctx, const arcade::PagesMenu& menu, MenuHits& hits, bool capture = false);
 
 } // namespace spindle::menus
