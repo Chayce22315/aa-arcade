@@ -205,6 +205,14 @@ set(SPINDLE_EMBEDDED_FILES
   audio/room_leave.wav
   audio/emote.wav
   art/flame.png
+  art/icons/classic.png
+  art/icons/midnight.png
+  art/icons/paper.png
+  art/icons/sunset.png
+  art/icons/phosphor.png
+  art/icons/festive.png
+  art/icons/spindle.png
+  art/icons/platinum.png
   packs/starter.pack
   packs/advent.pack
   packs/finale.pack
@@ -314,6 +322,7 @@ add_library(spindle_core STATIC
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
   src/render/Theme.cpp
+  src/render/AppIcon.cpp
   src/render/StudioLogo.cpp
   src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
@@ -408,14 +417,18 @@ add_library(spindle_platform STATIC
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
   src/engine/Share.cpp
+  src/engine/AppIcon.cpp
   src/engine/GameServices.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core spindle_online SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
   # The room code's share sheet comes from UIKit too (docs/ONLINE.md "Playing online").
-  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm)
+  # The app icon that follows the theme is an alternate icon (docs/RULES.md "Themes and needle skins").
+  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm
+                                          src/engine/ios/AppIconIos.mm)
   set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm
+                              src/engine/ios/AppIconIos.mm
                               PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
   target_link_libraries(spindle_platform PUBLIC "-framework UIKit" "-framework GameKit")
 endif()
@@ -444,6 +457,8 @@ elseif(IOS)
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${SPINDLE_BUNDLE_ID}
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+    # Every theme's AppIcon-<theme> set goes in the app as an alternate icon (actool lists them in Info.plist).
+    XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS YES
     XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
     XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET}
     XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SPINDLE_IOS_TEAM_ID}"
@@ -490,6 +505,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestProgress.cpp
     tests/TestRecords.cpp
     tests/TestTheme.cpp
+    tests/TestAppIcon.cpp
     tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp

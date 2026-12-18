@@ -756,6 +756,25 @@ they read as such. Both are picked in the service menu's video page and the opti
 with a live preview. A locked choice is kept in `settings.ini` but drawn as classic until it is earned.
 Themes and skins are only drawing: they change nothing in play.
 
+### The app icon
+
+Every theme has an app icon of its own, the spindle mark dressed in the theme: classic white on black,
+midnight under a moon and stars, paper inked on ruled paper, sunset over the sea, phosphor glowing with
+scanlines, festive in its Christmas wreath, spindle in chunky lilac pixels coming loose, platinum in
+brushed silver. The app icon follows the theme the cabinet draws (the saved one, or festive while the
+Christmas event dresses the cabinet), not a theme a menu is only previewing, and changes once a new
+theme has held for 1.5 seconds, so stepping through themes changes it once. Classic is the installed
+icon.
+
+- **Desktops:** the window's icon changes at once (where the window manager shows one).
+- **iPhone and iPad:** the home screen icon changes, and iOS shows its own note saying so each time.
+- **Android:** the home screen icon changes when you leave the app (home, recents), never while you
+  play. Some launchers remove a shortcut you placed on the home screen when the icon changes; the app
+  stays in the app drawer with its new icon.
+
+"App icon" in the service menu's video page and "icon follows theme" in the pause menu's options turn it
+off (`[Display] theme_icon`), which brings back the installed icon.
+
 ## Christmas
 
 From 1 December to 6 January, by the cabinet's local date, spindle holds a Christmas event. Operators

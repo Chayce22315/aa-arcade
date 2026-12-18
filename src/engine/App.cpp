@@ -18,6 +18,7 @@
 #include "engine/Platform.hpp"
 #include "engine/SelfTest.hpp"
 #include "engine/Share.hpp"
+#include "engine/AppIcon.hpp"
 #include "input/TouchZones.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/LevelPack.hpp"
@@ -60,6 +61,7 @@ int App::run() {
         selftest_ = std::make_unique<SelfTest>(*this, options_.selftestOut.value_or(paths_.writable / "selftest"));
         input_.setUseTimestamps(false);
         platform::setShareSheet(false);
+        if constexpr (platform::kMobile) platform::setAppIconSwitching(false);
     }
     running_ = true;
     simTimeNs_ = SDL_GetTicksNS();
@@ -344,6 +346,11 @@ void App::tick(std::uint64_t tickEndNs) {
     if (ticks_ % static_cast<std::uint64_t>(gameplay::geom::kTickRate) == 1) {
         arcade_->setToday(localIsoDate()); // today's tables roll over at midnight
         updateEvents();                    // and the Christmas event starts and ends with the date
+    }
+    // The icon follows what the cabinet draws (saved settings and events), never a menu's preview.
+    if (const auto icon = appIconSync_.update(render::appIconFor(arcade_->theme(), arcade_->settings().appearance.themeIcon), clockSeconds_)) {
+        log::info("app icon: {}", icon->empty() ? std::string("the installed icon") : *icon);
+        platform::setAppIcon(display_.window(), *icon);
     }
     for (int s : in.stationsLost) arcade_->stationDisconnected(s);
     for (int s : in.stationsRestored) arcade_->stationReconnected(s);

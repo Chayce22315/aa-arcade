@@ -28,6 +28,7 @@
 #include "menus/Screens.hpp"
 #include "menus/ServiceMenu.hpp"
 #include "net/NetMonitor.hpp"
+#include "render/AppIcon.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
@@ -68,6 +69,8 @@ public:
     input::InputSystem& inputSystem() override { return input_; }
     arcade::ArcadeMachine& arcadeMachine() override { return *arcade_; }
     const render::Display& display() const override { return display_; }
+    // The app icon last handed to the platform (empty = the installed one); none before the first tick.
+    const std::optional<std::string>& appIcon() const { return appIconSync_.applied(); }
     bool audioAvailable() const override { return audio_.available(); }
     std::string audioDevice() const override { return audio_.deviceName(); }
     std::size_t settingsIssueCount() const override { return settingsIssues_; }
@@ -289,6 +292,7 @@ private:
     double frameMs_ = 0.0;
     double exitHeld_ = 0.0;
     double clockSeconds_ = 0.0;
+    render::AppIconSync appIconSync_; // the app icon follows the theme drawn ([Display] theme_icon)
     std::string screenKey_;      // the screen last drawn ([Effects] transitions start when it changes)
     double screenShownAt_ = 0.0; // clockSeconds_ when it changed
     bool progressDirty_ = false;

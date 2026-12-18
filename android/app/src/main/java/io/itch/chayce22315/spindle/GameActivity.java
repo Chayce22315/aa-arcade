@@ -7,11 +7,13 @@ import org.libsdl.app.SDLActivity;
 
 /**
  * spindle's activity: SDL's activity running SDL_main from libmain.so (built by ../../CMakeLists.txt).
+ * The home screen reaches it through one of the launcher entries in AndroidManifest.xml (the installed
+ * icon keeps the old name .SpindleActivity; each theme has its own, see AppIcons).
  *
  * Command-line arguments can be passed for testing, e.g. the self-test:
- *   adb shell am start -n io.itch.chayce22315.spindle/.SpindleActivity --es args "--selftest"
+ *   adb shell am start -n io.itch.chayce22315.spindle/.GameActivity --es args "--selftest"
  */
-public class SpindleActivity extends SDLActivity {
+public class GameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -23,6 +25,20 @@ public class SpindleActivity extends SDLActivity {
         if (!SDLActivity.mBrokenLibraries) {
             SDLActivity.nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY", "1");
         }
+    }
+
+    // The icon that follows the theme is switched as the player leaves (AppIcons): some launchers close
+    // the app or move its shortcut when its launcher entry changes, so never while someone is playing.
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        AppIcons.applyPending(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isFinishing()) AppIcons.applyPending(this);
     }
 
     @Override

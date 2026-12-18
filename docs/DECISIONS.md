@@ -132,11 +132,11 @@ try.
 
 **Android loads SDL as its own library.** SDL's Java side expects `libSDL3.so` next to `libmain.so`, so
 Android is the one platform where SDL is linked dynamically. SDL's Java files are vendored at exactly
-the pinned SDL version; `SpindleActivity` only names the libraries and passes test arguments. Builds
+the pinned SDL version; `GameActivity` only names the libraries, passes test arguments and switches the launcher icon. Builds
 are 64-bit (arm64-v8a, x86_64): 32-bit Android was never compiled or tested, so it is not shipped.
 Android may destroy and re-create the activity for changes no app can opt out of (the emulator showed
 configuration bit `0x80000000`, the assets-path change made when a fresh install is indexed); SDL's
-default is to end the process, so `SpindleActivity` lets SDL run main again instead, and spindle keeps no
+default is to end the process, so `GameActivity` lets SDL run main again instead, and spindle keeps no
 state between runs of main.
 
 **On iOS the process ends when main returns.** SDL keeps UIKit's loop alive after main, which would
@@ -380,7 +380,8 @@ would show iOS's "you have changed the icon" alert in the middle of play, and on
 launchers switching an activity alias removes the home-screen shortcut. A store release is the clean
 switch: 1.2.1 ships the festive icon (pine night, a Santa hat, the wreath, candy-cane needles and
 peppermints, echoing the event's looks in the game), and the next release sets `APP_ICON` back
-to `classic`.
+to `classic`. (1.3 made the icon follow the theme on request, with those two costs kept small: see
+"The app icon follows the theme" below.)
 
 ## Online play (1.2.1)
 
@@ -489,3 +490,20 @@ exist; `kGameCenterAchievementCount` keeps the list at the first twenty.
 **The platinum theme closes the tiers.** Each lower tier unlocks a cabinet effect; every medal at
 platinum, the hardest thing spindle asks for, unlocks the last theme. It is drawing only, like every
 look, and kept at a 7:1 text contrast like the others (`TestTheme`).
+
+**The app icon follows the theme, and classic is the installed icon again.** Every icon is drawn by
+`tools/gen_art.py` from the same geometry (CI checks the files with `--check`); the installed icon is
+whichever theme `render::kDefaultAppIcon` names, which the tool reads from the header, and it went back
+from festive to classic because the Christmas event now shows festive through the follow. Which icon is
+wanted, and when, is pure (`render::AppIconSync`, unit-tested): the first wish goes at once, a change
+only after 1.5 s, because an iPhone shows an alert for every change and a player stepping through
+themes should see one. It follows the drawn theme, never a menu's preview, for the same reason.
+
+**Android switches launcher entries, and only as the player leaves.** Android has no API to change an
+app's icon; the one way is several launcher entries (`activity-alias`) with one on at a time. The
+game's activity became `GameActivity`, and the installed icon's entry kept the old name
+`.SpindleActivity`, so home screen shortcuts from earlier versions still open the game. Some launchers
+close the app or drop its shortcut when the entry changes, so `AppIcons` switches on the way out
+(`onUserLeaveHint`), never during play. The self-test leaves the real icon alone on phones
+(`platform::setAppIconSwitching(false)`) and checks the choice instead; CI checks that a fresh install
+opens from `.SpindleActivity` and that the iOS app carries all eight alternate icons.

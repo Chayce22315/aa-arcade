@@ -31,7 +31,8 @@ cmake --build --preset mingw-x64-release
 
 The game is the same C++; `android/` is a small Gradle project that builds it with CMake into
 `libmain.so` (plus `libSDL3.so`) and packages it with SDL's Java glue (vendored from SDL 3.4.20 in
-`android/app/src/main/java/org/libsdl/app/`, zlib licence) and `SpindleActivity`.
+`android/app/src/main/java/org/libsdl/app/`, zlib licence), `GameActivity` and the launcher icon switch
+(`AppIcons`).
 
 Requirements: JDK 17, the Android SDK with platform 35, an NDK (28.2 by default) and CMake 3.25+ from
 the SDK manager. Installing the SDK means accepting Google's Android SDK licence in the SDK manager or
@@ -181,7 +182,7 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 | Tool | Purpose |
 |---|---|
 | `gen_sfx.py` | regenerates `data/audio/*.wav` from the recipes; `--check` verifies the committed files |
-| `gen_art.py` | regenerates `data/art/flame.png` (the fire meter's flame) and the app icons for Android and iOS (`APP_ICON` picks classic or festive); `--check` verifies the committed files |
+| `gen_art.py` | regenerates `data/art/flame.png` (the fire meter's flame) and every theme's app icon: iOS `AppIcon` + `AppIcon-<theme>` sets, Android `ic_launcher` + `ic_launcher_<theme>`, the desktop window icons in `data/art/icons/` (`render::kDefaultAppIcon` picks the installed one); `--check` verifies the committed files |
 | `gen_itch_art.py` | draws the itch.io page art into `docs/itch/`: `banner.png` (960 x 300), `banner@2x.png`, `background.png` (a 640 x 640 seamless tile, set to repeat) and `cover.png` (630 x 500), from the festive icon's recipes and a port of the stroke font |
 | `run_selftest.py` | runs and collects the self-test (see above) |
 | `validate_settings.py --exe spindle settings.ini` | checks a settings file against the game's schema |
@@ -202,10 +203,12 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
 - **Music**: edit `data/music/*.song` (docs/MUSIC.md), rebuild (they are embedded), then listen with
   `spindle_music_preview` or the service menu's jukebox; `spindle_tests music` checks every song loads.
 - **The flame image**: edit `tools/gen_art.py`, run it, commit `data/art/flame.png`, rebuild.
-- **The app icon**: `APP_ICON` at the top of the icon section of `tools/gen_art.py` is `festive` for
-  1.2.1; set it to `classic` after the season, run the script and commit the icons (classic gives back
-  the 1.2.0 files byte for byte). Android's adaptive icon takes all three layers (background,
-  foreground, monochrome for themed icons) from the script.
+- **The app icons**: each theme's art is a section of `tools/gen_art.py` (background, foreground and a
+  one-colour version for Android's themed icons). The installed icon is the theme that
+  `render::kDefaultAppIcon` in `src/render/AppIcon.hpp` names (classic; festive was 1.2.1's). Run the
+  script and commit what it writes; a new theme also needs its key in the script's `THEME_KEYS`, a
+  launcher entry in `AndroidManifest.xml`, `AppIcons.THEMES`, `SPINDLE_EMBEDDED_FILES` and the iOS check
+  in the CI workflow.
 - **Title**: `src/engine/Branding.hpp` and the CMake project name.
 
 ## Continuous integration

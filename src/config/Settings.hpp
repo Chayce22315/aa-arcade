@@ -89,6 +89,8 @@ struct Settings {
         // Set once a theme or needle skin is picked in a menu. Until then the Christmas event dresses the
         // cabinet in festive with candy cane needles (docs/DECISIONS.md "Event looks").
         bool picked = false;
+        // The app icon follows the theme drawn (phones: the home screen icon; desktops: the window icon).
+        bool themeIcon = true;
         bool operator==(const Appearance&) const = default;
     } appearance;
 

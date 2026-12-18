@@ -87,6 +87,12 @@ std::string ServiceMenu::selectedLabel() const {
     return page_.items()[static_cast<std::size_t>(page_.selected())].label;
 }
 
+std::string ServiceMenu::selectedValue() const {
+    if (page_.items().empty()) return {};
+    const auto& item = page_.items()[static_cast<std::size_t>(page_.selected())];
+    return item.value ? item.value() : std::string();
+}
+
 std::optional<arcade::ArcadeMachine::MusicCue> ServiceMenu::jukeboxCue() const {
     const auto tracks = audio::jukeboxTracks();
     if (!open_ || jukebox_ < 0 || static_cast<std::size_t>(jukebox_) >= tracks.size()) return std::nullopt;
@@ -257,6 +263,11 @@ void ServiceMenu::addAppearanceItems(std::vector<MenuItem>& items) {
         edit_.appearance.picked = true;
     };
     items.push_back(std::move(skin));
+    MenuItem icon;
+    icon.label = "app icon";
+    icon.value = [this] { return std::string(edit_.appearance.themeIcon ? "follows the theme" : "default"); };
+    icon.adjust = [this](int) { edit_.appearance.themeIcon = !edit_.appearance.themeIcon; };
+    items.push_back(std::move(icon));
 }
 
 render::ThemeId ServiceMenu::previewTheme() const { return host_.arcadeMachine().drawnTheme(edit_.appearance); }

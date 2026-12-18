@@ -172,6 +172,7 @@ void PauseMenu::build(PausePage page) {
                 emit(PauseEventType::PreviewTheme, audio::SoundId::ThemeSwitch);
             };
             rows.push_back(std::move(theme));
+            rows.push_back(toggle("icon follows theme", edit_.appearance.themeIcon, PauseEventType::Sound));
         }
         MenuItem done = pageRow("back", PausePage::Main);
         done.separatorBefore = true;

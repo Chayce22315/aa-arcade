@@ -361,6 +361,14 @@ jobs:
           ls -la spindle-ios-unsigned.ipa
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" -c "Print :MinimumOSVersion" ipa/Payload/spindle.app/Info.plist
           lipo -info ipa/Payload/spindle.app/spindle
+          # Every theme's icon is in the app as an alternate icon (the app icon that follows the theme).
+          for t in classic midnight paper sunset phosphor festive spindle platinum; do
+            if ! /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons:AppIcon-$t" ipa/Payload/spindle.app/Info.plist > /dev/null; then
+              /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" ipa/Payload/spindle.app/Info.plist || true
+              echo "::error::AppIcon-$t is not one of the app's alternate icons"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: spindle-ios-unsigned-ipa

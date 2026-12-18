@@ -134,6 +134,8 @@ void visitAll(Settings& s, V& v) {
              "how needles look; candy_cane needs the Christmas event or 'snowed in', gold needs 'six figures' (locked = classic)");
     v.boolean("looks_picked", s.appearance.picked,
               "1 once a theme or needle skin was picked in a menu; while 0 the Christmas event shows festive and candy_cane");
+    v.boolean("theme_icon", s.appearance.themeIcon,
+              "1 = the app icon follows the theme drawn (phones: the home screen icon; desktops: the window icon)");
 
     v.section("Audio", "Volumes are percentages.");
     v.integer("master_volume", s.audio.masterVolume, 0, 100, "overall volume");

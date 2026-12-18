@@ -103,6 +103,7 @@ public:
     // Introspection for the self-test.
     std::string pageTitle() const { return page_.title(); }
     std::string selectedLabel() const;
+    std::string selectedValue() const; // the selected row's value as shown (empty for none)
     const config::Settings& edited() const { return edit_; }
     const arcade::ReplayIntegrity& replayCheck() const { return replayCheck_; }
     int selectedIndex() const { return page_.selected(); }

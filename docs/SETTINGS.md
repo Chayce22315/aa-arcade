@@ -89,9 +89,11 @@ Video output. Changes made in the service menu apply immediately.
 | `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle \| platinum | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch, platinum needs every medal platinum; a locked theme is drawn as classic |
 | `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold \| obsidian | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures, obsidian needs a boss rush cleared; a locked skin is drawn as classic |
 | `looks_picked` | `0` | 0 \| 1 | 1 = the theme and needle skin were picked (any picker sets it); while it is 0 the Christmas event draws festive with candy cane needles instead |
+| `theme_icon` | `1` | 0 \| 1 | 1 = the app icon follows the theme drawn (RULES "The app icon"): the home screen icon on phones, the window icon on desktops; 0 = always the installed icon |
 
 `theme` and `needle_skin` are picked in the service menu's video page and in the options behind the gear,
-both with a live preview.
+both with a live preview. `theme_icon` is the "app icon" row on the same page and "icon follows theme" in
+the pause menu's options.
 
 ### [Audio]
 

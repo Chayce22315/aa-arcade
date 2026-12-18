@@ -9,7 +9,15 @@ mkdir -p "$OUT"
 adb wait-for-device
 adb install -r "$APK" || exit 1
 adb logcat -c
-launch() { adb shell am start -W -n "$PKG/.SpindleActivity" --es args "--selftest"; }
+# A fresh install opens from the installed icon's launcher entry; the themes' entries stay off until the
+# app icon follows a theme (AppIcons.java).
+entry=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tr -d '\r' | tail -n 1)
+echo "launcher entry: $entry"
+if [ "$entry" != "$PKG/.SpindleActivity" ]; then
+    echo "::error::the home screen opens $entry, not $PKG/.SpindleActivity"
+    exit 1
+fi
+launch() { adb shell am start -W -n "$PKG/.GameActivity" --es args "--selftest"; }
 # Every way spindle's main loop ends: a normal shutdown, or the system closing it while it starts.
 ends() { grep -c -E "spindle shutting down|app: closed by the system" <<<"$1"; }
 launch
@@ -50,7 +58,7 @@ grep -E "SDL/APP|[ /]SDL *:|SDLActivity" "$OUT/logcat.txt" | grep -v "selftest: 
 echo "--- relaunches and configuration changes (event log)"
 adb logcat -b events -d 2>/dev/null | grep -E -i "relaunch|wm_.*$PKG|am_.*$PKG|configuration_changed" | head -n 60
 echo "--- the system's lines about the app"
-grep -E "$PKG|SpindleActivity" "$OUT/logcat.txt" | grep -v AppsFilter | head -n 80
+grep -E "$PKG|GameActivity" "$OUT/logcat.txt" | grep -v AppsFilter | head -n 80
 echo "--- Android's view of the app"
 grep -E "ActivityTaskManager|ActivityManager|AndroidRuntime|libc *:|DEBUG *:|Fatal|FATAL|$PKG" "$OUT/logcat.txt" | tail -n 120
 if [ -f "$OUT/selftest/selftest_report.txt" ]; then cat "$OUT/selftest/selftest_report.txt"; fi

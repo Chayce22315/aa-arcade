@@ -12,11 +12,13 @@
 #include "collision/Collision.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/App.hpp"
+#include "engine/AppIcon.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
 #include "engine/Platform.hpp"
 #include "gameplay/Geometry.hpp"
 #include "menus/Screens.hpp"
+#include "render/AppIcon.hpp"
 #include "render/Theme.hpp"
 
 namespace spindle {
@@ -1137,6 +1139,37 @@ void SelfTest::build() {
         everyTheme("phone");
         resize(1280, 720);
     }
+    // The app icon follows the theme drawn once it has held for a moment (render/AppIcon); on phones the
+    // self-test keeps the real icon still (platform::setAppIconSwitching), the choice is checked all the same.
+    const auto iconIs = [this, M](std::string want) {
+        return [this, M, want] {
+            if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+            return app_.appIcon() && *app_.appIcon() == want;
+        };
+    };
+    const auto themeIcon = [A](bool on) {
+        return [A, on] {
+            config::Settings s = A().settings();
+            s.appearance.themeIcon = on;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    add("app icon: midnight", wear(kLooks[1]));
+    waitFor("app icon: the icon follows to midnight's", iconIs("midnight"), 5);
+    add("app icon: icon follows theme off", themeIcon(false));
+    waitFor("app icon: back to the installed icon", iconIs(""), 5);
+    add("app icon: icon follows theme on again", themeIcon(true));
+    waitFor("app icon: midnight's again", iconIs("midnight"), 5);
+    add("app icon: every theme's window icon decodes, and nothing else is one", [this] {
+        check(platform::appIconPictureLoads(""), "the installed icon");
+        for (std::size_t i = 0; i < render::kThemeCount; ++i) {
+            const std::string key(render::themeKey(static_cast<ThemeId>(i)));
+            check(platform::appIconPictureLoads(key), key);
+        }
+        check(!platform::appIconPictureLoads("../flame") && !platform::appIconPictureLoads("Classic"), "a name that is no theme");
+        return true;
+    });
     add("anim: classic again", wear(kLooks[0]));
     add("anim: P1 earns snowed in and long distance (test hook)", once([A] {
         A().awardAchievement(0, arcade::Achievement::SnowedIn);
@@ -1219,6 +1252,16 @@ void SelfTest::build() {
     add("picker: right once", taps(SDL_SCANCODE_RIGHT, 1));
     add("picker: let it draw", settle(0.2));
     shot("37_themes_picker_needles");
+    waitFor("picker: down to the app icon row", moveTo("app icon"), 10);
+    add("picker: the app icon follows the theme", [this] {
+        check(app_.serviceMenu().selectedValue() == "follows the theme", "shows " + app_.serviceMenu().selectedValue());
+        return true;
+    });
+    add("picker: right switches it to the default icon", taps(SDL_SCANCODE_RIGHT, 1));
+    add("picker: the row says so", [this] {
+        check(app_.serviceMenu().selectedValue() == "default", "shows " + app_.serviceMenu().selectedValue());
+        return true;
+    });
     add("picker: back to the main page", [this] { tapKey(SDL_SCANCODE_F2); return true; });
     waitFor("picker: on the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; });
     add("picker: exit without saving", serviceSelect("exit without saving"));
@@ -1291,10 +1334,10 @@ void SelfTest::build() {
     add("pause: open options", taps(SDL_SCANCODE_RETURN, 1));
     add("pause: the options end with the theme row", [this, labels] {
         const std::string rows = labels(app_.pauseMenu().menu());
-        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, back"), "rows: " + rows);
+        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, icon follows theme, back"), "rows: " + rows);
         return true;
     });
-    add("pause: up twice (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 2));
+    add("pause: up three times (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 3));
     add("pause: right previews midnight", taps(SDL_SCANCODE_RIGHT, 1));
     add("pause: let the card and its rows come in", settle(0.5));
     add("pause: midnight drawn while the menu is open, not saved yet", [this, A] {

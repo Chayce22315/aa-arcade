@@ -27,8 +27,9 @@
         android:appCategory="game"
         android:isGame="true">
 
+        <!-- The game (GameActivity.java). The home screen reaches it through the launcher entries below. -->
         <activity
-            android:name=".SpindleActivity"
+            android:name=".GameActivity"
             android:label="@string/app_name"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"
@@ -38,13 +39,120 @@
             android:resizeableActivity="true"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>
         </activity>
+
+        <!-- The launcher entries: exactly one is on at a time (AppIcons.java). The installed icon keeps
+             the name the game's activity had before 1.3, so home screen shortcuts made then still work;
+             each theme's entry shows its icon while the app icon follows the theme ([Display] theme_icon). -->
+        <activity-alias
+            android:name=".SpindleActivity"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_classic"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_classic"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_midnight"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_midnight"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_paper"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_paper"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_sunset"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_phosphor"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_phosphor"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_festive"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_festive"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_spindle"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_spindle"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Launcher_platinum"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_platinum"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Your spindle story's card, handed read-only to the app the share sheet picked
              (ShareHelper.shareImage). Not exported: only a granted content:// address reaches it. -->

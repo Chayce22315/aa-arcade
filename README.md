@@ -57,9 +57,11 @@ spindle is made by **Pixelated Studios**. 1.3.0, "goodbye, spindle", is its last
   aim guide, slow motion and a stats panel, recording nothing ([docs/RULES.md](docs/RULES.md#practice)).
 - **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive, spindle and
   platinum (1.3), and neon, candy cane, gold and obsidian (1.3) needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
+  Every theme has its own app icon, and the app icon follows the theme you play in (1.3; it can be
+  turned off) ([docs/RULES.md](docs/RULES.md#the-app-icon)).
 - **Christmas (1.2.1)**: 1 December to 6 January: snow, festive looks and music, presents in the rings
   and a 25-door advent calendar ([docs/RULES.md](docs/RULES.md#christmas)). The phone builds of 1.2.1
-  also wear a festive app icon.
+  wear a festive app icon; from 1.3 the festive icon comes with the festive theme.
 - **Game Center (1.2.1, iOS)**: achievements and a leaderboard for every mode
   ([docs/GAME_CENTER.md](docs/GAME_CENTER.md)).
 - **Score, round end screen and crown**: every round ends with each total shot into its circle digit

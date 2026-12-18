@@ -3,9 +3,12 @@
 
 - data/art/flame.png: a 128 x 256 RGBA flame used for the fire meter, the flames around a circle that is
   on fire, and the little bursts when a needle burns. Compiled into the game.
-- The app icon (a core with its needles, white on black) at every size the phone builds need:
-  ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png and the Android launcher icons under
-  android/app/src/main/res/ (legacy squares plus the adaptive-icon foreground).
+- The app icons, one per colour theme (the core with its needles, dressed in the theme), at every size
+  the builds need. The default icon (render::kDefaultAppIcon in src/render/AppIcon.hpp) is the one
+  installed: ios/Assets.xcassets/AppIcon.appiconset and the Android ic_launcher mipmaps. Every theme
+  also gets its own: an iOS alternate icon set (AppIcon-<theme>.appiconset), an Android launcher alias's
+  icon (ic_launcher_<theme>, see AndroidManifest.xml) and a desktop window icon (data/art/icons/), which
+  the game switches to when the app icon follows the theme (docs/SETTINGS.md theme_icon).
 
 Like the sound effects, the PNGs are committed, so building never needs Python.
 
@@ -16,7 +19,9 @@ Like the sound effects, the PNGs are committed, so building never needs Python.
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import re
 import struct
 import sys
 import zlib
@@ -96,65 +101,13 @@ def flame() -> bytes:
 
 # ------------------------------------------------------------------ app icon
 
-def icon_shapes():
-    """The attract-mode decoration in unit coordinates (0..1, y down): a core, nine needles, one in flight."""
-    cx, cy = 0.5, 0.46
-    core, length, ball, needle = 0.125, 0.30, 0.042, 0.011
-    shapes = [("disc", cx, cy, core)]
-    for i in range(9):
-        a = -math.pi / 2 + 2 * math.pi * i / 9 + (0.25 if i % 3 == 0 else 0.0)
-        px, py = cx + length * math.cos(a), cy + length * math.sin(a)
-        shapes.append(("capsule", cx, cy, px, py, needle))
-        shapes.append(("disc", px, py, ball))
-    shapes.append(("disc", cx, cy + 0.43, ball))  # the next needle on its way up
-    return shapes
-
-
 def _segment_distance(x, y, ax, ay, bx, by):
     vx, vy = bx - ax, by - ay
     t = max(0.0, min(1.0, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)))
     return math.hypot(x - (ax + vx * t), y - (ay + vy * t))
 
 
-def icon(size: int, transparent: bool, scale: float = 1.0) -> bytes:
-    """White marks with analytic anti-aliasing; scale shrinks the art toward the centre (adaptive icons)."""
-    shapes = icon_shapes()
-    reach = 0.5 * scale * 1.02
-    rows = []
-    for py in range(size):
-        row = bytearray()
-        for px in range(size):
-            # pixel centre in unit art coordinates
-            ux = 0.5 + ((px + 0.5) / size - 0.5) / scale
-            uy = 0.5 + ((py + 0.5) / size - 0.5) / scale
-            cover = 0.0
-            if abs((px + 0.5) / size - 0.5) <= reach and abs((py + 0.5) / size - 0.5) <= reach:
-                d = 1e9
-                for sh in shapes:
-                    if sh[0] == "disc":
-                        d = min(d, math.hypot(ux - sh[1], uy - sh[2]) - sh[3])
-                    else:
-                        d = min(d, _segment_distance(ux, uy, sh[1], sh[2], sh[3], sh[4]) - sh[5])
-                d_px = d * size * scale
-                cover = max(0.0, min(1.0, 0.5 - d_px))
-            v = int(round(255 * cover))
-            if transparent:
-                row += bytes((255, 255, 255, v))
-            else:
-                row += bytes((v, v, v))
-        rows.append(bytes(row))
-    return encode_png(size, size, rows, 6 if transparent else 2)
-
-
-def solid_png(size: int, color: tuple[int, int, int]) -> bytes:
-    return encode_png(size, size, [bytes(color) * size for _ in range(size)], 2)
-
-
 # ------------------------------------------------------------------ festive app icon (Christmas)
-
-# Which app icon the phone builds get. 1.2.1 ships "festive"; set "classic" after the season, run this
-# script and commit the icons.
-APP_ICON = "festive"
 
 SNOW = (1.0, 0.98, 0.95)
 SNOW_SHADE = (0.80, 0.87, 0.92)
@@ -274,6 +227,15 @@ class _Canvas:
                 self.g[i] = cg * k + self.g[i] * keep
                 self.b[i] = cb * k + self.b[i] * keep
                 self.a[i] = k + self.a[i] * keep
+
+    def over(self, top: "_Canvas") -> None:
+        """Composite another canvas of the same size over this one."""
+        for i in range(len(self.a)):
+            keep = 1.0 - top.a[i]
+            self.r[i] = top.r[i] + self.r[i] * keep
+            self.g[i] = top.g[i] + self.g[i] * keep
+            self.b[i] = top.b[i] + self.b[i] * keep
+            self.a[i] = top.a[i] + self.a[i] * keep
 
     def png(self, transparent: bool) -> bytes:
         n, rows = self.size, []
@@ -430,45 +392,488 @@ def _festive_art(cv: _Canvas, mono: bool, next_needle: bool = True) -> None:
         _peppermint(cv, cx, cy + 0.43, ball, mono)  # the next needle on its way up
 
 
-def festive_icon(size: int, layer: str, scale: float = 1.0) -> bytes:
-    """layer: "full" (opaque, background and art), "background", "foreground" or "monochrome" (transparent)."""
+def _festive_canvas(size: int, layer: str, scale: float) -> _Canvas:
     cv = _Canvas(size, scale)
     if layer in ("full", "background"):
         _festive_background(cv)
     if layer in ("full", "foreground", "monochrome"):
         _festive_art(cv, layer == "monochrome")
-    return cv.png(layer in ("foreground", "monochrome"))
+    return cv
+
+
+# ------------------------------------------------------------------ theme app icons (1.3)
+
+# One icon per colour theme (render::ThemeId order). Each is the classic core and needles in the theme's
+# own colours over the theme's own sky; festive is the Christmas icon above.
+THEME_KEYS = ("classic", "midnight", "paper", "sunset", "phosphor", "festive", "spindle", "platinum")
+APP_ICON_HEADER = Path("src/render/AppIcon.hpp")
+
+CORE_R, NEEDLE_LEN, BALL_R, SHAFT_R = 0.125, 0.30, 0.042, 0.011
+
+
+def _needle_angles() -> list[float]:
+    return [-math.pi / 2 + 2 * math.pi * i / 9 + (0.25 if i % 3 == 0 else 0.0) for i in range(9)]
+
+
+TIPS = [(CENTRE[0] + NEEDLE_LEN * math.cos(a), CENTRE[1] + NEEDLE_LEN * math.sin(a)) for a in _needle_angles()]
+NEXT_NEEDLE = (CENTRE[0], CENTRE[1] + 0.43)  # the next needle on its way up
+
+
+def _motif_sdf(x: float, y: float) -> float:
+    """Signed distance to the whole classic motif (core, needles, balls and the next needle)."""
+    cx, cy = CENTRE
+    d = math.hypot(x - cx, y - cy) - CORE_R
+    for tx, ty in TIPS:
+        d = min(d, _segment_distance(x, y, cx, cy, tx, ty) - SHAFT_R, math.hypot(x - tx, y - ty) - BALL_R)
+    return min(d, math.hypot(x - NEXT_NEEDLE[0], y - NEXT_NEEDLE[1]) - BALL_R)
+
+
+MOTIF_BOX = (CENTRE[0] - NEEDLE_LEN - BALL_R, CENTRE[1] - NEEDLE_LEN - BALL_R, CENTRE[0] + NEEDLE_LEN + BALL_R, NEXT_NEEDLE[1] + BALL_R)
+
+
+def _draw_motif(cv: _Canvas, needle_color, core_color=None, next_needle: bool = True) -> None:
+    """The classic marks, shape by shape; colours are color(x, y) -> (r, g, b, a) as for _Canvas.shape."""
+    cx, cy = CENTRE
+    for tx, ty in TIPS:
+        cv.shape(lambda x, y, tx=tx, ty=ty: _segment_distance(x, y, cx, cy, tx, ty) - SHAFT_R, needle_color,
+                 (min(cx, tx) - SHAFT_R, min(cy, ty) - SHAFT_R, max(cx, tx) + SHAFT_R, max(cy, ty) + SHAFT_R))
+        cv.shape(lambda x, y, tx=tx, ty=ty: math.hypot(x - tx, y - ty) - BALL_R, needle_color, _disc_box(tx, ty, BALL_R))
+    cv.shape(lambda x, y: math.hypot(x - cx, y - cy) - CORE_R, core_color or needle_color, _disc_box(cx, cy, CORE_R))
+    if next_needle:
+        nx, ny = NEXT_NEEDLE
+        cv.shape(lambda x, y: math.hypot(x - nx, y - ny) - BALL_R, needle_color, _disc_box(nx, ny, BALL_R))
+
+
+def _fill(cv: _Canvas, color_at) -> None:
+    """An opaque background over the whole canvas; color_at(x, y) takes art units (beyond 0..1 on an
+    adaptive icon's bleed) and returns (r, g, b)."""
+    n = cv.size
+    for py in range(n):
+        y = 0.5 + ((py + 0.5) / n - 0.5) / cv.scale
+        for px in range(n):
+            x = 0.5 + ((px + 0.5) / n - 0.5) / cv.scale
+            c = color_at(x, y)
+            i = py * n + px
+            cv.r[i], cv.g[i], cv.b[i], cv.a[i] = c[0], c[1], c[2], 1.0
+
+
+def _ramp(stops: list[tuple[float, tuple[float, float, float]]], t: float) -> tuple[float, ...]:
+    if t <= stops[0][0]:
+        return stops[0][1]
+    for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+        if t <= t1:
+            return lerp(c0, c1, smoothstep(t0, t1, t))
+    return stops[-1][1]
+
+
+def _glow(x: float, y: float, colour: tuple[float, float, float], strength: float, reach: float) -> tuple[float, ...]:
+    """A soft round light centred on the core, as an additive amount of colour."""
+    k = strength * math.exp(-((math.hypot(x - CENTRE[0], y - CENTRE[1]) / reach) ** 2))
+    return tuple(c * k for c in colour)
+
+
+def _add(a: tuple[float, ...], b: tuple[float, ...]) -> tuple[float, ...]:
+    return tuple(min(1.0, p + q) for p, q in zip(a, b))
+
+
+def _sparkle(cv: _Canvas, x: float, y: float, size: float, colour, alpha: float = 1.0) -> None:
+    """A four-point star: two thin pointed leaves crossed."""
+    for dx, dy in ((1.0, 0.0), (0.0, 1.0)):
+        cv.shape(lambda u, v, dx=dx, dy=dy: _leaf_distance(u, v, x, y, dx, dy, size, size * 0.16), _solid(colour, alpha), _disc_box(x, y, size))
+
+
+def _mono_classic(cv: _Canvas) -> None:
+    _draw_motif(cv, _solid((1.0, 1.0, 1.0)))
+
+
+# --- classic: white on black, the attract screen's decoration
+def _classic_background(cv: _Canvas) -> None:
+    _fill(cv, lambda x, y: (0.0, 0.0, 0.0))
+
+
+def _classic_art(cv: _Canvas) -> None:
+    _draw_motif(cv, _solid((1.0, 1.0, 1.0)))
+
+
+# --- midnight: an ice-blue moon of a core under the stars of a deep navy sky
+ICE = (0.86, 0.94, 1.0)
+MIDNIGHT_SKY = [(0.0, (0.08, 0.12, 0.27)), (0.6, (0.035, 0.06, 0.15)), (1.0, (0.015, 0.025, 0.07))]
+MIDNIGHT_STARS = 40
+
+
+def _midnight_background(cv: _Canvas) -> None:
+    _fill(cv, lambda x, y: _add(_ramp(MIDNIGHT_SKY, y), _glow(x, y, (0.45, 0.62, 0.95), 0.34, 0.30)))
+    for i in range(MIDNIGHT_STARS):  # placed on the canvas, so the sky is full at every size
+        x, y = 0.5 + (_noise(11, i) - 0.5) / cv.scale, 0.5 + (_noise(12, i) * 0.92 - 0.5) / cv.scale
+        if math.hypot(x - CENTRE[0], y - CENTRE[1]) < 0.36 or (abs(x - NEXT_NEEDLE[0]) < 0.07 and y > 0.8):
+            continue  # leave the moon's halo and the rising needle clear
+        k = _noise(13, i)
+        r = (0.003 + 0.006 * k) / cv.scale
+        cv.shape(lambda u, v, x=x, y=y, r=r: math.hypot(u - x, v - y) - r, _solid(ICE, 0.25 + 0.65 * k), _disc_box(x, y, r))
+    for x, y, s in ((0.15, 0.16, 0.035), (0.86, 0.23, 0.026), (0.80, 0.82, 0.022)):
+        _sparkle(cv, 0.5 + (x - 0.5) / cv.scale, 0.5 + (y - 0.5) / cv.scale, s / cv.scale, ICE, 0.85)
+
+
+def _midnight_art(cv: _Canvas) -> None:
+    cx, cy = CENTRE
+
+    def moon(x, y):  # lit from the upper left
+        k = smoothstep(-CORE_R, CORE_R, (x - cx) * 0.6 + (y - cy) * 0.8)
+        return lerp((0.97, 0.99, 1.0), (0.72, 0.82, 0.95), k) + (1.0,)
+
+    _draw_motif(cv, _solid(ICE), moon)
+    for dx, dy, r in ((0.035, -0.04, 0.026), (-0.05, 0.03, 0.018), (0.045, 0.055, 0.014)):
+        x, y = cx + dx, cy + dy
+        cv.shape(lambda u, v, x=x, y=y, r=r: math.hypot(u - x, v - y) - r, _solid((0.62, 0.72, 0.88), 0.55), _disc_box(x, y, r))
+
+
+# --- paper: ink on a ruled notebook page
+PAPER = (0.96, 0.93, 0.86)
+INK = (0.12, 0.11, 0.14)
+RULE = (0.60, 0.74, 0.90)
+MARGIN = (0.90, 0.42, 0.46)
+
+
+def _paper_background(cv: _Canvas) -> None:
+    ppu = cv.ppu
+    line, half = 1.0 / 11.0, 0.0045
+
+    def page(x, y):
+        c = lerp(PAPER, (0.90, 0.86, 0.77), 0.5 * smoothstep(0.35, 0.85, math.hypot(x - 0.5, y - 0.5)))
+        if y > 0.12:  # the rules, under a blank header strip
+            to_rule = line / 2 - abs(((y - 0.04) % line) - line / 2)
+            c = lerp(c, RULE, 0.8 * max(0.0, min(1.0, 0.5 - (to_rule - half) * ppu)))
+        return lerp(c, MARGIN, 0.85 * max(0.0, min(1.0, 0.5 - (abs(x - 0.155) - half) * ppu)))
+
+    _fill(cv, page)
+
+
+def _paper_art(cv: _Canvas) -> None:
+    _draw_motif(cv, _solid(INK))
+
+
+# --- sunset: the core sets as a striped sun over a plum sea
+SUNSET_SKY = [(0.0, (0.22, 0.05, 0.27)), (0.42, (0.55, 0.13, 0.34)), (0.68, (0.93, 0.38, 0.24)), (0.80, (1.0, 0.64, 0.32))]
+SEA_TOP, SEA_BOTTOM = (0.20, 0.05, 0.15), (0.07, 0.02, 0.07)
+HORIZON = 0.80  # art units: the rising needle comes up out of the sea
+CREAM = (1.0, 0.94, 0.86)
+
+
+def _sunset_background(cv: _Canvas) -> None:
+    ppu = cv.ppu
+
+    def sky(x, y):
+        if y < HORIZON:
+            return _add(_ramp(SUNSET_SKY, y), _glow(x, y, (1.0, 0.55, 0.25), 0.45, 0.30))
+        c = lerp(SEA_TOP, SEA_BOTTOM, smoothstep(HORIZON, 1.2, y))
+        # the sun's reflection: bars under the core, narrower and fainter further down
+        depth = min(1.0, (y - HORIZON) / 0.35)
+        width = 0.15 * (1.0 - 0.6 * depth)
+        across = max(0.0, min(1.0, 0.5 - (abs(x - CENTRE[0]) - width) * ppu))
+        return lerp(c, (1.0, 0.62, 0.34), 0.55 * (1.0 - depth) * across * _band(y - HORIZON - 0.012, 0.04, ppu))
+
+    _fill(cv, sky)
+    cv.shape(lambda x, y: abs(y - HORIZON) - 0.0035, _solid((1.0, 0.80, 0.50), 0.9), (-1.0, HORIZON - 0.01, 2.0, HORIZON + 0.01))
+
+
+def _sunset_art(cv: _Canvas) -> None:
+    cx, cy = CENTRE
+
+    def sun(x, y):
+        return lerp((1.0, 0.93, 0.62), (1.0, 0.52, 0.30), smoothstep(cy - CORE_R, cy + CORE_R, y)) + (1.0,)
+
+    _draw_motif(cv, _solid(CREAM), sun)
+    for off, half in ((0.030, 0.0065), (0.062, 0.0095), (0.094, 0.0125)):  # the retro sun's stripes
+        ys = cy + off
+        cv.shape(lambda x, y, ys=ys, half=half: max(math.hypot(x - cx, y - cy) - CORE_R, abs(y - ys) - half), None,
+                 (cx - CORE_R, ys - half, cx + CORE_R, ys + half), erase=True)
+
+
+# --- phosphor: a green-screen monitor, glowing, with scanlines
+PHOSPHOR = (0.62, 1.0, 0.66)
+PHOSPHOR_BG = (0.012, 0.05, 0.025)
+SCANLINES = 72  # across the canvas
+
+
+def _scan(cv: _Canvas, v: float) -> float:
+    """1 on a lit line, down to 0.6 between them; flat where the lines would be under three pixels."""
+    period_px = cv.size / SCANLINES
+    depth = 0.4 * max(0.0, min(1.0, (period_px - 3.0) / 4.0))
+    return 1.0 - depth * (1.0 - _band(v, 1.0 / SCANLINES, cv.size))
+
+
+def _phosphor_background(cv: _Canvas) -> None:
+    def screen(x, y):
+        v = 0.5 + (y - 0.5) * cv.scale  # canvas units, for the scanlines
+        c = _add(PHOSPHOR_BG, _glow(x, y, (0.2, 0.6, 0.3), 0.16, 0.36))
+        c = lerp(c, (0.0, 0.0, 0.0), 0.65 * smoothstep(0.45, 0.78, max(abs(x - 0.5), abs(y - 0.5))))  # the tube's corners
+        return tuple(ch * _scan(cv, v) for ch in c)
+
+    _fill(cv, screen)
+
+
+def _phosphor_art(cv: _Canvas) -> None:
+    cx, cy = CENTRE
+    reach = 0.05
+    box = (MOTIF_BOX[0] - reach, MOTIF_BOX[1] - reach, MOTIF_BOX[2] + reach, MOTIF_BOX[3] + reach)
+    last = [0.0]  # the canvas asks for the colour right after the distance of the same pixel
+
+    def near(x, y):
+        last[0] = _motif_sdf(x, y)
+        return last[0] - reach
+
+    cv.shape(near, lambda x, y: PHOSPHOR + (0.42 * math.exp(-max(0.0, last[0]) / 0.016),), box)
+
+    def lit(colour):
+        return lambda x, y: tuple(ch * _scan(cv, 0.5 + (y - 0.5) * cv.scale) for ch in colour) + (1.0,)
+
+    def core(x, y):
+        c = lerp((0.92, 1.0, 0.92), PHOSPHOR, smoothstep(0.0, CORE_R, math.hypot(x - cx, y - cy)))
+        return lit(c)(x, y)
+
+    _draw_motif(cv, lit(PHOSPHOR), core)
+
+
+# --- spindle: the SPINDLE rank's chunky pixels, washed lilac to purple, a few bits coming loose
+SPINDLE_TOP, SPINDLE_BOTTOM = (0.22, 0.06, 0.36), (0.05, 0.01, 0.10)
+LILAC, VIOLET = (0.98, 0.93, 1.0), (0.74, 0.50, 1.0)
+PIXEL = 1.0 / 34.0  # art units per chunky pixel; the core's centre is a pixel's centre
+
+
+def _spindle_background(cv: _Canvas) -> None:
+    def sky(x, y):
+        c = lerp(SPINDLE_TOP, SPINDLE_BOTTOM, smoothstep(0.0, 1.05, y))
+        # Pixelated Studios' checkerboard, faint in the top-left corner
+        if (math.floor(x / 0.125) + math.floor(y / 0.125)) % 2 == 0:
+            c = lerp(c, (0.85, 0.75, 1.0), 0.09 * (1.0 - smoothstep(0.1, 0.95, x + y)))
+        return c
+
+    _fill(cv, sky)
+
+
+def _pixel_motif_sdf(x: float, y: float) -> float:
+    """The motif as pixel art draws it: lines a pixel wide whatever their angle, balls a touch rounder."""
+    cx, cy = CENTRE
+    d = math.hypot(x - cx, y - cy) - CORE_R
+    for tx, ty in TIPS:
+        d = min(d, _segment_distance(x, y, cx, cy, tx, ty) - PIXEL * 0.55, math.hypot(x - tx, y - ty) - BALL_R * 1.1)
+    return min(d, math.hypot(x - NEXT_NEEDLE[0], y - NEXT_NEEDLE[1]) - BALL_R * 1.1)
+
+
+def _spindle_pixels() -> tuple[set[tuple[int, int]], list[tuple[float, float, float]]]:
+    """The grid cells the motif lights, and the loose bits: (x, y, half size) of a few cells near the
+    lower right that came off and drifted down-right, smaller (some leave a hole behind)."""
+    cx, cy = CENTRE
+    lit, loose = set(), []
+    i0, i1 = int(math.floor((MOTIF_BOX[0] - cx) / PIXEL)) - 1, int(math.ceil((MOTIF_BOX[2] - cx) / PIXEL)) + 1
+    j0, j1 = int(math.floor((MOTIF_BOX[1] - cy) / PIXEL)) - 1, int(math.ceil((MOTIF_BOX[3] - cy) / PIXEL)) + 1
+    n = 0
+    for j in range(j0, j1):
+        for i in range(i0, i1):
+            x, y = cx + i * PIXEL, cy + j * PIXEL
+            if _pixel_motif_sdf(x, y) > 0.0:
+                continue
+            n += 1
+            if x + y > 1.3 and y < 0.8 and _noise(21, n) < 0.5:  # the lower-right needles, not the rising one
+                k = _noise(22, n)
+                drift = 0.025 + 0.085 * k
+                loose.append((x + drift, y + drift, PIXEL * (0.42 - 0.2 * k)))
+                if _noise(23, n) < 0.4:
+                    continue
+            lit.add((i, j))
+    return lit, loose
+
+
+def _spindle_draw(cv: _Canvas, mono: bool) -> None:
+    cx, cy = CENTRE
+    lit, loose = _spindle_pixels()
+
+    def cells(x, y):
+        """Distance to the lit cells' outline in pixels of the grid (edges between two lit cells are no
+        edge: no seams inside)."""
+        fi, fj = (x - cx) / PIXEL + 0.5, (y - cy) / PIXEL + 0.5
+        i, j = math.floor(fi), math.floor(fj)
+        lx, ly = fi - i, fj - j
+        inside = (i, j) in lit
+        d = 2.0
+        for (di, dj), gap in (((-1, 0), lx), ((1, 0), 1 - lx), ((0, -1), ly), ((0, 1), 1 - ly)):
+            if ((i + di, j + dj) in lit) != inside:
+                d = min(d, gap)
+        if not inside:  # a lit cell touching only at a corner
+            for di, dj in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                if (i + di, j + dj) in lit:
+                    d = min(d, math.hypot(lx if di < 0 else 1 - lx, ly if dj < 0 else 1 - ly))
+        return (-d if inside else d) * PIXEL
+
+    def wash(x, y):
+        return ((1.0, 1.0, 1.0) if mono else lerp(LILAC, VIOLET, smoothstep(0.12, 0.92, y))) + (1.0,)
+
+    cv.shape(cells, wash, MOTIF_BOX)
+    for x, y, h in loose:
+        cv.shape(lambda u, v, x=x, y=y, h=h: max(abs(u - x), abs(v - y)) - h, wash, (x - h, y - h, x + h, y + h))
+
+
+def _spindle_art(cv: _Canvas) -> None:
+    _spindle_draw(cv, False)
+
+
+def _spindle_mono(cv: _Canvas) -> None:
+    _spindle_draw(cv, True)
+
+
+# --- platinum: brushed silver on graphite, with a medal's rim and a glint
+GRAPHITE_TOP, GRAPHITE_BOTTOM = (0.19, 0.20, 0.23), (0.035, 0.04, 0.05)
+SILVER_DARK, SILVER_LIGHT = (0.66, 0.70, 0.76), (0.98, 0.99, 1.0)
+
+
+def _platinum_background(cv: _Canvas) -> None:
+    _fill(cv, lambda x, y: _add(lerp(GRAPHITE_TOP, GRAPHITE_BOTTOM, smoothstep(0.0, 1.05, y)), _glow(x, y, (0.70, 0.78, 0.92), 0.16, 0.34)))
+
+
+def _platinum_art(cv: _Canvas) -> None:
+    cx, cy = CENTRE
+
+    def brushed(x, y):  # bright and dark bands across the needles, like light on polished metal
+        k = 0.5 + 0.5 * math.sin((x - y) * 7.0 + 0.9)
+        return lerp(SILVER_DARK, SILVER_LIGHT, smoothstep(0.1, 0.9, k)) + (1.0,)
+
+    def disc(x, y):  # a turned medal: the sheen goes round with the angle
+        a = math.atan2(y - cy, x - cx)
+        k = 0.5 + 0.5 * math.cos(2.0 * (a + 0.8))
+        r = math.hypot(x - cx, y - cy)
+        c = lerp((0.62, 0.66, 0.72), SILVER_LIGHT, smoothstep(0.0, 1.0, k))
+        if r > CORE_R - 0.018:  # the rim
+            c = lerp(c, (1.0, 1.0, 1.0), 0.7)
+        elif r > CORE_R - 0.03:
+            c = lerp(c, (0.40, 0.44, 0.50), 0.6)
+        return c + (1.0,)
+
+    _draw_motif(cv, brushed, disc)
+    _sparkle(cv, cx + 0.07, cy - 0.08, 0.052, (1.0, 1.0, 1.0))
+    _sparkle(cv, cx + 0.115, cy - 0.035, 0.026, (1.0, 1.0, 1.0), 0.85)
+
+
+# key -> (background, foreground, monochrome silhouette)
+THEME_ART = {
+    "classic": (_classic_background, _classic_art, _mono_classic),
+    "midnight": (_midnight_background, _midnight_art, _mono_classic),
+    "paper": (_paper_background, _paper_art, _mono_classic),
+    "sunset": (_sunset_background, _sunset_art, _mono_classic),
+    "phosphor": (_phosphor_background, _phosphor_art, _mono_classic),
+    "spindle": (_spindle_background, _spindle_art, _spindle_mono),
+    "platinum": (_platinum_background, _platinum_art, _mono_classic),
+}
+
+
+def theme_canvas(key: str, size: int, layer: str, scale: float = 1.0) -> _Canvas:
+    """layer: "full" (opaque, background and art), "background", "foreground" or "monochrome" (transparent)."""
+    if key == "festive":
+        return _festive_canvas(size, layer, scale)
+    background, foreground, mono = THEME_ART[key]
+    cv = _Canvas(size, scale)
+    if layer == "monochrome":
+        mono(cv)
+        return cv
+    if layer in ("full", "background"):
+        background(cv)
+    if layer in ("full", "foreground"):
+        art = _Canvas(size, scale)
+        foreground(art)
+        cv.over(art)
+    return cv
+
+
+def theme_icon(key: str, size: int, layer: str, scale: float = 1.0) -> bytes:
+    return theme_canvas(key, size, layer, scale).png(layer in ("foreground", "monochrome"))
+
+
+def desktop_icon(key: str, size: int) -> bytes:
+    """The window icon: the full icon in a rounded square, transparent outside (desktops draw icons as
+    they are, phones mask their own)."""
+    cv = theme_canvas(key, size, "full")
+    half, radius = 0.5 - 0.02, 0.2
+    for py in range(size):
+        v = (py + 0.5) / size - 0.5
+        for px in range(size):
+            u = (px + 0.5) / size - 0.5
+            qx, qy = max(abs(u) - (half - radius), 0.0), max(abs(v) - (half - radius), 0.0)
+            keep = max(0.0, min(1.0, 0.5 - (math.hypot(qx, qy) - radius) * size))
+            if keep < 1.0:
+                i = py * size + px
+                cv.r[i] *= keep
+                cv.g[i] *= keep
+                cv.b[i] *= keep
+                cv.a[i] *= keep
+    return cv.png(True)
 
 
 ANDROID_DENSITIES = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}
 ADAPTIVE_SCALE = 66.0 / 108.0  # adaptive icons: a 108 dp canvas with the art inside the 66 dp safe circle
+DESKTOP_ICON = 256
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def app_icon(size: int, layer: str) -> bytes:
-    """The app icon picked by APP_ICON: "full" for iOS and the legacy Android squares, the rest for the
-    Android adaptive icon (mipmap-anydpi-v26/ic_launcher.xml)."""
-    if APP_ICON == "festive":
-        return festive_icon(size, layer, 1.0 if layer == "full" else ADAPTIVE_SCALE)
-    if layer == "full":
-        return icon(size, False)
-    if layer == "background":
-        return solid_png(size, (0, 0, 0))
-    return icon(size, True, ADAPTIVE_SCALE)
+def default_icon_theme() -> str:
+    """render::kDefaultAppIcon, read from the header so the game and the installed icon never disagree."""
+    text = (ROOT / APP_ICON_HEADER).read_text()
+    m = re.search(r"kDefaultAppIcon\s*=\s*ThemeId::(\w+)\s*;", text)
+    key = m.group(1).lower() if m else ""
+    if key not in THEME_KEYS:
+        sys.exit(f"{APP_ICON_HEADER}: no 'kDefaultAppIcon = ThemeId::<Theme>;' naming one of {', '.join(THEME_KEYS)}")
+    return key
+
+
+def _ios_contents() -> bytes:
+    body = {"images": [{"filename": "icon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
+            "info": {"author": "xcode", "version": 1}}
+    return (json.dumps(body, indent=2) + "\n").encode()
+
+
+def _adaptive_xml(key: str) -> bytes:
+    return (f"""<?xml version="1.0" encoding="utf-8"?>
+<!-- The {key} theme's launcher icon (Android 8+), for its activity-alias in AndroidManifest.xml.
+     Written by tools/gen_art.py. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_{key}_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_{key}_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_{key}_monochrome" />
+</adaptive-icon>
+""").encode()
 
 
 def outputs():
-    """(path relative to the repository, recipe) for every generated image."""
+    """(path relative to the repository, recipe) for every generated image (and the few text files that
+    go with them)."""
+    default = default_icon_theme()
     out = [(Path("data/art/flame.png"), flame)]
-    # iOS: one 1024 x 1024 opaque icon (the App Store refuses an alpha channel).
-    out.append((Path("ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png"), lambda: app_icon(1024, "full")))
+    # iOS: one 1024 x 1024 opaque icon per set (the App Store refuses an alpha channel). AppIcon is the
+    # installed one; AppIcon-<theme> are the alternates UIApplication.setAlternateIconName switches to.
+    out.append((Path("ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png"), lambda: theme_icon(default, 1024, "full")))
+    for key in THEME_KEYS:
+        folder = Path(f"ios/Assets.xcassets/AppIcon-{key}.appiconset")
+        out.append((folder / "Contents.json", _ios_contents))
+        out.append((folder / "icon-1024.png", lambda k=key: theme_icon(k, 1024, "full")))
+    # Android: the installed ic_launcher at every density (legacy squares and the adaptive layers) ...
     res = Path("android/app/src/main/res")
     for name, k in ANDROID_DENSITIES.items():
         legacy, adaptive = int(48 * k), int(108 * k)
-        out.append((res / f"mipmap-{name}" / "ic_launcher.png", lambda n=legacy: app_icon(n, "full")))
+        out.append((res / f"mipmap-{name}" / "ic_launcher.png", lambda n=legacy: theme_icon(default, n, "full")))
         for layer in ("background", "foreground", "monochrome"):
-            out.append((res / f"mipmap-{name}" / f"ic_launcher_{layer}.png", lambda n=adaptive, l=layer: app_icon(n, l)))
+            out.append((res / f"mipmap-{name}" / f"ic_launcher_{layer}.png",
+                        lambda n=adaptive, l=layer: theme_icon(default, n, l, 1.0 if l == "background" else ADAPTIVE_SCALE)))
+    # ... and one icon per theme for the launcher aliases, at the largest density only (Android scales
+    # down): an adaptive icon and a legacy square for Android 7.
+    xxx = ANDROID_DENSITIES["xxxhdpi"]
+    for key in THEME_KEYS:
+        out.append((res / "mipmap-anydpi-v26" / f"ic_launcher_{key}.xml", lambda k=key: _adaptive_xml(k)))
+        out.append((res / "mipmap-xxxhdpi" / f"ic_launcher_{key}.png", lambda k=key: theme_icon(k, int(48 * xxx), "full")))
+        for layer in ("background", "foreground", "monochrome"):
+            out.append((res / "mipmap-xxxhdpi" / f"ic_launcher_{key}_{layer}.png",
+                        lambda k=key, l=layer: theme_icon(k, int(108 * xxx), l, 1.0 if l == "background" else ADAPTIVE_SCALE)))
+    # Desktops: the window icon, embedded in the game.
+    for key in THEME_KEYS:
+        out.append((Path(f"data/art/icons/{key}.png"), lambda k=key: desktop_icon(k, DESKTOP_ICON)))
     return out
 
 
