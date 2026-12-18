@@ -7,6 +7,7 @@
 #include <SDL3/SDL_time.h>
 
 #include "assets/ControllerDbPin.hpp"
+#include "arcade/PackLibrary.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
@@ -207,6 +208,10 @@ void App::pumpEvents() {
                     presetsMenu_.back();
                 } else if (championshipMenu_.isOpen()) {
                     championshipMenu_.back();
+                } else if (packBrowser_.isOpen()) {
+                    packBrowser_.back();
+                } else if (backupMenu_.isOpen()) {
+                    backupMenu_.back();
                 } else if (extrasMenu_.isOpen()) {
                     extrasMenu_.back();
                 } else if (pause_.isOpen()) {
@@ -338,6 +343,10 @@ void App::tick(std::uint64_t tickEndNs) {
             updatePresetsMenu(in, dt);
         } else if (championshipMenu_.isOpen()) {
             updateChampionshipMenu(in, dt);
+        } else if (packBrowser_.isOpen()) {
+            updatePackBrowser(in, dt);
+        } else if (backupMenu_.isOpen()) {
+            updateBackupMenu(in, dt);
         } else if (extrasMenu_.isOpen()) {
             updateExtrasMenu(in, dt);
         } else if (pause_.isOpen()) {
@@ -518,6 +527,10 @@ void App::drawFrame(double subTick) {
             menus::drawPresets(ctx, presetsMenu_, presetsHits_);
         else if (championshipMenu_.isOpen())
             menus::drawChampionship(ctx, championshipMenu_, championshipHits_);
+        else if (packBrowser_.isOpen())
+            menus::drawPackBrowser(ctx, packBrowser_, packHits_);
+        else if (backupMenu_.isOpen())
+            menus::drawBackup(ctx, backupMenu_, backupHits_);
         else if (extrasMenu_.isOpen())
             menus::drawExtras(ctx, extrasMenu_, extrasHits_);
         else if (pause_.isOpen())
@@ -744,6 +757,16 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
     // Custom match: the presets can be edited any time; playing one needs free play (the screen says so).
     rows.push_back({ExtrasRow::CustomMatch, true,
                     presets_.empty() ? std::string("no presets yet") : std::format("{} preset{}", presets_.size(), presets_.size() == 1 ? "" : "s")});
+    // The level packs: the built-in ones and every saved file (counted, not read, every second).
+    {
+        std::size_t files = 0;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(paths_.packs(), ec))
+            if (entry.path().extension() == ".pack" && !arcade::builtInPackFile(pathToUtf8(entry.path().stem()))) ++files;
+        const std::size_t packs = files + (arcade_->christmasActive() ? 3u : 2u);
+        rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
+    }
+    rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
     return rows;
 }
 
@@ -787,6 +810,14 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
             case arcade::ExtrasRow::Championship:
                 extrasMenu_.close();
                 openChampionship();
+                return;
+            case arcade::ExtrasRow::Packs:
+                extrasMenu_.close();
+                openPackBrowser();
+                return;
+            case arcade::ExtrasRow::Backup:
+                extrasMenu_.close();
+                openBackup();
                 return;
             default: log::warn("extras: '{}' is not offered yet", arcade::extrasRowName(a.row)); break;
             }
@@ -1167,8 +1198,8 @@ std::optional<gameplay::LevelPack> App::loadPack(std::string_view file) {
 
 bool App::savePack(const gameplay::LevelPack& pack, std::string* error) {
     const std::string name = gameplay::packFileName(pack.name);
-    if (name == "starter") {
-        if (error) *error = "the name starter belongs to the built-in pack";
+    if (arcade::builtInPackFile(name)) {
+        if (error) *error = std::format("the name {} belongs to a built-in pack", name);
         return false;
     }
     std::error_code ec;

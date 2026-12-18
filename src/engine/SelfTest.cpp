@@ -1970,6 +1970,236 @@ void SelfTest::build() {
     waitFor("championship: the extras again", [this] { return !app_.championshipMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
     add("championship: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("championship: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- level packs and backups (docs/RULES.md "Level packs and share codes", "Backups"): a broken
+    // pack beside the editor's, the browser sorted, a level copied as a code and pasted back as a pack,
+    // the broken pack's page; then a backup exported and dropped into imports/, a setting changed and
+    // the pasted pack deleted (pressed twice), and the backup merged back, which undoes both. Every
+    // file stays in this run's own folder.
+    static constexpr std::string_view kBrokenPack = "name = half done\nauthor = selftest\n[level]\nneedles = 6\nspin = 60/0/2\n[level]\nneedles = lots\n";
+    static constexpr std::string_view kPastedPack = "the-last-spin"; // the finale's name, as a file
+    const auto extrasTo = [this](arcade::ExtrasRow row) {
+        return [this, row] {
+            const auto* at = app_.extrasMenu().current();
+            if (at && at->row == row) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto packsTo = [this](std::string_view file) {
+        return [this, file] {
+            const arcade::PackEntry* e = app_.packBrowser().shown();
+            if (e && e->file == file) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto rowTo = [this](std::string label) {
+        return [this, label] {
+            const menus::MenuPage& page = app_.packBrowser().menu();
+            const auto& rows = page.items();
+            const auto at = static_cast<std::size_t>(page.selected());
+            if (at < rows.size() && rows[at].label == label) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto findPack = [this](std::string_view file) -> const arcade::PackEntry* {
+        for (const arcade::PackEntry& e : app_.packBrowser().entries())
+            if (e.file == file) return &e;
+        return nullptr;
+    };
+    const auto exported = std::make_shared<std::string>(); // the backup's file name
+    const auto uiVolume = std::make_shared<int>(0);         // the setting the merge puts back
+    add("packs: a broken pack beside the editor's", once([this] {
+        std::error_code ec;
+        std::filesystem::create_directories(app_.paths_.packs(), ec);
+        std::string err;
+        check(config::writeFileAtomic(app_.paths_.pack("half-done"), kBrokenPack, &err), "cannot write packs/half-done.pack: " + err);
+    }));
+    add("packs: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("packs: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    waitFor("packs: down to the level packs", extrasTo(arcade::ExtrasRow::Packs), 5);
+    add("packs: enter opens the browser", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the list, built in packs and files alike", [this, A, findPack] {
+        const auto& b = app_.packBrowser();
+        if (!b.isOpen() || b.page() != arcade::PackBrowserPage::List || app_.extrasMenu().isOpen()) return false;
+        for (std::string_view file : {"starter", "finale", "my-pack", "half-done"}) check(findPack(file) != nullptr, std::format("no {} in the browser", file));
+        check((findPack("advent") != nullptr) == A().christmasActive(), "the advent pack shows outside the event, or hides during it");
+        if (const arcade::PackEntry* e = findPack("half-done"))
+            check(e->broken() && e->error.starts_with("line 7"), std::format("half-done: '{}'", e->error));
+        if (const arcade::PackEntry* e = findPack("finale")) check(e->builtIn() && e->levels() == 10 && e->difficulty > 0.0, "the finale entry");
+        return true;
+    }, 5);
+    add("packs: up to sort by", taps(SDL_SCANCODE_UP, 2));
+    add("packs: right twice: by difficulty", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("packs: gentlest first, the broken pack last", [this] {
+        const auto& b = app_.packBrowser();
+        if (b.sort() != arcade::PackSort::Difficulty) return false;
+        const auto& order = b.order();
+        check(!order.empty() && b.entries()[order.back()].broken(), "the broken pack is not last");
+        for (std::size_t i = 1; i < order.size(); ++i) {
+            const arcade::PackEntry& before = b.entries()[order[i - 1]];
+            const arcade::PackEntry& now = b.entries()[order[i]];
+            if (!now.broken()) check(before.difficulty <= now.difficulty, std::format("'{}' before '{}'", before.title(), now.title()));
+        }
+        return true;
+    }, 5);
+    waitFor("packs: down to the last spin", packsTo("finale"), 5);
+    add("packs: let the preview draw", settle(0.6));
+    shot("61_packs");
+    phoneShot("61_packs_phone");
+    add("packs: enter opens the last spin", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the pack page", [this] { return app_.packBrowser().page() == arcade::PackBrowserPage::Pack; }, 5);
+    add("packs: up to the level", taps(SDL_SCANCODE_UP, 1));
+    add("packs: right twice: level 3", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("packs: level 3 of 10", [this] { return app_.packBrowser().level() == 2; }, 5);
+    waitFor("packs: down to copy the code", rowTo("copy this level's code"), 5);
+    add("packs: enter copies it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: an SPL1 code on the clipboard", [this] {
+        if (app_.packBrowser().message().empty()) return false;
+        check(app_.packBrowser().message() == "code copied - paste it on another device", "message: " + app_.packBrowser().message());
+        check(app_.clipboardText().starts_with("SPL1-"), "the clipboard holds no level code");
+        return true;
+    }, 5);
+    add("packs: back to the list", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("packs: the list, on the last spin", [this] {
+        const auto& b = app_.packBrowser();
+        return b.page() == arcade::PackBrowserPage::List && b.shown() && b.shown()->file == "finale";
+    }, 5);
+    waitFor("packs: down to import a level code", rowTo("import a level code"), 5);
+    add("packs: enter pastes the code", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: a pack of one level, saved and marked imported", [this, findPack] {
+        const auto& b = app_.packBrowser();
+        if (!findPack(kPastedPack)) return false;
+        const arcade::PackEntry& e = *findPack(kPastedPack);
+        check(e.origin == arcade::PackOrigin::Imported && e.levels() == 1 && !e.broken(), "the pasted pack");
+        check(b.shown() && b.shown()->file == kPastedPack, "the cursor is not on the pasted pack");
+        check(b.message().starts_with("imported '"), "message: " + b.message());
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "no packs/the-last-spin.pack");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) != imported.end(), "packs/imported.txt does not list it");
+        return true;
+    }, 5);
+    waitFor("packs: down to the broken pack", packsTo("half-done"), 5);
+    add("packs: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the broken pack's page, only delete and back", [this] {
+        const auto& b = app_.packBrowser();
+        if (b.page() != arcade::PackBrowserPage::Pack) return false;
+        check(b.shown() && b.shown()->broken(), "not the broken pack");
+        int enabled = 0;
+        for (const auto& row : b.menu().items()) enabled += row.enabled ? 1 : 0;
+        check(enabled == 2, std::format("{} rows enabled", enabled));
+        return true;
+    }, 5);
+    add("packs: let it draw", settle(0.5));
+    shot("62_pack_broken");
+    phoneShot("62_pack_broken_phone");
+    add("packs: back to the list", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("packs: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("packs: the extras, on the level packs", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return !app_.packBrowser().isOpen() && app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Packs;
+    }, 5);
+
+    waitFor("backup: down to the backup", extrasTo(arcade::ExtrasRow::Backup), 5);
+    add("backup: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: export and import, the folders made", [this] {
+        const auto& m = app_.backupMenu();
+        if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
+        check(std::filesystem::is_directory(app_.paths_.exports()) && std::filesystem::is_directory(app_.paths_.imports()), "no exports/ or imports/");
+        check(m.imports().empty(), "imports/ is not empty");
+        return true;
+    }, 5);
+    add("backup: enter exports", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: exports/spindle-backup-<date>.txt written", [this, exported] {
+        const std::string& said = app_.backupMenu().message();
+        if (said.empty()) return false;
+        check(said.starts_with("saved exports/spindle-backup-"), "message: " + said);
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(app_.paths_.exports(), ec)) *exported = pathToUtf8(entry.path().filename());
+        check(exported->starts_with("spindle-backup-") && exported->ends_with(".txt"), "exports/ holds '" + *exported + "'");
+        return true;
+    }, 5);
+    add("backup: the file dropped into imports/, a sound setting changed", once([this, exported, uiVolume] {
+        std::error_code ec;
+        std::filesystem::copy_file(app_.paths_.exports() / *exported, app_.paths_.imports() / *exported, ec);
+        check(!ec, "cannot copy the backup into imports/");
+        config::Settings s = app_.currentSettings();
+        *uiVolume = s.audio.uiVolume;
+        s.audio.uiVolume = s.audio.uiVolume == 40 ? 50 : 40;
+        app_.commitSettings(s);
+    }));
+    waitFor("backup: the menu sees it", [this] { return app_.backupMenu().imports().size() == 1; }, 5);
+    add("backup: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: the extras", [this] { return !app_.backupMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
+    add("packs: up to the level packs", taps(SDL_SCANCODE_UP, 1));
+    waitFor("packs: on the level packs", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::Packs;
+    }, 5);
+    add("packs: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the browser again", [this] { return app_.packBrowser().isOpen() && app_.packBrowser().page() == arcade::PackBrowserPage::List; }, 5);
+    waitFor("packs: down to the pasted pack", packsTo(kPastedPack), 5);
+    add("packs: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: its page", [this] { return app_.packBrowser().page() == arcade::PackBrowserPage::Pack; }, 5);
+    waitFor("packs: down to delete", rowTo("delete"), 5);
+    add("packs: enter once", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: it asks again, the file still there", [this] {
+        const auto& m = app_.packBrowser().menu();
+        const auto at = static_cast<std::size_t>(m.selected());
+        if (at >= m.items().size() || m.items()[at].label != "delete - press again") return false;
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "deleted on the first press");
+        return true;
+    }, 5);
+    add("packs: enter again", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: deleted, off the imported list", [this, findPack] {
+        const auto& b = app_.packBrowser();
+        if (b.page() != arcade::PackBrowserPage::List || findPack(kPastedPack)) return false;
+        check(!std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "the file is still there");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) == imported.end(), "packs/imported.txt still lists it");
+        return true;
+    }, 5);
+    add("packs: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: down to the backup again", extrasTo(arcade::ExtrasRow::Backup), 5);
+    add("backup: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: open, one file in imports/", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().imports().size() == 1; }, 5);
+    add("backup: down to import", taps(SDL_SCANCODE_DOWN, 1));
+    add("backup: enter lists imports/", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: the file list", [this] { return app_.backupMenu().page() == arcade::BackupPage::Files; }, 5);
+    add("backup: enter reads it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: what it would change", [this] {
+        const auto& m = app_.backupMenu();
+        if (m.page() != arcade::BackupPage::Confirm) return false;
+        std::string all;
+        for (const std::string& line : m.summary()) all += line + "\n";
+        check(all.find("packs: 1 added, 1 already here, 1 broken, skipped") != std::string::npos, "summary:\n" + all);
+        check(all.find("settings: 1 setting changes") != std::string::npos, "summary:\n" + all);
+        check(all.find("achievements: nothing new") != std::string::npos && all.find("records: none better") != std::string::npos, "summary:\n" + all);
+        check(m.from().starts_with("imports/spindle-backup-"), "from: " + m.from());
+        return true;
+    }, 5);
+    add("backup: let it draw", settle(0.5));
+    shot("63_backup");
+    phoneShot("63_backup_phone");
+    add("backup: enter merges it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: merged - the pack back, the setting back, the old settings kept as .bak", [this, uiVolume] {
+        const auto& m = app_.backupMenu();
+        if (m.page() != arcade::BackupPage::Main || !m.message().starts_with("merged")) return false;
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "the pack did not come back");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) != imported.end(), "the pack is not marked imported");
+        check(app_.currentSettings().audio.uiVolume == *uiVolume, std::format("ui volume {}", app_.currentSettings().audio.uiVolume));
+        auto bak = app_.paths_.settings();
+        bak += ".bak";
+        check(std::filesystem::exists(bak), "no settings.ini.bak");
+        check(!std::filesystem::exists(app_.paths_.pack("half-done-2")), "the broken pack was merged in");
+        return true;
+    }, 5);
+    add("backup: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("backup: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: attract", [this, A] { return !app_.backupMenu().isOpen() && !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written
