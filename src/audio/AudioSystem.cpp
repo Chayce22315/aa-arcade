@@ -7,6 +7,7 @@
 #include "assets/EmbeddedAssets.hpp"
 #include "audio/Wav.hpp"
 #include "engine/Log.hpp"
+#include "menus/Diagnostics.hpp"
 
 namespace spindle::audio {
 
@@ -103,10 +104,46 @@ void AudioSystem::play(SoundId id) {
     SDL_UnlockAudioStream(stream_.get());
 }
 
+int AudioSystem::busyVoices() const {
+    if (!stream_) return 0;
+    SDL_LockAudioStream(stream_.get());
+    const auto n = std::count_if(voices_.begin(), voices_.end(), [](const Voice& v) { return v.clip != nullptr; });
+    SDL_UnlockAudioStream(stream_.get());
+    return static_cast<int>(n);
+}
+
+bool AudioSystem::deviceFormat(int& rate, int& frames) const {
+    rate = 0;
+    frames = 0;
+    if (!stream_) return false;
+    SDL_AudioSpec spec{};
+    int sampleFrames = 0;
+    if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_.get()), &spec, &sampleFrames)) return false;
+    rate = spec.freq;
+    frames = sampleFrames;
+    return true;
+}
+
+void AudioSystem::playTest(bool sweep) {
+    if (!stream_) return;
+    std::vector<float>& clip = sweep ? testSweep_ : testTone_;
+    // Made once, on the game's thread; the mixer only reads it.
+    if (clip.empty())
+        clip = sweep ? menus::makeSweep(kSampleRate, menus::kSweepFromHz, menus::kSweepToHz, menus::kSweepSeconds, menus::kTestGain)
+                     : menus::makeTestTone(kSampleRate, menus::kTestToneHz, menus::kTestToneSeconds, menus::kTestGain);
+    SDL_LockAudioStream(stream_.get());
+    // The test owns voice 0 (whatever was there stops): a test signal never plays twice over itself.
+    for (Voice& v : voices_)
+        if (v.clip == &testTone_ || v.clip == &testSweep_) v.clip = nullptr;
+    voices_[0] = {&clip, 0, 1.0f};
+    SDL_UnlockAudioStream(stream_.get());
+}
+
 void SDLCALL AudioSystem::callback(void* userdata, SDL_AudioStream* stream, int additional, int) {
     auto* self = static_cast<AudioSystem*>(userdata);
     if (additional <= 0) return;
     const int frames = additional / static_cast<int>(sizeof(float));
+    self->lastFrames_.store(frames);
     self->mix(frames);
     SDL_PutAudioStreamData(stream, self->buffer_.data(), frames * static_cast<int>(sizeof(float)));
 }

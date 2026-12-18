@@ -40,6 +40,13 @@ public:
         musicLate_.store(late);
     }
 
+    // The service menu's audio diagnostics (docs/SERVICE_MENU.md): voices playing now, the size of the
+    // last buffer the device asked for, the device's own format, and a test tone or sweep.
+    int busyVoices() const;
+    int lastCallbackFrames() const { return lastFrames_.load(); }
+    bool deviceFormat(int& rate, int& frames) const;
+    void playTest(bool sweep);
+
     bool available() const { return stream_ != nullptr; }
     const std::string& deviceName() const { return deviceName_; }
     int clipsLoaded() const { return clipsLoaded_; }
@@ -69,6 +76,9 @@ private:
     std::atomic<float> musicIntensity_{0.0f};
     std::atomic<int> musicFlavor_{static_cast<int>(MusicFlavor::Normal)};
     std::atomic<bool> musicLate_{false};
+    std::atomic<int> lastFrames_{0};
+    std::vector<float> testTone_;
+    std::vector<float> testSweep_;
     MusicSynth synth_{kSampleRate}; // audio thread only
     std::string deviceName_;
     int clipsLoaded_ = 0;

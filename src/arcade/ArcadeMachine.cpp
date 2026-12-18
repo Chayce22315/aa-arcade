@@ -383,7 +383,8 @@ void ArcadeMachine::enter(ArcadeState s) {
         disconnected_.fill(false);
     }
     if (s == ArcadeState::Attract) {
-        enterAttractPage(AttractPage::Title);
+        attractIdle_ = 0.0;
+        enterAttractPage(pickAttractPage(std::nullopt));
         for (auto& t : toasts_) t.reset();
         for (auto& q : toastQueue_) q.clear();
     }
@@ -393,12 +394,6 @@ void ArcadeMachine::enter(ArcadeState s) {
 void ArcadeMachine::setWhatsNew(std::vector<std::string> lines, std::string version) {
     whatsNew_ = std::move(lines);
     whatsNewVersion_ = std::move(version);
-}
-
-AttractPage ArcadeMachine::afterHighScores() const { return progress_.stats().matches > 0 ? AttractPage::Stats : afterStats(); }
-
-AttractPage ArcadeMachine::afterStats() const {
-    return archiveCard(archives_, progress_, archiveCardsShown_) ? AttractPage::Archive : AttractPage::Title;
 }
 
 void ArcadeMachine::enterAttractPage(AttractPage p) {
@@ -440,6 +435,35 @@ void ArcadeMachine::enterAttractPage(AttractPage p) {
     }
 }
 
+// The loop's next page ([Cabinet] attract_pages): a page shows when it has something to show. The record
+// game and the high scores share a table: a new one is picked when the loop comes to them afresh (not
+// when it goes from one straight on to the other).
+AttractPage ArcadeMachine::pickAttractPage(std::optional<AttractPage> from) {
+    std::optional<bool> picked;
+    const bool fromTable = from && (*from == AttractPage::Replay || *from == AttractPage::HighScores);
+    const auto tableReady = [&](bool wrapped) {
+        if (fromTable && !wrapped) return true;
+        if (!picked) picked = nextAttractTable();
+        return *picked;
+    };
+    return nextAttractPage(attractOrder(settings_.cabinet.attractPages), from, [&](AttractPage p, bool wrapped) {
+        switch (p) {
+        case AttractPage::Title:
+        case AttractPage::HowTo:
+        case AttractPage::Demo: return true;
+        case AttractPage::Holidays: return christmasActive_;
+        case AttractPage::WhatsNew: return whatsNewPending();
+        case AttractPage::Stats: return progress_.stats().matches > 0;
+        case AttractPage::Archive: return archiveCard(archives_, progress_, archiveCardsShown_).has_value();
+        case AttractPage::Replay: return tableReady(wrapped) && replays_[static_cast<std::size_t>(attractTable_)].has_value();
+        case AttractPage::HighScores: return tableReady(wrapped);
+        }
+        return false;
+    });
+}
+
+void ArcadeMachine::nextAttractPageNow() { enterAttractPage(pickAttractPage(attractPage_)); }
+
 gameplay::MatchConfig ArcadeMachine::matchConfig(bool demo, gameplay::ModeId mode) {
     gameplay::MatchConfig c;
     c.mode = gameplay::modeRules(mode);
@@ -472,14 +496,20 @@ gameplay::MatchConfig ArcadeMachine::matchConfig(bool demo, gameplay::ModeId mod
 }
 
 void ArcadeMachine::startDemo() {
-    // Each demo shows off one of the enabled modes.
-    const auto modes = enabledModes();
-    currentMode_ = modes[static_cast<std::size_t>(rng_.range(0, static_cast<std::int64_t>(modes.size()) - 1))];
-    lineup_ = players::demoLineup();
+    // Each demo shows off one of the enabled modes, or the one [Cabinet] demo_mode names.
+    if (const auto fixed = demoModeSetting(settings_.cabinet.demoMode)) {
+        currentMode_ = *fixed;
+    } else {
+        const auto modes = enabledModes();
+        currentMode_ = modes[static_cast<std::size_t>(rng_.range(0, static_cast<std::int64_t>(modes.size()) - 1))];
+    }
+    lineup_ = players::demoLineup(demoCpuCount(settings_.cabinet.demoCpus, currentMode_));
     match_ = std::make_unique<gameplay::Match>(matchConfig(true, currentMode_), lineup_.participants(), levelsFor(currentMode_));
-    for (int s = 0; s < gameplay::kMaxStations; ++s)
-        bots_[static_cast<std::size_t>(s)] =
-            botFactory_ ? botFactory_(settings_.bots.demoDifficulty, (static_cast<std::uint64_t>(rng_.next()) << 8) | static_cast<std::uint64_t>(s)) : nullptr;
+    for (int s = 0; s < gameplay::kMaxStations; ++s) {
+        const std::uint64_t seed = (static_cast<std::uint64_t>(rng_.next()) << 8) | static_cast<std::uint64_t>(s);
+        const bool seated = lineup_.seats[static_cast<std::size_t>(s)] == players::SeatKind::Bot;
+        bots_[static_cast<std::size_t>(s)] = botFactory_ && seated ? botFactory_(settings_.bots.demoDifficulty, seed) : nullptr;
+    }
     demoOverTime_ = 0.0;
     updatePause();
 }
@@ -1679,51 +1709,28 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
     constexpr double dt = gameplay::geom::kTickSeconds;
     stateTime_ += dt;
     pageTime_ += dt;
+    {
+        bool touched = input.coins > 0 || input.serviceCredits > 0;
+        for (const StationButtons& b : input.stations)
+            touched = touched || b.firePresses > 0 || b.startPressed || b.leftPresses > 0 || b.rightPresses > 0 || b.leftHeld || b.rightHeld;
+        attractIdle_ = touched ? 0.0 : attractIdle_ + dt;
+    }
     for (double& t : needCoin_) t = std::max(0.0, t - dt);
     tickToasts(dt);
     handleCoins(input);
 
     switch (state_) {
     case ArcadeState::Attract: {
-        switch (attractPage_) {
-        case AttractPage::Title:
-            if (pageTime_ >= kTitleTime)
-                enterAttractPage(christmasActive_ ? AttractPage::Holidays : whatsNewPending() ? AttractPage::WhatsNew : AttractPage::HowTo);
-            break;
-        case AttractPage::Holidays:
-            if (pageTime_ >= kHolidaysTime) enterAttractPage(whatsNewPending() ? AttractPage::WhatsNew : AttractPage::HowTo);
-            break;
-        case AttractPage::WhatsNew:
-            if (pageTime_ >= kWhatsNewTime) enterAttractPage(AttractPage::HowTo);
-            break;
-        case AttractPage::HowTo:
-            if (pageTime_ >= kHowToTime) enterAttractPage(AttractPage::Demo);
-            break;
-        case AttractPage::Demo:
+        // [Cabinet]: each page stays its time; the demo and the record game end sooner with their match.
+        double pageSeconds = attractSeconds(settings_.cabinet, attractPage_);
+        if (attractPage_ == AttractPage::Stats) pageSeconds += kAttractBoardPages * kAttractBoardPageSeconds; // the board follows
+        bool done = pageTime_ >= pageSeconds;
+        if (attractPage_ == AttractPage::Demo || attractPage_ == AttractPage::Replay) {
             tickMatch(input, true);
             if (match_ && match_->over()) demoOverTime_ += dt;
-            if (demoOverTime_ >= kDemoEndHold || pageTime_ >= kDemoMaxTime) {
-                if (nextAttractTable())
-                    enterAttractPage(replays_[static_cast<std::size_t>(attractTable_)] ? AttractPage::Replay : AttractPage::HighScores);
-                else
-                    enterAttractPage(afterHighScores());
-            }
-            break;
-        case AttractPage::Replay:
-            tickMatch(input, true);
-            if (match_ && match_->over()) demoOverTime_ += dt;
-            if (!match_ || demoOverTime_ >= kDemoEndHold || pageTime_ >= kReplayMaxTime) enterAttractPage(AttractPage::HighScores);
-            break;
-        case AttractPage::HighScores:
-            if (pageTime_ >= kHighScoresTime) enterAttractPage(afterHighScores());
-            break;
-        case AttractPage::Stats:
-            if (pageTime_ >= kStatsTime + kAttractBoardPages * kAttractBoardPageSeconds) enterAttractPage(afterStats());
-            break;
-        case AttractPage::Archive:
-            if (pageTime_ >= kArchiveTime) enterAttractPage(AttractPage::Title);
-            break;
+            done = done || demoOverTime_ >= kDemoEndHold || (attractPage_ == AttractPage::Replay && !match_);
         }
+        if (done) nextAttractPageNow();
         for (int s = 0; s < gameplay::kMaxStations && state_ == ArcadeState::Attract; ++s)
             if (input.stations[static_cast<std::size_t>(s)].startPressed) tryJoin(s);
         // A start that opened the vote screen may be followed by others in the same tick.
@@ -1747,7 +1754,7 @@ void ArcadeMachine::tick(const ArcadeInput& input) {
             if (state_ == ArcadeState::GameOver && rematchWanted(s) && rematchOpen()) continue; // the rematch took it
             tryJoin(s);
         }
-        if (state_ == ArcadeState::InsertCoin && stateTime_ >= kInsertCoinIdle) enter(ArcadeState::Attract);
+        if (state_ == ArcadeState::InsertCoin && stateTime_ >= static_cast<double>(settings_.cabinet.idleSeconds)) enter(ArcadeState::Attract);
         if (state_ == ArcadeState::GameOver && stateTime_ >= gameOverHold(settings_, rematchLineup_.has_value())) {
             const bool canPlay = credits_.freePlay() || credits_.credits() > 0;
             enter(canPlay ? ArcadeState::InsertCoin : ArcadeState::Attract);

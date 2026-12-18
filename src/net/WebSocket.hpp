@@ -39,6 +39,12 @@ std::string wsKey(const std::array<std::uint8_t, 16>& random);
 // The GET that asks the server to switch to WebSocket. `route` is appended to the URL's path.
 std::string wsUpgradeRequest(const WsUrl& url, std::string_view route, std::string_view key, std::string_view userAgent);
 
+// The service menu's network check (WsProbeTimes): a plain GET of the relay's own address, asking it
+// to close after answering.
+std::string wsProbeRequest(const WsUrl& url, std::string_view userAgent);
+// The status of an HTTP/1.x answer from its status line ("HTTP/1.1 200 OK" -> 200); 0 when there is none.
+int parseHttpStatus(std::string_view bytes);
+
 struct WsUpgradeReply {
     enum class Status { Incomplete, Ok, Failed };
     Status status = Status::Incomplete;

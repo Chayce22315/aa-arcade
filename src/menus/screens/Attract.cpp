@@ -7,26 +7,55 @@
 #include <numbers>
 #include <vector>
 
+#include <SDL3/SDL.h>
+
+#include "arcade/Cabinet.hpp"
 #include "engine/Branding.hpp"
 #include "menus/AchievementAnim.hpp"
 #include "menus/screens/Common.hpp"
 
 namespace spindle::menus::screens {
 
+namespace {
+
+// The local time for the title's clock ([Cabinet] clock); nothing when the clock is off.
+std::string titleClock(const ScreenContext& c) {
+    const auto style = c.arcade.settings().cabinet.clock;
+    if (style == config::ClockStyle::Off) return {};
+    SDL_Time now = 0;
+    SDL_DateTime dt{};
+    if (!SDL_GetCurrentTime(&now) || !SDL_TimeToDateTime(now, &dt, true)) return {};
+    return arcade::formatClock(dt.hour, dt.minute, style);
+}
+
+} // namespace
+
 void drawTitle(const ScreenContext& c) {
+    const auto& cab = c.arcade.settings().cabinet;
     const float cx = midX(c);
     decorativeCircle(c, {cx, areaY(c, 640)}, 1.0f, c.time);
-    // The letters arrive one by one, each pinned by a needle shot up from below.
     const std::string title(kTitle);
     const float cap = capPx(c, 120);
     const float width = render::Renderer2D::textWidth(title, cap);
     const float x0 = cx - width * 0.5f, top = areaY(c, 170);
     const double t = c.arcade.pageTime();
     constexpr double kFirst = 0.25, kStep = 0.14, kFlight = 0.22;
+    constexpr double kWaveSpeed = 2.4, kWaveLag = 0.55; // the wave: radians a second, and between letters
+    constexpr float kWaveHeight = 0.08f;               // of the letters' height
     for (std::size_t i = 0; i < title.size(); ++i) {
         const float lx = x0 + render::Renderer2D::textWidth(std::string_view(title).substr(0, i), cap);
         const float lw = render::Renderer2D::textWidth(std::string_view(title).substr(i, 1), cap);
         const float mid = lx + lw * 0.5f;
+        if (cab.logo == config::LogoStyle::Plain) {
+            c.r.text(std::string_view(title).substr(i, 1), {lx, top}, cap, colors::kWhite, Align::Left);
+            continue;
+        }
+        if (cab.logo == config::LogoStyle::Wave) {
+            const float lift = reduceFlashes(c) ? 0.0f : std::sin(static_cast<float>(c.time * kWaveSpeed - kWaveLag * static_cast<double>(i))) * cap * kWaveHeight;
+            c.r.text(std::string_view(title).substr(i, 1), {lx, top - lift}, cap, colors::kWhite, Align::Left);
+            continue;
+        }
+        // Needles: the letters arrive one by one, each pinned by a needle shot up from below.
         const double hit = kFirst + kStep * static_cast<double>(i);
         if (t >= hit) {
             c.r.text(std::string_view(title).substr(i, 1), {lx, top}, cap, colors::kWhite, Align::Left);
@@ -38,9 +67,12 @@ void drawTitle(const ScreenContext& c) {
             c.r.fillCircle({mid, y}, px(c, 11), colors::kWhite);
         }
     }
-    textAt(c, kTagline, cx, areaY(c, 372), 22, colors::kDim);
+    if (const std::string_view tagline = arcade::titleTagline(cab.tagline, kTagline); !tagline.empty())
+        c.r.text(tagline, {cx, areaY(c, 372)}, fitCap(tagline, c.layout.area.w - px(c, 120), capPx(c, 22)), colors::kDim, Align::Center);
+    if (const std::string clock = titleClock(c); !clock.empty())
+        c.r.text(clock, {c.layout.area.x + c.layout.area.w - px(c, 40), areaY(c, 40)}, capPx(c, 26), colors::kDim, Align::Right);
     textAt(c, std::format("v{}", kVersion), cx, areaY(c, 1010), 14, colors::kFaint);
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 900), 40, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 900), 40);
     // Practice is a free game: where to find it, on free play (docs/RULES.md "Practice").
     if (c.arcade.settings().arcade.freePlay && t > 1.5)
         textAt(c, c.touchUi ? "practice: in the gear menu" : "shift + P: practice", cx, areaY(c, 970), 16, colors::kDim);
@@ -63,7 +95,7 @@ void drawWhatsNew(const ScreenContext& c) {
         c.r.text(lines[i], {cx - px(c, 760), areaY(c, y)}, cap, colors::kWhite.withAlpha(k), Align::Left);
         y += 66.0f;
     }
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 960), 32, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 960), 32);
 }
 
 namespace {
@@ -141,7 +173,7 @@ void drawHowTo(const ScreenContext& c) {
             x += px(c, spacing);
         }
     }
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 960), 32, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 960), 32);
 }
 
 namespace {
@@ -178,14 +210,15 @@ void drawHighScores(const ScreenContext& c) {
     const auto& t = hs.tables(table);
     drawTable(c, t.allTime, cx - px(c, 430), 240.0f, "all time", "no scores yet");
     drawTable(c, t.today, cx + px(c, 430), 240.0f, "today", "no scores yet today");
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 960), 34, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 960), 34);
 }
 
 // The cabinet's lifetime numbers and its achievements (earned in gold, the rest dim).
 void drawStats(const ScreenContext& c) {
     // After "this machine", a few pages of the statistics board (docs/RULES.md "Statistics").
-    if (const double t = c.arcade.pageTime(); t >= arcade::ArcadeMachine::kStatsTime) {
-        drawStatsBoard(c, static_cast<int>((t - arcade::ArcadeMachine::kStatsTime) / arcade::kAttractBoardPageSeconds));
+    const double statsSeconds = arcade::attractSeconds(c.arcade.settings().cabinet, arcade::AttractPage::Stats);
+    if (const double t = c.arcade.pageTime(); t >= statsSeconds) {
+        drawStatsBoard(c, static_cast<int>((t - statsSeconds) / arcade::kAttractBoardPageSeconds));
         return;
     }
     const float cx = midX(c);
@@ -219,7 +252,7 @@ void drawStats(const ScreenContext& c) {
         drawAchievementIcon(c.r, a, {x, yy + cap * 0.5f}, std::max(px(c, 15), cap * 0.8f), got ? kGold : colors::kFaint);
         c.r.text(arcade::achievementInfo(a).name, {x + px(c, 30), yy}, cap, got ? colors::kWhite : colors::kFaint, Align::Left);
     }
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 960), 34, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 960), 34);
 }
 
 namespace {
@@ -369,12 +402,12 @@ void drawInsertCoin(const ScreenContext& c) {
     textAt(c, credits.freePlay() ? std::string("FREE PLAY") : std::format("CREDIT {}", credits.credits()), cx, areaY(c, 300), 80,
            colors::kWhite);
     if (credits.canJoin()) {
-        if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 520), 44, colors::kWhite);
+        promptAt(c, startPrompt(c), cx, areaY(c, 520), 44);
         if (!credits.freePlay())
             textAt(c, std::format("{} credit{} per player", credits.config().creditsPerGame, credits.config().creditsPerGame > 1 ? "s" : ""),
                    cx, areaY(c, 620), 20, colors::kDim);
-    } else if (blink(c.time)) {
-        textAt(c, "INSERT COIN", cx, areaY(c, 520), 44, colors::kWhite);
+    } else {
+        promptAt(c, "INSERT COIN", cx, areaY(c, 520), 44);
     }
 }
 

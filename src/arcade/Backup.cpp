@@ -160,7 +160,7 @@ std::string backupFileName(std::string_view isoDate) {
 }
 
 bool transferableSection(std::string_view section) {
-    for (std::string_view s : {"Appearance", "Audio", "Feedback", "Accessibility"})
+    for (std::string_view s : {"Appearance", "Audio", "Feedback", "Accessibility", "Effects"})
         if (config::equalsIgnoreCase(section, s)) return true;
     return section.size() > 5 && config::equalsIgnoreCase(section.substr(0, 5), "Keys.");
 }

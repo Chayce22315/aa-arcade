@@ -302,13 +302,17 @@ add_library(spindle_core STATIC
   src/arcade/ShareCode.cpp
   src/arcade/Presets.cpp
   src/arcade/Championship.cpp
+  src/arcade/Cabinet.cpp
+  src/arcade/CabinetEffects.cpp
+  src/arcade/ReplayIntegrity.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
   src/render/Theme.cpp
   src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
-  src/menus/MenuModel.cpp)
+  src/menus/MenuModel.cpp
+  src/menus/Diagnostics.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
 target_link_libraries(spindle_core PUBLIC spindle_lua)
 spindle_set_warnings(spindle_core)
@@ -333,7 +337,7 @@ endif()
 spindle_set_warnings(spindle_net)
 
 # A relay over a WebSocket (ws://, or wss:// through Mbed TLS): the transport a Cloudflare relay takes.
-add_library(spindle_wss STATIC src/net/WebSocketTransport.cpp)
+add_library(spindle_wss STATIC src/net/WebSocketTransport.cpp src/net/RelayProbe.cpp)
 target_link_libraries(spindle_wss PUBLIC spindle_net PRIVATE MbedTLS::mbedtls)
 spindle_set_warnings(spindle_wss)
 
@@ -390,6 +394,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Pages.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
+  src/menus/ServicePages.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
   src/engine/Share.cpp
@@ -515,7 +520,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestPackBrowser.cpp
     tests/TestBoards.cpp
     tests/TestArchives.cpp
-    tests/TestPagesMenu.cpp)
+    tests/TestPagesMenu.cpp
+    tests/TestCabinet.cpp
+    tests/TestDiagnostics.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

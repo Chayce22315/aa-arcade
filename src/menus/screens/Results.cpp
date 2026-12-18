@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <numbers>
 #include <string>
 
+#include "arcade/CabinetEffects.hpp"
 #include "arcade/DailyCode.hpp"
 #include "menus/screens/Common.hpp"
 
@@ -82,6 +85,85 @@ std::array<std::string, gameplay::kMaxStations> awards(const gameplay::Match& m)
 } // namespace
 
 // Results: one card per player in their own column, with place, score and an award.
+namespace {
+
+// A fixed scramble of n as a share 0..1 (an integer hash: the looks below never touch a match's rng).
+float unitHash(int n) {
+    auto h = static_cast<std::uint32_t>(n) * 0x9E3779B1u + 0x7F4A7C15u;
+    h ^= h >> 16;
+    h *= 0x85EBCA6Bu;
+    h ^= h >> 13;
+    return static_cast<float>(h & 0xFFFFu) / 65536.0f;
+}
+
+// [Effects] victory, under the winner's column (crown is 1.2's look: the gold frame alone).
+void drawVictoryUnder(const ScreenContext& c, const Rect& col, int winner) {
+    const auto style = drawnEffects(c).victory;
+    const float top = areaY(c, 0), floor = col.y + px(c, 660);
+    const float t = static_cast<float>(c.time);
+    switch (style) {
+    case config::VictoryStyle::Crown: break;
+    case config::VictoryStyle::Spotlight: {
+        c.r.gradientRect({col.x, top, col.w, floor - top}, kGold.withAlpha(0.0f), kGold.withAlpha(0.16f));
+        // The pool of light on the floor: a circle squashed flat.
+        const float rx = col.w * 0.42f, ry = px(c, 26.0f);
+        c.r.pushTransform(1.0f, ry / rx, {0.0f, floor * (1.0f - ry / rx)});
+        c.r.fillCircle({col.x + col.w * 0.5f, floor}, rx, kGold.withAlpha(0.22f));
+        c.r.popTransform();
+        break;
+    }
+    case config::VictoryStyle::Fireworks: {
+        constexpr float kBurstSeconds = 1.3f; // a new burst this often
+        constexpr int kBursts = 2;            // bursts still showing at once
+        constexpr int kSparks = 16;
+        const int now = static_cast<int>(std::floor(t / kBurstSeconds));
+        for (int b = 0; b < kBursts; ++b) {
+            const int id = now - b;
+            const float age = t - static_cast<float>(id) * kBurstSeconds;
+            const float life = kBurstSeconds * static_cast<float>(kBursts);
+            if (age < 0.0f || age >= life) continue;
+            const float k = age / life;
+            const Vec2 o{col.x + col.w * (0.2f + 0.6f * unitHash(id * 3)), col.y + px(c, 120.0f + 360.0f * unitHash(id * 3 + 1))};
+            const Color tint = unitHash(id * 3 + 2) < 0.5f ? kGold : stationColor(c, winner);
+            const float reach = px(c, 110.0f) * easeOut(std::min(1.0f, k * 2.5f));
+            for (int i = 0; i < kSparks; ++i) {
+                const float a = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(kSparks);
+                const Vec2 d{std::cos(a), std::sin(a)};
+                const float drop = px(c, 40.0f) * k * k; // sparks sink as they fade
+                c.r.line({o.x + d.x * reach * 0.7f, o.y + d.y * reach * 0.7f + drop}, {o.x + d.x * reach, o.y + d.y * reach + drop}, px(c, 3.0f),
+                         tint.withAlpha(1.0f - k));
+            }
+        }
+        break;
+    }
+    case config::VictoryStyle::Confetti: {
+        constexpr int kPieces = 44;
+        const float height = floor - top;
+        for (int i = 0; i < kPieces; ++i) {
+            const float speed = px(c, 90.0f + 110.0f * unitHash(i * 5));
+            const float y = top + std::fmod(t * speed + height * unitHash(i * 5 + 1), height);
+            const float x = col.x + col.w * (0.08f + 0.84f * unitHash(i * 5 + 2)) + px(c, 10.0f) * std::sin(t * 2.0f + static_cast<float>(i));
+            const float spin = t * (2.0f + 3.0f * unitHash(i * 5 + 3)) + static_cast<float>(i);
+            const float half = px(c, 6.0f);
+            const Vec2 d{std::cos(spin) * half, std::sin(spin) * half * 0.6f};
+            const int pick = static_cast<int>(unitHash(i * 5 + 4) * 3.0f);
+            const Color tint = pick == 0 ? kGold : pick == 1 ? stationColor(c, winner) : colors::kWhite;
+            c.r.line({x - d.x, y - d.y}, {x + d.x, y + d.y}, px(c, 5.0f), tint.withAlpha(0.85f));
+        }
+        break;
+    }
+    }
+}
+
+// Spotlight: the other columns sit in the dark.
+void drawVictoryOver(const ScreenContext& c, int winner) {
+    if (drawnEffects(c).victory != config::VictoryStyle::Spotlight) return;
+    for (int s = 0; s < gameplay::kMaxStations; ++s)
+        if (s != winner) c.r.fillRect(c.layout.columns[static_cast<std::size_t>(s)], colors::kBlack.withAlpha(0.45f));
+}
+
+} // namespace
+
 void drawGameOver(const ScreenContext& c) {
     const auto& res = c.arcade.lastResult();
     const gameplay::Match* m = c.arcade.match();
@@ -104,6 +186,8 @@ void drawGameOver(const ScreenContext& c) {
     textAt(c, headline, cx, areaY(c, 100), 22, colors::kDim);
     const auto prizes = awards(*m);
     const auto end = gameplay::modeRules(res->gameMode).end;
+    const int champion = res->winner >= 0 && !res->standings.empty() ? res->standings.front() : -1;
+    if (champion >= 0) drawVictoryUnder(c, c.layout.columns[static_cast<std::size_t>(champion)], champion);
     for (std::size_t rank = 0; rank < res->standings.size(); ++rank) {
         const int s = res->standings[rank];
         const auto i = static_cast<std::size_t>(s);
@@ -134,6 +218,7 @@ void drawGameOver(const ScreenContext& c) {
                 c.r.text(shown, {x, col.y + px(c, 676)}, fitCap(shown, col.w - px(c, 30), capPx(c, 20)), colors::kWhite, Align::Center);
             }
     }
+    if (champion >= 0) drawVictoryOver(c, champion);
 }
 
 // Rematch: the humans who played press start again within the time to play it again at once.
@@ -165,7 +250,7 @@ void drawRematch(const ScreenContext& c) {
     c.r.fillRect({0, areaY(c, 930), c.layout.width, px(c, 120)}, colors::kBlack.withAlpha(0.8f));
     const int left = static_cast<int>(std::ceil(a.rematchTimeLeft()));
     textAt(c, std::format("rematch?  {}", left), cx, areaY(c, 944), 30, kGold);
-    if (blink(c.time)) textAt(c, std::string(startPrompt(c)) + "  at your station", cx, areaY(c, 994), 18, colors::kWhite);
+    promptAt(c, std::string(startPrompt(c)) + "  at your station", cx, areaY(c, 994), 18);
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         if (!a.rematchWanted(s)) continue;
         const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
