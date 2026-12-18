@@ -87,6 +87,23 @@ TEST_CASE(extras_menu_keeps_its_cursor_when_rows_change) {
     CHECK_EQ(m.menu().items()[2].value(), std::string("not installed"));
 }
 
+TEST_CASE(extras_menu_shows_rows_in_their_order_whatever_the_app_lists) {
+    ExtrasMenu m;
+    m.open({{ExtrasRow::Backup, true, ""}, {ExtrasRow::Records, true, ""}, {ExtrasRow::Infinite, true, ""}, {ExtrasRow::Packs, true, ""}},
+           ExtrasRow::Packs);
+    REQUIRE(m.entries().size() == 4u);
+    CHECK(m.entries()[0].row == ExtrasRow::Infinite);
+    CHECK(m.entries()[1].row == ExtrasRow::Records);
+    CHECK(m.entries()[2].row == ExtrasRow::Packs);
+    CHECK(m.entries()[3].row == ExtrasRow::Backup);
+    CHECK(m.current()->row == ExtrasRow::Packs);
+    m.refresh({{ExtrasRow::Packs, true, ""}, {ExtrasRow::Infinite, true, ""}, {ExtrasRow::Records, true, ""}});
+    CHECK(m.entries()[1].row == ExtrasRow::Records);
+    CHECK(m.current()->row == ExtrasRow::Packs);
+    m.move(-1);
+    CHECK(m.current()->row == ExtrasRow::Records);
+}
+
 TEST_CASE(extras_menu_back_closes) {
     ExtrasMenu m;
     m.open({});

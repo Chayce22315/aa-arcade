@@ -44,11 +44,17 @@ std::string_view extrasRowBlurb(ExtrasRow row) {
     return "";
 }
 
+// The rows go on screen in ExtrasRow order, whatever order the app listed them in.
+void ExtrasMenu::sortRows() {
+    std::stable_sort(entries_.begin(), entries_.end(), [](const ExtrasEntry& a, const ExtrasEntry& b) { return a.row < b.row; });
+}
+
 void ExtrasMenu::open(std::vector<ExtrasEntry> entries, ExtrasRow select) {
     open_ = true;
     time_ = 0.0;
     events_.clear();
     entries_ = std::move(entries);
+    sortRows();
     build();
     for (std::size_t i = 0; i < entries_.size(); ++i)
         if (entries_[i].row == select) menu_.select(static_cast<int>(i));
@@ -58,6 +64,7 @@ void ExtrasMenu::refresh(std::vector<ExtrasEntry> entries) {
     const ExtrasEntry* at = current();
     const ExtrasRow keep = at ? at->row : ExtrasRow::Infinite;
     entries_ = std::move(entries);
+    sortRows();
     build();
     for (std::size_t i = 0; i < entries_.size(); ++i)
         if (entries_[i].row == keep) menu_.select(static_cast<int>(i));

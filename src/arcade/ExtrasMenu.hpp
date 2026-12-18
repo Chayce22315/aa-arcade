@@ -75,6 +75,7 @@ public:
 
 private:
     void build();
+    void sortRows();
     void emit(ExtrasMenuEvent e, audio::SoundId s = audio::SoundId::MenuMove, ExtrasRow row = ExtrasRow::Infinite) {
         events_.push_back({e, s, row});
     }

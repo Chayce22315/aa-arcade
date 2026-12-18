@@ -805,16 +805,6 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
     // Custom match: the presets can be edited any time; playing one needs free play (the screen says so).
     rows.push_back({ExtrasRow::CustomMatch, true,
                     presets_.empty() ? std::string("no presets yet") : std::format("{} preset{}", presets_.size(), presets_.size() == 1 ? "" : "s")});
-    // The level packs: the built-in ones and every saved file (counted, not read, every second).
-    {
-        std::size_t files = 0;
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(paths_.packs(), ec))
-            if (entry.path().extension() == ".pack" && !arcade::builtInPackFile(pathToUtf8(entry.path().stem()))) ++files;
-        const std::size_t packs = files + (arcade_->christmasActive() ? 3u : 2u);
-        rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
-    }
-    rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
     // The reading pages: always open.
     {
         int standing = 0;
@@ -828,6 +818,16 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
                         std::format("{} of {} notes", arcade::devNotesUnlocked(arcade_->progress()), arcade::kDevNoteCount)});
         rows.push_back({ExtrasRow::Story, true, std::string()});
     }
+    // The level packs: the built-in ones and every saved file (counted, not read, every second).
+    {
+        std::size_t files = 0;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(paths_.packs(), ec))
+            if (entry.path().extension() == ".pack" && !arcade::builtInPackFile(pathToUtf8(entry.path().stem()))) ++files;
+        const std::size_t packs = files + (arcade_->christmasActive() ? 3u : 2u);
+        rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
+    }
+    rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
     return rows;
 }
 
