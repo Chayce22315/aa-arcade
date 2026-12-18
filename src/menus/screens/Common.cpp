@@ -1,5 +1,8 @@
 #include "menus/screens/Common.hpp"
 
+#include "arcade/Cabinet.hpp"
+#include "arcade/CabinetEffects.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -51,6 +54,15 @@ float areaY(const ScreenContext& c, float ref) { return c.layout.area.y + px(c, 
 const char* startPrompt(const ScreenContext& c) {
     if (!c.arcade.credits().canJoin()) return "INSERT COIN";
     return c.touchUi ? "TAP TO START" : "PRESS START";
+}
+
+config::Settings::Effects drawnEffects(const ScreenContext& c) {
+    return arcade::resolveEffects(c.arcade.settings().effects, arcade::medalCounts(c.arcade.progress()), reduceFlashes(c));
+}
+
+void promptAt(const ScreenContext& c, std::string_view s, float x, float y, float cap) {
+    const float a = arcade::promptAlpha(c.arcade.settings().cabinet.prompt, c.time);
+    if (a > 0.0f) textAt(c, s, x, y, cap, colors::kWhite.withAlpha(a));
 }
 
 void creditLine(const ScreenContext& c) {

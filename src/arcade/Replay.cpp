@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <limits>
 
 #include "config/IniDocument.hpp"
 
@@ -224,14 +225,27 @@ std::array<int, gameplay::kMaxStations> ReplayPlayer::presses(std::uint64_t tick
     return out;
 }
 
-std::array<std::int64_t, gameplay::kMaxStations> runReplay(const Replay& replay, gameplay::LevelProvider& levels) {
-    gameplay::Match m(replay.config, replay.participants, levels);
-    ReplayPlayer player(replay);
-    while (!m.over() && !player.done(m.tickCount())) m.tick(player.presses(m.tickCount()));
+ReplayRun::ReplayRun(const Replay& replay, gameplay::LevelProvider& levels) : match_(replay.config, replay.participants, levels), player_(replay) {}
+
+bool ReplayRun::done() const { return match_.over() || player_.done(match_.tickCount()); }
+
+bool ReplayRun::step(std::size_t maxTicks) {
+    for (std::size_t i = 0; i < maxTicks && !done(); ++i) match_.tick(player_.presses(match_.tickCount()));
+    return done();
+}
+
+std::array<std::int64_t, gameplay::kMaxStations> ReplayRun::scores() const {
     std::array<std::int64_t, gameplay::kMaxStations> out{};
     for (int s = 0; s < gameplay::kMaxStations; ++s)
-        if (const auto& p = m.participant(s)) out[static_cast<std::size_t>(s)] = p->score;
+        if (const auto& p = match_.participant(s)) out[static_cast<std::size_t>(s)] = p->score;
     return out;
+}
+
+std::array<std::int64_t, gameplay::kMaxStations> runReplay(const Replay& replay, gameplay::LevelProvider& levels) {
+    ReplayRun run(replay, levels);
+    while (!run.step(std::numeric_limits<std::size_t>::max())) {
+    }
+    return run.scores();
 }
 
 } // namespace spindle::arcade

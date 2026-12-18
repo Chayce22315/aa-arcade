@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <numbers>
 #include <string>
 
+#include "arcade/CabinetEffects.hpp"
 #include "menus/screens/Common.hpp"
 
 namespace spindle::menus::screens {
@@ -108,10 +110,25 @@ void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s) {
     // Laid out top to bottom by the real text sizes (phones and small windows raise the small caps).
     float y = col.y + px(c, kScoreY);
 
-    // Score.
-    const std::string score = std::to_string(m.liveScore(s));
+    // Score: sized by the final number; the [Effects] score animation plays on the newest change.
+    const std::int64_t live = m.liveScore(s);
+    const std::string score = std::to_string(live);
     const float scoreCap = fitCap(score, w, capPx(c, 26));
-    c.r.text(score, {x, y}, scoreCap, out ? colors::kOut : colors::kWhite, Align::Left);
+    std::string shown = score;
+    float shownCap = scoreCap;
+    if (const gameplay::LogEntry* e = p->recentLog(0); e && !out && e->points != 0 && m.tickCount() >= e->tick) {
+        const double since = static_cast<double>(m.tickCount() - e->tick) * geom::kTickSeconds;
+        switch (drawnEffects(c).score) {
+        case config::ScoreAnimation::Classic: break;
+        case config::ScoreAnimation::SlotRoll: shown = arcade::slotRollText(live - e->points, live, since); break;
+        case config::ScoreAnimation::Typewriter:
+            shown = arcade::typewriterText(live, since);
+            shownCap = std::min(scoreCap, fitCap(shown, w, scoreCap));
+            break;
+        case config::ScoreAnimation::Pop: shownCap = scoreCap * arcade::popScale(since); break;
+        }
+    }
+    c.r.text(shown, {x, y - (shownCap - scoreCap)}, shownCap, out ? colors::kOut : colors::kWhite, Align::Left);
     if (out) return;
     y += scoreCap + px(c, 26.0f);
 

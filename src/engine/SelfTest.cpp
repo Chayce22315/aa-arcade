@@ -6,6 +6,7 @@
 #include <fstream>
 #include <memory>
 
+#include "arcade/Cabinet.hpp"
 #include "arcade/DeterminismGate.hpp"
 #include "arcade/OnlineLinks.hpp"
 #include "collision/Collision.hpp"
@@ -1970,6 +1971,105 @@ void SelfTest::build() {
     waitFor("championship: the extras again", [this] { return !app_.championshipMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
     add("championship: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("championship: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // --- 1.3 cabinet and service pages (docs/SERVICE_MENU.md): each new page, desktop and phone. The
+    // network page stays idle (no check is run: the self-test never needs the internet).
+    const auto servicePage = [&](const std::string& label, const std::string& title) {
+        add("service pages: select " + label, serviceSelect(label));
+        waitFor("service pages: the " + title + " page", [this, title] { return app_.serviceMenu().pageTitle() == title; }, 5);
+        add("service pages: let it draw", settle(0.3));
+    };
+    const auto serviceMain = [&] {
+        add("service pages: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+        waitFor("service pages: the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; }, 5);
+    };
+    add("service pages: open the service menu", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("service pages: the main page", [this] { return app_.serviceMenu().isOpen() && app_.serviceMenu().pageTitle() == "service menu"; }, 5);
+    servicePage("cabinet", "cabinet");
+    add("service pages: the attract loop's rows and the defaults", [this] {
+        const auto& sm = app_.serviceMenu();
+        check(sm.edited().cabinet == config::Settings::defaults().cabinet, "the cabinet settings are not the defaults");
+        check(arcade::attractOrder(sm.edited().cabinet.attractPages).size() == arcade::kAttractPageCount, "the default loop lacks a page");
+        return true;
+    });
+    shot("64_cabinet");
+    phoneShot("64_cabinet_phone");
+    serviceMain();
+    servicePage("effects", "effects");
+    shot("65_effects");
+    phoneShot("65_effects_phone");
+    serviceMain();
+    // Earlier blocks may leave a pad in slot 1; only the one plugged in here is unplugged afterwards.
+    const auto pluggedPad = std::make_shared<bool>(false);
+    add("service pages: plug in an xbox pad", once([this, pluggedPad] {
+        if (ctl_[1].joystick) return;
+        attachPad(1, 0x045e, 0x0b13, "selftest xbox pad");
+        *pluggedPad = true;
+    }));
+    waitFor("service pages: the pad is seen", [this] {
+        for (const auto& d : app_.inputSystem().devices().devices())
+            if (d->kind == input::DeviceKind::Gamepad) return true;
+        return false;
+    }, 5);
+    // The pad's south button is menu select, so it is pressed only once the page is open (its first
+    // row, the controller picker, has nothing to select).
+    servicePage("controller diagnostics", "controller diagnostics");
+    add("service pages: hold a button and tilt a stick on the xbox pad", once([this] {
+        Controller& c = ctl_[1];
+        if (!c.joystick) return;
+        SDL_SetJoystickVirtualButton(c.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_LEFTX, 16384);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 24000);
+    }));
+    add("service pages: let the pad's state draw", settle(0.3));
+    add("service pages: still on the controller page", [this] {
+        check(app_.serviceMenu().pageTitle() == "controller diagnostics", "the pad's buttons left the controller page");
+        return true;
+    });
+    shot("66_service_controller");
+    phoneShot("66_service_controller_phone");
+    add("service pages: let go of the pad", once([this] {
+        Controller& c = ctl_[1];
+        if (!c.joystick) return;
+        SDL_SetJoystickVirtualButton(c.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0);
+    }));
+    add("service pages: unplug the pad", once([this, pluggedPad] {
+        if (*pluggedPad) detach(1);
+    }));
+    serviceMain();
+    servicePage("audio diagnostics", "audio diagnostics");
+    shot("66_service_audio");
+    phoneShot("66_service_audio_phone");
+    serviceMain();
+    servicePage("network diagnostics", "network diagnostics");
+    add("service pages: the network check is idle", [this] {
+        const auto& page = app_.serviceMenu();
+        check(page.selectedLabel() == "run check", "the network page does not start on its run check row");
+        return true;
+    });
+    shot("66_service_network");
+    phoneShot("66_service_network_phone");
+    serviceMain();
+    servicePage("storage", "storage");
+    shot("66_service_storage");
+    phoneShot("66_service_storage_phone");
+    serviceMain();
+    servicePage("replay check", "replay check");
+    add("service pages: run the replay check", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("service pages: every replay checked, none mismatched", [this] {
+        const auto& sm = app_.serviceMenu();
+        if (sm.replayCheck().running() || !sm.replayCheck().started()) return false;
+        check(sm.replayCheck().count(arcade::ReplayVerdict::Mismatch) == 0, "a saved replay no longer plays back the same: " + sm.replayCheck().summary());
+        return true;
+    }, 60);
+    add("service pages: let it draw", settle(0.3));
+    shot("66_service_replays");
+    phoneShot("66_service_replays_phone");
+    serviceMain();
+    add("service pages: leave without saving", serviceSelect("exit without saving"));
+    waitFor("service pages: closed", [this] { return !app_.serviceMenu().isOpen(); }, 5);
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

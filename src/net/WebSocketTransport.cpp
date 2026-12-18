@@ -330,6 +330,45 @@ public:
         return fail("stopped");
     }
 
+    // The service menu's network check: TCP, TLS (wss) and a plain GET of the relay's address, timed,
+    // stopping at the end of the reply's headers. Nothing is upgraded and no room is made.
+    WsProbeTimes probe(const WebSocketOptions& options, const std::atomic<bool>& stop) {
+        WsProbeTimes t;
+        const auto ms = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        const Clock::time_point start = Clock::now();
+        const Clock::time_point deadline = start + kConnectTimeout;
+        sock_ = connectTcp(options.url.host, options.url.port, deadline, stop, error_);
+        if (sock_ == kNoSock) return t.error = error_, t;
+        const Clock::time_point connected = Clock::now();
+        t.connectMs = ms(start, connected);
+        if (options.url.tls && !startTls(options, deadline, stop)) return t.error = error_, t;
+        const Clock::time_point secured = Clock::now();
+        t.tlsMs = options.url.tls ? ms(connected, secured) : 0.0;
+        const std::string request = wsProbeRequest(options.url, options.userAgent);
+        if (!writeAll(std::span(reinterpret_cast<const std::uint8_t*>(request.data()), request.size()), deadline))
+            return t.error = error_.empty() ? std::string("sending failed") : error_, t;
+        std::string reply;
+        std::array<std::uint8_t, 2048> buf{};
+        while (!stop) {
+            std::size_t got = 0;
+            const Io io = rawRead(buf.data(), buf.size(), got);
+            if (io == Io::Done) {
+                reply.append(reinterpret_cast<const char*>(buf.data()), got);
+                if (reply.find("\r\n\r\n") != std::string::npos || reply.size() > 16384) break;
+                continue;
+            }
+            if (io == Io::Closed || io == Io::Failed) break;
+            if (Clock::now() >= deadline) return t.error = "the relay did not answer", t;
+            waitFor(sock_, io == Io::WantWrite ? Wait::Write : Wait::Read, msLeft(deadline));
+        }
+        t.replyMs = ms(secured, Clock::now());
+        t.status = parseHttpStatus(reply);
+        if (t.status == 0) return t.error = reply.empty() ? std::string("the relay closed without answering") : std::string("the relay's answer is not HTTP"), t;
+        t.ok = true;
+        teardown();
+        return t;
+    }
+
     bool sendFrame(WsOpcode op, std::span<const std::uint8_t> payload) {
         std::array<std::uint8_t, 4> mask{};
         setup_.random(mask.data(), mask.size());
@@ -712,6 +751,12 @@ private:
 };
 
 } // namespace
+
+WsProbeTimes probeWebSocketRelay(const WebSocketOptions& options, const std::atomic<bool>& stop) {
+    TlsSetup tls;
+    Connection c(tls);
+    return c.probe(options, stop);
+}
 
 WebSocketTransport::WebSocketTransport(WebSocketOptions options) : shared_(std::make_shared<Shared>()) {
     shared_->options = std::move(options);

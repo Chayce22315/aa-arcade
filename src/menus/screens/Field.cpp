@@ -7,6 +7,7 @@
 #include <format>
 #include <numbers>
 
+#include "arcade/CabinetEffects.hpp"
 #include "menus/screens/Common.hpp"
 
 namespace spindle::menus::screens {
@@ -591,6 +592,54 @@ static void drawGhostLane(const ScreenContext& c) {
     textAt(c, std::format("ghost  {}", g->liveScore(gs)), col.x + col.w * 0.5f, col.y + px(c, 1012), 18, kGhost.withAlpha(1.0f));
 }
 
+// [Effects] elimination: the lane of a player just knocked out turns to "out" as the next round
+// gets ready (or at once on a forfeit). Shatter is 1.2's look (the miss's own shards, nothing
+// more); the others take the lane's circle away their own way over the "out" core.
+static void drawElimination(const ScreenContext& c, const gameplay::Match& m, int s) {
+    const auto& p = m.participant(s);
+    if (!p || !p->eliminated || m.stationInRound(s)) return;
+    const auto style = drawnEffects(c).elimination;
+    if (style == config::EliminationStyle::Shatter) return;
+    double since = -1.0;
+    if (p->forfeited) {
+        if (m.tickCount() >= p->eliminatedTick) since = static_cast<double>(m.tickCount() - p->eliminatedTick) * geom::kTickSeconds;
+    } else if (m.phase() == gameplay::MatchPhase::Ready && p->eliminatedRound == m.round() - 1) {
+        since = m.phaseTime();
+    }
+    if (since < 0.0) return;
+    const float k = arcade::eliminationProgress(since);
+    if (k >= 1.0f) return;
+    const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
+    const float reach = px(c, static_cast<float>(geom::kNeedleLength + geom::kBallRadius)) * render::ScreenLayout::kFieldScale;
+    const float core = px(c, static_cast<float>(geom::kCoreRadius));
+    const Color tint = stationColor(c, s);
+    const float width = px(c, 3.0f);
+    switch (style) {
+    case config::EliminationStyle::Shatter: break;
+    case config::EliminationStyle::Fade:
+        c.r.ring(o, reach, width, tint.withAlpha(1.0f - k));
+        c.r.fillCircle(o, core, tint.withAlpha(1.0f - k));
+        break;
+    case config::EliminationStyle::Dissolve: {
+        constexpr int kPieces = 48; // the circle's rim, cut into this many pieces
+        constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;
+        for (int i = 0; i < kPieces; ++i) {
+            if (arcade::dissolveCellGone(i, k)) continue;
+            const float a0 = kTurn * static_cast<float>(i) / static_cast<float>(kPieces);
+            const float a1 = kTurn * static_cast<float>(i + 1) / static_cast<float>(kPieces);
+            c.r.line({o.x + std::cos(a0) * reach, o.y + std::sin(a0) * reach}, {o.x + std::cos(a1) * reach, o.y + std::sin(a1) * reach}, width * 1.6f, tint);
+        }
+        break;
+    }
+    case config::EliminationStyle::Implode: {
+        const float r = core + (reach - core) * (1.0f - easeInOut(k));
+        c.r.ring(o, r, width, tint);
+        c.r.ring(o, r * 0.7f, width * 0.6f, tint.withAlpha(0.6f));
+        break;
+    }
+    }
+}
+
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
@@ -602,6 +651,7 @@ void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
         if (!demo && s == c.arcade.ghostColumn() && !p) continue; // the ghost's lane goes here
         drawLane(c, m, s, demo);
         drawStyleHud(c, m, s);
+        drawElimination(c, m, s);
     }
     if (!demo) drawGhostLane(c);
     // Someone just reached SPINDLE: a short purple flash over the whole screen.
@@ -619,10 +669,10 @@ void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
     if (const arcade::Replay* r = c.arcade.showingReplay(); demo && r) {
         band(c, 540, 130, 0.85f); // whose record this is, and the call to play
         textAt(c, std::format("record game  {}  {}", r->name, r->score), midX(c), areaY(c, 552), 24, kGold);
-        if (blink(c.time)) textAt(c, startPrompt(c), midX(c), areaY(c, 604), 36, colors::kWhite);
+        promptAt(c, startPrompt(c), midX(c), areaY(c, 604), 36);
     } else if (demo) {
         band(c, 570, 90, 0.85f); // the call to play stays readable over four busy circles
-        if (blink(c.time)) textAt(c, startPrompt(c), midX(c), areaY(c, 594), 40, colors::kWhite);
+        promptAt(c, startPrompt(c), midX(c), areaY(c, 594), 40);
     }
 }
 

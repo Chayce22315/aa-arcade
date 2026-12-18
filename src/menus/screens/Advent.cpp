@@ -86,7 +86,7 @@ void drawHolidays(const ScreenContext& c) {
         textAt(c, doors, cx, areaY(c, 880), 22, kGold);
         textAt(c, adventHint(c), cx, areaY(c, 922), 16, colors::kDim);
     }
-    if (blink(c.time)) textAt(c, startPrompt(c), cx, areaY(c, 968), 32, colors::kWhite);
+    promptAt(c, startPrompt(c), cx, areaY(c, 968), 32);
 }
 
 // An advent door is a solo game: the empty stations show which door, which try and the best so far.

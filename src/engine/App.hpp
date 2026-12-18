@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "arcade/ArcadeMachine.hpp"
@@ -89,6 +90,11 @@ public:
     double frameMilliseconds() const override { return frameMs_; }
     bool gameCenterAvailable() const override { return gameServices_->available(); }
     void showGameCenter() override { gameServices_->showDashboard(); }
+    bool controllerInDatabase(std::string_view guid) const override;
+    menus::AudioStats audioStats() const override;
+    void playAudioTest(bool sweep) override { audio_.playTest(sweep); }
+    menus::StorageReport storageReport() const override;
+    std::vector<arcade::ReplayCheckFile> replayCheckFiles() const override;
 
     // Used by the self-test driver.
     menus::ServiceMenu& serviceMenu() { return *service_; }
@@ -126,6 +132,7 @@ private:
     void tick(std::uint64_t tickEndNs);
     void render();
     void drawFrame(double subTick);
+    std::string screenKey() const; // which screen is showing, for [Effects] transitions
     // The pause menu over a paused match, and the practice setup screen (docs/RULES.md "Pause", "Practice").
     void updatePauseMenu(const input::TickInput& in, double dt);
     void openPauseMenu(bool live = false); // live: over an online match, which runs on
@@ -169,6 +176,8 @@ private:
     std::unique_ptr<gameplay::LevelScript> levels_;
     assets::ControllerDbCheck controllerDbCheck_;
     assets::ControllerDbStatus controllerDb_;
+    // gamecontrollerdb.txt's GUIDs for this platform, read when the controller page first asks.
+    mutable std::optional<std::set<std::string>> controllerDbGuids_;
     render::Display display_;
     std::unique_ptr<render::Renderer2D> renderer_;
     render::Textures textures_; // declared after display_ so it is destroyed before the renderer
@@ -212,6 +221,8 @@ private:
     double frameMs_ = 0.0;
     double exitHeld_ = 0.0;
     double clockSeconds_ = 0.0;
+    std::string screenKey_;      // the screen last drawn ([Effects] transitions start when it changes)
+    double screenShownAt_ = 0.0; // clockSeconds_ when it changed
     bool progressDirty_ = false;
     int screenSaverAllowed_ = -1; // last state set on a phone (-1 = not yet)
 

@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <string>
 
 #include <SDL3/SDL_time.h>
 
+#include "arcade/CabinetEffects.hpp"
 #include "assets/ControllerDbPin.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/Branding.hpp"
@@ -163,6 +165,10 @@ void App::updateScreenSaver() {
 void App::pumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        // [Cabinet] dim_minutes: any key, button or touch wakes a dimmed attract loop at once.
+        if (arcade_ && (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_FINGER_DOWN ||
+                        e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN))
+            arcade_->noteActivity();
         switch (e.type) {
         case SDL_EVENT_QUIT:
             log::info("app: quit requested by the system");
@@ -500,6 +506,17 @@ void App::drawFrame(double subTick) {
     // Christmas: snow over the attract loop and behind the lanes, whatever the theme (none in the menus).
     const bool snow = arcade_->christmasActive() && !service_->isOpen() && !(editor_->isOpen() && !editor_->testPlaying());
     menus::drawThemeBackdrop(*renderer_, layout_, clockSeconds_, snow);
+    // [Effects] screen transitions: the age of the screen now showing (drawing only).
+    const std::string key = screenKey();
+    if (key != screenKey_) {
+        screenKey_ = key;
+        screenShownAt_ = clockSeconds_;
+    }
+    const config::Settings::Effects& chosen = service_->isOpen() ? service_->edited().effects : settings_.effects;
+    const bool calm = service_->isOpen() ? service_->edited().accessibility.reduceFlashes : settings_.accessibility.reduceFlashes;
+    const auto drawn = arcade::resolveEffects(chosen, arcade::medalCounts(arcade_->progress()), calm);
+    const arcade::TransitionCover cover = arcade::transitionCover(drawn.transitions, clockSeconds_ - screenShownAt_);
+    if (cover.shift > 0.0f) renderer_->pushTransform(1.0f, {cover.shift * layout_.width, 0.0f});
     if (service_->isOpen()) {
         service_->draw(*renderer_, layout_, clockSeconds_);
     } else if (editor_->isOpen() && !editor_->testPlaying()) {
@@ -525,8 +542,31 @@ void App::drawFrame(double subTick) {
         else
             menus::drawArcade(ctx);
     }
+    if (cover.shift > 0.0f) renderer_->popTransform();
+    if (cover.black > 0.0f) renderer_->fillRect({0.0f, 0.0f, layout_.width, layout_.height}, render::colors::kBlack.withAlpha(cover.black));
+    if (cover.cover > 0.0f)
+        renderer_->fillRect({layout_.width * (1.0f - cover.cover), 0.0f, layout_.width * cover.cover, layout_.height}, render::colors::kBlack);
+    // [Cabinet] dim_minutes: an attract loop nobody has touched for a while dims.
+    if (key.starts_with("arcade:") && arcade_->state() == arcade::ArcadeState::Attract)
+        if (const float dim = arcade::dimAmount(arcade_->attractIdle(), settings_.cabinet.dimMinutes); dim > 0.0f)
+            renderer_->fillRect({0.0f, 0.0f, layout_.width, layout_.height}, render::colors::kBlack.withAlpha(dim));
     menus::drawThemeOverlay(*renderer_, layout_);
     renderer_->end();
+}
+
+std::string App::screenKey() const {
+    if (service_->isOpen()) return "service:" + service_->pageTitle();
+    if (editor_->isOpen() && !editor_->testPlaying()) return "editor";
+    if (practiceMenu_.isOpen()) return "practice";
+    if (adventMenu_.isOpen()) return "advent";
+    if (presetsMenu_.isOpen()) return "presets";
+    if (championshipMenu_.isOpen()) return "championship";
+    if (extrasMenu_.isOpen()) return "extras";
+    if (pause_.isOpen()) return "pause";
+    const auto state = arcade_->state();
+    std::string key = std::format("arcade:{}", static_cast<int>(state));
+    if (state == arcade::ArcadeState::Attract) key += std::format(":{}", static_cast<int>(arcade_->attractPage()));
+    return key;
 }
 
 void App::render() {
@@ -1262,6 +1302,51 @@ void App::saveBookkeeping() {
     std::string err;
     if (!config::writeFileAtomic(paths_.bookkeeping(), arcade_->bookkeeping().serialize(), &err))
         log::error("bookkeeping: save failed: {}", err);
+}
+
+bool App::controllerInDatabase(std::string_view guid) const {
+    if (!controllerDbGuids_) {
+        const bool loaded = controllerDb_.state == assets::ControllerDbState::Present || controllerDb_.state == assets::ControllerDbState::Downloaded;
+        const auto text = loaded ? config::readFile(paths_.controllerDb()) : std::nullopt;
+        controllerDbGuids_ = menus::parseControllerDbGuids(text.value_or(std::string()), SDL_GetPlatform());
+    }
+    return controllerDbGuids_->contains(menus::normalizeGuid(guid));
+}
+
+menus::AudioStats App::audioStats() const {
+    menus::AudioStats a;
+    a.open = audio_.available();
+    a.device = audio_.deviceName();
+    audio_.deviceFormat(a.deviceRate, a.deviceFrames);
+    a.mixRate = audio::AudioSystem::kSampleRate;
+    a.voices = audio::AudioSystem::kVoices;
+    a.busyVoices = audio_.busyVoices();
+    a.lastCallbackFrames = audio_.lastCallbackFrames();
+    return a;
+}
+
+menus::StorageReport App::storageReport() const {
+    const auto& p = paths_;
+    return menus::scanStorage(p.writable,
+                              {{"settings.ini", p.settings()},
+                               {"progress.ini", p.progress()},
+                               {"highscores.ini", p.highscores()},
+                               {"bookkeeping.ini", p.bookkeeping()},
+                               {"records.ini", p.records()},
+                               {"presets.ini", p.presets()},
+                               {"championship.ini", p.championship()},
+                               {"gamecontrollerdb.txt", p.controllerDb()},
+                               {"log", p.logFile()}},
+                              {{"packs", {p.packs(), ".pack"}},
+                               {"replays", {p.replay("x").parent_path(), ".txt"}},
+                               {"screenshots", {p.screenshots(), ".bmp"}}});
+}
+
+std::vector<arcade::ReplayCheckFile> App::replayCheckFiles() const {
+    std::vector<arcade::ReplayCheckFile> files;
+    for (gameplay::ModeId m : gameplay::kEveryMode)
+        if (auto text = config::readFile(paths_.replay(gameplay::modeKey(m)))) files.push_back({std::string(gameplay::modeName(m)), std::move(*text)});
+    return files;
 }
 
 std::string App::controllerDbSummary() const {

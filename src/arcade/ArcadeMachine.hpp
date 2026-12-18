@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "arcade/Bookkeeping.hpp"
+#include "arcade/Cabinet.hpp"
 #include "arcade/Championship.hpp"
 #include "arcade/Credits.hpp"
 #include "arcade/Events.hpp"
@@ -40,8 +41,7 @@ namespace spindle::arcade {
 enum class ArcadeState { Attract, InsertCoin, Vote, Playing, Initials, GameOver, OnlineMenu, OnlineLobby };
 // Inside Vote: voting (joining still open), the tie-break wheel, then the chosen mode's card.
 enum class VotePhase { Voting, Spin, Intro };
-// Holidays: the Christmas card, after the title while the event runs.
-enum class AttractPage { Title, WhatsNew, HowTo, Demo, Replay, HighScores, Stats, Holidays };
+// AttractPage (arcade/Cabinet.hpp): the loop's pages; [Cabinet] attract_pages says which show and when.
 // A one-player match outside the coin game: the level editor's test play, practice mode, or a door of
 // the Christmas advent calendar.
 enum class SoloSession { None, TestPlay, Practice, Advent, Championship };
@@ -137,6 +137,10 @@ public:
     bool whatsNewPending() const { return !whatsNew_.empty() && bookkeeping_.seenVersion != whatsNewVersion_; }
     double stateTime() const { return stateTime_; }
     double pageTime() const { return pageTime_; }
+    // Seconds the attract loop has run with nobody pressing anything ([Cabinet] dim_minutes); 0 outside it.
+    double attractIdle() const { return state_ == ArcadeState::Attract ? attractIdle_ : 0.0; }
+    // Something outside the machine's input was touched (a phone tap, a menu): the attract loop wakes.
+    void noteActivity() { attractIdle_ = 0.0; }
 
     const Credits& credits() const { return credits_; }
     Credits& credits() { return credits_; }
@@ -398,6 +402,8 @@ public:
     int ghostStation() const { return ghostStation_; } // the record holder's station in the ghost match
     int ghostColumn() const { return ghostColumn_; }   // the free column it is drawn in (-1 = none)
     const std::string& ghostName() const { return ghostName_; }
+    // The levels a mode's record game plays (the service menu's replay check plays them again).
+    gameplay::LevelProvider& replayLevels(gameplay::ModeId mode) { return levelsFor(mode); }
 
     // Durations (seconds), exposed for screens and tests.
     static constexpr double kTitleTime = 7.0;
@@ -406,12 +412,14 @@ public:
     static constexpr double kDemoMaxTime = 50.0;
     static constexpr double kDemoEndHold = 3.0;
     static constexpr double kHighScoresTime = 9.0;
-    static constexpr double kInsertCoinIdle = 30.0;
+    static constexpr double kInsertCoinIdle = 30.0; // [Cabinet] idle_seconds' default
     static constexpr double kInitialsHold = 1.2; // the saved names stay up this long before the results
 
 private:
     void enter(ArcadeState s);
     void enterAttractPage(AttractPage p);
+    void nextAttractPageNow(); // the page after this one in the loop ([Cabinet] attract_pages)
+    AttractPage pickAttractPage(std::optional<AttractPage> from);
     std::vector<std::string> whatsNew_;
     std::string whatsNewVersion_;
     void startDemo();
@@ -466,6 +474,7 @@ private:
     AttractPage attractPage_ = AttractPage::Title;
     double stateTime_ = 0.0;
     double pageTime_ = 0.0;
+    double attractIdle_ = 0.0;
     double demoOverTime_ = 0.0;
     double matchSeconds_ = 0.0;
 

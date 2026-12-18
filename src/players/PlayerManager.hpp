@@ -31,8 +31,8 @@ struct BotFill {
 // stations, capped so that humans + bots <= 4. Stations keep their physical positions.
 Lineup buildLineup(const std::array<bool, gameplay::kMaxStations>& joinedHumans, const BotFill& fill);
 
-// Attract demo: every station is a bot.
-Lineup demoLineup();
+// Attract demo: `cpus` bots (2..4), kept to the middle stations when fewer than four play.
+Lineup demoLineup(int cpus = gameplay::kMaxStations);
 
 const char* gameModeName(GameMode mode);
 

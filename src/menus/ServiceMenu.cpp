@@ -290,11 +290,20 @@ void ServiceMenu::build(PageId id) {
         items.push_back(pageItem("bookkeeping", PageId::Bookkeeping));
         items.push_back(pageItem("high scores", PageId::HighScores));
         items.push_back(pageItem("progress", PageId::Progress));
+        items.push_back(pageItem("cabinet", PageId::Cabinet));
+        items.push_back(pageItem("effects", PageId::Effects));
         items.push_back(actionItem("level editor", [this] {
             close(true);
             host_.openLevelEditor();
         }));
         items.push_back(pageItem("daily code check", PageId::DailyCode));
+        MenuItem controllers = pageItem("controller diagnostics", PageId::ControllerDiag);
+        controllers.separatorBefore = true;
+        items.push_back(std::move(controllers));
+        items.push_back(pageItem("audio diagnostics", PageId::AudioDiag));
+        items.push_back(pageItem("network diagnostics", PageId::NetworkDiag));
+        items.push_back(pageItem("storage", PageId::Storage));
+        items.push_back(pageItem("replay check", PageId::ReplayCheck));
         MenuItem reset = actionItem("reset defaults", [this] {
             if (confirm("reset")) {
                 edit_ = host_.defaultSettings();
@@ -817,8 +826,41 @@ void ServiceMenu::build(PageId id) {
         items.push_back(std::move(reset));
         break;
     }
+    case PageId::Cabinet:
+        title = "cabinet";
+        addCabinetItems(items);
+        break;
+    case PageId::Effects:
+        title = "effects";
+        addEffectsItems(items);
+        break;
+    case PageId::ControllerDiag:
+        title = "controller diagnostics";
+        addControllerItems(items);
+        break;
+    case PageId::AudioDiag:
+        title = "audio diagnostics";
+        addAudioItems(items);
+        break;
+    case PageId::NetworkDiag:
+        title = "network diagnostics";
+        addNetworkItems(items);
+        break;
+    case PageId::Storage:
+        title = "storage";
+        addStorageItems(items);
+        break;
+    case PageId::ReplayCheck:
+        title = "replay check";
+        addReplayCheckItems(items);
+        break;
     }
     page_ = MenuPage(std::move(title), std::move(items));
+    if (!reselect_.empty()) {
+        for (std::size_t i = 0; i < page_.items().size(); ++i)
+            if (page_.items()[i].label == reselect_ && page_.items()[i].enabled) page_.select(static_cast<int>(i));
+        reselect_.clear();
+    }
 }
 
 // ------------------------------------------------------------------ input
@@ -881,6 +923,8 @@ void ServiceMenu::handleTap(float nx, float ny) {
 
 void ServiceMenu::update(const input::TickInput& in, double dt) {
     if (!open_) return;
+    // The replay check plays a slice of match ticks per update while the menu is open.
+    if (replayCheck_.running() && !replayCheck_.step(arcade::kReplayCheckTicksPerUpdate) && pageId_ == PageId::ReplayCheck) rebuildPending_ = true;
     if (rebuildPending_) {
         rebuildPending_ = false;
         build(pageId_);
@@ -1022,7 +1066,14 @@ void ServiceMenu::draw(render::Renderer2D& r, const render::ScreenLayout& l, dou
             const Color col = !it.enabled ? colors::kDim : (sel ? colors::kBlack : colors::kWhite);
             if (sel) r.fillRect({x0 - 16 * u, y - 10 * u, x1 - x0 + 32 * u, rowH - 4 * u}, colors::kWhite);
             r.text(it.label, {x0, y}, 18 * u, col);
-            if (it.value) r.text(it.value(), {x1, y}, 18 * u, sel ? colors::kBlack : colors::kDim, Align::Right);
+            if (it.value) {
+                // A long value (a path, a GUID, an error) shrinks to fit beside its label.
+                const std::string v = it.value();
+                const float room = (x1 - x0) - render::Renderer2D::textWidth(it.label, 18 * u) - 28 * u;
+                const float width = render::Renderer2D::textWidth(v, 18 * u);
+                const float cap = width > room && room > 0.0f ? std::max(10 * u, 18 * u * room / width) : 18 * u;
+                r.text(v, {x1, y + (18 * u - cap) * 0.5f}, cap, sel ? colors::kBlack : colors::kDim, Align::Right);
+            }
             if (touch && sel && it.adjust) {
                 // Touch: the value end of the selected row is a  -  /  +  pair.
                 r.text("<", {valueZoneX_, y}, 18 * u, colors::kBlack);

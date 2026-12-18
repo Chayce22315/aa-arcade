@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -32,6 +33,19 @@ struct WebSocketOptions {
     std::string caFile;            // more trusted roots (PEM) besides the built-in ones; tests use it
     std::string userAgent = "spindle";
 };
+
+// One timed visit to a WebSocket relay that stops after its HTTP answer (the service menu's network
+// check, docs/SERVICE_MENU.md): TCP, then TLS for wss://, then a plain GET of the relay's address.
+// Blocks for up to the connect timeout: call it on a worker thread (net/RelayProbe does).
+struct WsProbeTimes {
+    bool ok = false;        // the relay answered with HTTP (any status)
+    double connectMs = 0.0; // the TCP connection, including the lookup it starts with
+    double tlsMs = 0.0;     // the TLS handshake (0 for ws://)
+    double replyMs = 0.0;   // the GET, until the end of the answer's headers
+    int status = 0;         // the HTTP status the relay answered with
+    std::string error;
+};
+WsProbeTimes probeWebSocketRelay(const WebSocketOptions& options, const std::atomic<bool>& stop);
 
 class WebSocketTransport final : public Transport {
 public:

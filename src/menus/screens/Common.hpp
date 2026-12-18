@@ -56,6 +56,10 @@ void textAt(const ScreenContext& c, std::string_view s, float x, float y, float 
 float midX(const ScreenContext& c);           // centre of the station area, for full-width messages
 float areaY(const ScreenContext& c, float ref);
 const char* startPrompt(const ScreenContext& c); // coins on a cabinet, a tap on a phone
+// The [Effects] looks as drawn now: locked ones and (with reduce flashes) lively ones fall back to 1.2's.
+config::Settings::Effects drawnEffects(const ScreenContext& c);
+// The start line, blinking as [Cabinet] start_prompt says (white, centred).
+void promptAt(const ScreenContext& c, std::string_view s, float x, float y, float cap);
 void creditLine(const ScreenContext& c);
 void dividers(const ScreenContext& c);
 void exitHint(const ScreenContext& c);

@@ -35,11 +35,13 @@ Lineup buildLineup(const std::array<bool, gameplay::kMaxStations>& joinedHumans,
     return l;
 }
 
-Lineup demoLineup() {
+Lineup demoLineup(int cpus) {
     Lineup l;
     l.mode = GameMode::Demo;
-    l.seats.fill(SeatKind::Bot);
-    l.bots = gameplay::kMaxStations;
+    const int n = std::clamp(cpus, 1, gameplay::kMaxStations);
+    const int first = n == 2 ? 1 : 0; // two play in the middle lanes
+    for (int s = first; s < first + n; ++s) l.seats[static_cast<std::size_t>(s)] = SeatKind::Bot;
+    l.bots = n;
     return l;
 }
 
