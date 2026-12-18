@@ -113,7 +113,7 @@ jobs:
       - name: Configure (core only)
         run: cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Debug -DSPINDLE_BUILD_GAME=OFF
       - name: Build
-        run: cmake --build build/core --parallel
+        run: cmake --build build/core --parallel 4
       - name: Unit tests
         run: build/core/spindle_tests
       - name: Sound and image recipes match the committed files
@@ -147,7 +147,7 @@ jobs:
         working-directory: .
         run: |
           cmake -S . -B build/e2e -DCMAKE_BUILD_TYPE=Release -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_BUILD_RELAY=ON
-          cmake --build build/e2e --target spindle_net_e2e --parallel
+          cmake --build build/e2e --target spindle_net_e2e --parallel 4
       - name: A throwaway certificate authority for wss://localhost
         run: |
           mkdir -p "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls"
@@ -195,7 +195,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release "-DSPINDLE_RELAY_ADDRESS=$SPINDLE_RELAY_ADDRESS"
       - name: Build
-        run: cmake --build build/linux --parallel
+        run: cmake --build build/linux --parallel 4
       - name: Unit tests
         run: build/linux/spindle_tests
       - name: Online end to end (a real relay, real sockets, four players)
