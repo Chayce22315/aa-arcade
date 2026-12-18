@@ -128,9 +128,26 @@ Theme makePlatinum() {
     return t;
 }
 
+// 1.3: the last bow, earned by watching the credits to the end. Warm cream on a red velvet curtain, the
+// players in stage-light tints (none of them red, so none of them hides in the velvet).
+Theme makeCurtainCall() {
+    Theme t;
+    t.id = ThemeId::CurtainCall;
+    t.key = "curtain_call";
+    t.name = "curtain call";
+    t.bg = rgb(0.09f, 0.02f, 0.035f);
+    t.mid = rgb(0.66f, 0.50f, 0.44f);
+    t.fg = rgb(1.0f, 0.93f, 0.80f);
+    t.players = {rgb(1.0f, 0.78f, 0.3f), rgb(0.4f, 0.85f, 1.0f), rgb(0.6f, 1.0f, 0.6f), rgb(0.95f, 0.6f, 1.0f)}; // gold, sky, mint, orchid
+    t.backdrop = Backdrop::Curtain;
+    t.backdropTop = rgb(0.22f, 0.025f, 0.07f); // dark enough that the spotlight on top keeps the dim labels at 4.5:1
+    t.backdropBottom = rgb(0.08f, 0.01f, 0.03f);
+    return t;
+}
+
 const std::array<Theme, kThemeCount>& themes() {
-    static const std::array<Theme, kThemeCount> all{makeClassic(), makeMidnight(), makePaper(),  makeSunset(),
-                                                    makePhosphor(), makeFestive(), makeSpindle(), makePlatinum()};
+    static const std::array<Theme, kThemeCount> all{makeClassic(),  makeMidnight(), makePaper(),    makeSunset(),     makePhosphor(),
+                                                    makeFestive(),  makeSpindle(),  makePlatinum(), makeCurtainCall()};
     return all;
 }
 

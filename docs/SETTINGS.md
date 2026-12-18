@@ -86,7 +86,7 @@ Video output. Changes made in the service menu apply immediately.
 | `vsync` | `1` | 0 \| 1 | 1 = sync to the display refresh |
 | `display_index` | `0` | 0..15 | which monitor to use, 0 = primary |
 | `max_fps` | `0` | 0..1000 | frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30) |
-| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle \| platinum | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch, platinum needs every medal platinum; a locked theme is drawn as classic |
+| `theme` | `classic` | classic \| midnight \| paper \| sunset \| phosphor \| festive \| spindle \| platinum \| curtain_call | colour theme (RULES "Themes and needle skins"); festive needs the Christmas event or the snowed in achievement, spindle needs purple patch, platinum needs every medal platinum, curtain_call needs goodbye, spindle; a locked theme is drawn as classic |
 | `needle_skin` | `classic` | classic \| neon \| candy_cane \| gold \| obsidian | how needles on the circle look; candy_cane needs the Christmas event or snowed in, gold needs six figures, obsidian needs a boss rush cleared; a locked skin is drawn as classic |
 | `looks_picked` | `0` | 0 \| 1 | 1 = the theme and needle skin were picked (any picker sets it); while it is 0 the Christmas event draws festive with candy cane needles instead |
 | `theme_icon` | `1` | 0 \| 1 | 1 = the app icon follows the theme drawn (RULES "The app icon"): the home screen icon on phones, the window icon on desktops; 0 = always the installed icon |

@@ -584,8 +584,8 @@ spindle's goodbye, from `data/credits.txt`, with the farewell song (`goodbye.son
   the normal pace; back (`Backspace`, `Escape`, `G`, a gamepad's B or a phone's back button) leaves at
   any time. On the last card, after 2 s, any of those leaves. Opened from extras, leaving goes back to
   the credits row.
-- **Watching to the end** (the last card arriving, fast-forwarded or not) earns *goodbye, spindle*
-  and counts once per roll; leaving early counts nothing.
+- **Watching to the end** (the last card arriving, fast-forwarded or not) earns *goodbye, spindle*,
+  which opens the *curtain call* theme, and counts once per roll; leaving early counts nothing.
 
 ## Online
 
@@ -673,7 +673,7 @@ attract demo. Each has a line-art icon, shown on its medal and in the stats page
 | unwrapped | open 10 presents | |
 | door opener | clear 5 advent calendar doors | |
 | all wrapped up | clear all 25 advent calendar doors | |
-| goodbye, spindle | watch the end credits to the end | |
+| goodbye, spindle | watch the end credits to the end | the curtain call theme |
 
 A look starts switched on when it unlocks; the service menu's progress page (and, on phones, the options
 behind the gear) switches unlocked looks on and off. Looks are only drawing: they change nothing in play.
@@ -742,6 +742,7 @@ Text keeps a contrast of at least 7:1 against the background in every theme.
 | festive | snow falling over a pine-green gradient | during the Christmas event, or for good with snowed in |
 | spindle | lilac on a violet gradient | purple patch |
 | platinum | cool silver on a graphite gradient | every medal platinum |
+| curtain call | warm cream and gold on a red velvet curtain: folds, a spotlight from above, footlights below | goodbye, spindle (watch the credits to the end) |
 
 | Needle skin | Look | Available |
 |---|---|---|
@@ -761,7 +762,7 @@ Themes and skins are only drawing: they change nothing in play.
 Every theme has an app icon of its own, the spindle mark dressed in the theme: classic white on black,
 midnight under a moon and stars, paper inked on ruled paper, sunset over the sea, phosphor glowing with
 scanlines, festive in its Christmas wreath, spindle in chunky lilac pixels coming loose, platinum in
-brushed silver. The app icon follows the theme the cabinet draws (the saved one, or festive while the
+brushed silver, curtain call in gold under a spotlight on a stage, the red curtains tied back. The app icon follows the theme the cabinet draws (the saved one, or festive while the
 Christmas event dresses the cabinet), not a theme a menu is only previewing, and changes once a new
 theme has held for 1.5 seconds, so stepping through themes changes it once. Classic is the installed
 icon.

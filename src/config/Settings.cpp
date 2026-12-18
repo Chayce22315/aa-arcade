@@ -40,7 +40,7 @@ constexpr Choice<DisconnectAction> kDisconnectChoices[] = {{"pause", DisconnectA
 constexpr Choice<render::ThemeId> kThemeChoices[] = {
     {"classic", render::ThemeId::Classic}, {"midnight", render::ThemeId::Midnight}, {"paper", render::ThemeId::Paper},
     {"sunset", render::ThemeId::Sunset},   {"phosphor", render::ThemeId::Phosphor}, {"festive", render::ThemeId::Festive},
-    {"spindle", render::ThemeId::Spindle},   {"platinum", render::ThemeId::Platinum}};
+    {"spindle", render::ThemeId::Spindle},   {"platinum", render::ThemeId::Platinum}, {"curtain_call", render::ThemeId::CurtainCall}};
 constexpr Choice<render::NeedleSkin> kNeedleSkinChoices[] = {{"classic", render::NeedleSkin::Classic},
                                                              {"neon", render::NeedleSkin::Neon},
                                                              {"candy_cane", render::NeedleSkin::CandyCane},
@@ -129,7 +129,8 @@ void visitAll(Settings& s, V& v) {
     v.integer("display_index", s.display.displayIndex, 0, 15, "which monitor to use, 0 = primary");
     v.integer("max_fps", s.display.maxFps, 0, 1000, "frame cap when vsync = 0; 0 = uncapped (values 1..29 are raised to 30)");
     v.choice("theme", s.appearance.theme, choices(kThemeChoices),
-             "colour theme; festive needs the Christmas event or 'snowed in', spindle needs 'purple patch' (locked = classic)");
+             "colour theme; festive needs the Christmas event or 'snowed in', spindle needs 'purple patch', platinum every medal "
+             "platinum, curtain_call 'goodbye, spindle' (locked = classic)");
     v.choice("needle_skin", s.appearance.needleSkin, choices(kNeedleSkinChoices),
              "how needles look; candy_cane needs the Christmas event or 'snowed in', gold needs 'six figures' (locked = classic)");
     v.boolean("looks_picked", s.appearance.picked,

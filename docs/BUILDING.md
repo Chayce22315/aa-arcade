@@ -208,7 +208,8 @@ Both need clang with its runtimes (on Ubuntu: `clang` and `libclang-rt-18-dev`).
   `render::kDefaultAppIcon` in `src/render/AppIcon.hpp` names (classic; festive was 1.2.1's). Run the
   script and commit what it writes; a new theme also needs its key in the script's `THEME_KEYS`, a
   launcher entry in `AndroidManifest.xml`, `AppIcons.THEMES`, `SPINDLE_EMBEDDED_FILES` and the iOS check
-  in the CI workflow.
+  in the CI workflow. Colour constants in the script are shared by every theme's section: give a new
+  theme's colours names of their own.
 - **Title**: `src/engine/Branding.hpp` and the CMake project name.
 
 ## Continuous integration

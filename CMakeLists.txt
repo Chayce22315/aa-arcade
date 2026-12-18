@@ -213,6 +213,7 @@ set(SPINDLE_EMBEDDED_FILES
   art/icons/festive.png
   art/icons/spindle.png
   art/icons/platinum.png
+  art/icons/curtain_call.png
   packs/starter.pack
   packs/advent.pack
   packs/finale.pack

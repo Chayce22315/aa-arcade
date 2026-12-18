@@ -125,7 +125,7 @@ AchievementInfo achievementInfo(Achievement a) {
     case Achievement::Unwrapped: return {"unwrapped", "unwrapped", "open 10 presents", {}};
     case Achievement::DoorOpener: return {"door_opener", "door opener", "clear 5 advent calendar doors", {}};
     case Achievement::AllWrappedUp: return {"all_wrapped_up", "all wrapped up", "clear all 25 advent calendar doors", {}};
-    case Achievement::Goodbye: return {"goodbye_spindle", "goodbye, spindle", "watch the credits to the end", {}};
+    case Achievement::Goodbye: return {"goodbye_spindle", "goodbye, spindle", "watch the credits to the end", {unlockTheme(ThemeId::CurtainCall)}};
     case Achievement::Count: break;
     }
     return {"", "", "", {}};

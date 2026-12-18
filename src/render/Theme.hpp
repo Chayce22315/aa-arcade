@@ -13,7 +13,7 @@
 
 namespace spindle::render {
 
-enum class ThemeId { Classic, Midnight, Paper, Sunset, Phosphor, Festive, Spindle, Platinum, Count };
+enum class ThemeId { Classic, Midnight, Paper, Sunset, Phosphor, Festive, Spindle, Platinum, CurtainCall, Count };
 inline constexpr std::size_t kThemeCount = static_cast<std::size_t>(ThemeId::Count);
 
 enum class NeedleSkin { Classic, Neon, CandyCane, Gold, Obsidian, Count };
@@ -24,6 +24,7 @@ enum class Backdrop {
     Flat,     // the clear colour alone
     Gradient, // a vertical gradient from backdropTop to backdropBottom
     Snow,     // the gradient with slow falling snow
+    Curtain,  // the gradient hung in velvet folds, a spotlight from above and footlights below
 };
 
 struct Theme {

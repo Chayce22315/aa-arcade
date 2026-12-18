@@ -405,7 +405,7 @@ def _festive_canvas(size: int, layer: str, scale: float) -> _Canvas:
 
 # One icon per colour theme (render::ThemeId order). Each is the classic core and needles in the theme's
 # own colours over the theme's own sky; festive is the Christmas icon above.
-THEME_KEYS = ("classic", "midnight", "paper", "sunset", "phosphor", "festive", "spindle", "platinum")
+THEME_KEYS = ("classic", "midnight", "paper", "sunset", "phosphor", "festive", "spindle", "platinum", "curtain_call")
 APP_ICON_HEADER = Path("src/render/AppIcon.hpp")
 
 CORE_R, NEEDLE_LEN, BALL_R, SHAFT_R = 0.125, 0.30, 0.042, 0.011
@@ -753,6 +753,121 @@ def _platinum_art(cv: _Canvas) -> None:
     _sparkle(cv, cx + 0.115, cy - 0.035, 0.026, (1.0, 1.0, 1.0), 0.85)
 
 
+# --- curtain call: 1.3's last bow. The motif in gold, alone in a spotlight on a stage, the red velvet
+# curtains tied back on both sides under a scalloped valance with a gold fringe.
+WALL_TOP, WALL_BOTTOM = (0.13, 0.025, 0.05), (0.05, 0.01, 0.02)
+VELVET_DEEP, VELVET_LIT = (0.20, 0.015, 0.05), (0.78, 0.10, 0.17)
+FLOOR_BACK, FLOOR_FRONT = (0.20, 0.09, 0.05), (0.36, 0.18, 0.09)
+STAGE_LIGHT = (1.0, 0.84, 0.58)
+STAGE_GOLD_DEEP, STAGE_GOLD, STAGE_GOLD_LIGHT = (0.70, 0.45, 0.12), (1.0, 0.79, 0.30), (1.0, 0.95, 0.70)
+STAGE_FLOOR = 0.80  # art units: the stage's front edge line runs here, under the core's lowest needles
+TIE_Y = 0.60        # the curtains are tied back at this height
+DRAPE_FOLDS = 3.5   # folds across a drape
+
+
+def _drape_edge(y: float) -> float:
+    """How far a drape reaches in from its side at height y: wide under the valance, gathered at the
+    tie-back, flaring a little to the floor."""
+    if y < TIE_Y:
+        t = (TIE_Y - y) / TIE_Y
+        return 0.085 + 0.12 * t * t
+    return 0.085 + 0.06 * smoothstep(0.0, 1.0, (y - TIE_Y) / (1.0 - TIE_Y))
+
+
+def _valance_bottom(x: float) -> float:
+    """The valance's lower edge: five swags, each sagging in its middle."""
+    return 0.075 + 0.04 * math.sin(math.pi * ((x * 5.0) % 1.0))
+
+
+def _velvet(u: float, y: float) -> tuple[float, ...]:
+    """Velvet at fold phase u (one fold per unit), lit from the stage light above."""
+    k = 0.5 + 0.5 * math.cos(2.0 * math.pi * u)
+    light = 0.55 + 0.45 * (1.0 - smoothstep(0.0, 1.2, y))
+    return lerp(VELVET_DEEP, VELVET_LIT, (k ** 1.6) * light)
+
+
+def _curtain_background(cv: _Canvas) -> None:
+    ppu = cv.ppu
+    cx = CENTRE[0]
+
+    def edge_cover(d: float) -> float:  # d > 0 inside, in art units; a pixel of anti-aliasing
+        return max(0.0, min(1.0, 0.5 + d * ppu))
+
+    def stage(x, y):
+        # The back wall, and the spotlight's beam coming down from above onto the core and the floor.
+        c = lerp(WALL_TOP, WALL_BOTTOM, smoothstep(0.0, 1.0, y))
+        half = 0.07 + 0.25 * max(0.0, y + 0.1)
+        beam = smoothstep(0.0, 0.09, half - abs(x - cx)) * (0.55 + 0.45 * smoothstep(-0.1, 0.9, y))
+        c = _add(c, tuple(ch * 0.22 * beam for ch in STAGE_LIGHT))
+        # The floor: boards running to the back, and the light's pool where the beam lands.
+        if y > STAGE_FLOOR:
+            t = (y - STAGE_FLOOR) / (1.2 - STAGE_FLOOR)
+            f = lerp(FLOOR_BACK, FLOOR_FRONT, smoothstep(0.0, 1.0, t))
+            seam = abs(((x - cx) / (0.6 + 2.0 * t) * 9.0) % 1.0 - 0.5)  # board seams fan out toward the front
+            f = lerp(f, (0.10, 0.04, 0.02), 0.5 * max(0.0, 1.0 - seam * 14.0))
+            pool = math.exp(-(((x - cx) / 0.30) ** 2 + ((y - 0.90) / 0.07) ** 2))
+            f = _add(f, tuple(ch * 0.45 * pool for ch in STAGE_LIGHT))
+            k = edge_cover(y - STAGE_FLOOR)
+            c = lerp(c, f, k)
+            c = lerp(c, STAGE_GOLD_DEEP, 0.85 * max(0.0, 1.0 - abs(y - STAGE_FLOOR - 0.004) * ppu / 2.0))  # the stage's lip
+        # The drapes, one each side, with folds that gather at the tie-back.
+        for side in (-1.0, 1.0):
+            d = x if side < 0 else 1.0 - x
+            reach = _drape_edge(y)
+            k = edge_cover(reach - d)
+            if k <= 0.0:
+                continue
+            v = _velvet(d / reach * DRAPE_FOLDS, y)
+            v = lerp(v, VELVET_DEEP, 0.45 * smoothstep(reach - 0.025, reach, d))  # the inner edge turns away
+            c = lerp(c, v, k)
+        # The valance across the top, its gold fringe below it.
+        bottom = _valance_bottom(x)
+        fringe = edge_cover(bottom + 0.016 - y) * (0.75 + 0.25 * math.cos(x * 260.0))
+        c = lerp(c, lerp(STAGE_GOLD_DEEP, STAGE_GOLD, smoothstep(bottom, bottom + 0.016, y)), fringe)
+        k = edge_cover(bottom - y)
+        if k > 0.0:
+            c = lerp(c, _velvet(x * 10.0 + 0.5, y * 3.0), k)
+        return c
+
+    _fill(cv, stage)
+    # The gold tie-backs: a twisted rope round each drape where it is gathered, a tassel hanging inside.
+    reach = _drape_edge(TIE_Y)
+
+    def rope(u, v):
+        twist = 0.5 + 0.5 * math.sin((u * 0.6 + v) * 230.0)
+        return lerp(STAGE_GOLD_DEEP, STAGE_GOLD_LIGHT, 0.25 + 0.75 * twist) + (1.0,)
+
+    for side in (-1.0, 1.0):
+        def at(d, side=side):  # a distance in from this side
+            return d if side < 0 else 1.0 - d
+        x0, x1 = at(-0.02), at(reach + 0.012)
+        y0, y1 = TIE_Y - 0.012, TIE_Y + 0.008
+        cv.shape(lambda u, v, x0=x0, x1=x1: _segment_distance(u, v, x0, y0, x1, y1) - 0.013, rope,
+                 (min(x0, x1) - 0.02, y0 - 0.02, max(x0, x1) + 0.02, y1 + 0.02))
+        tx = at(reach + 0.004)
+        cv.shape(lambda u, v, tx=tx: _segment_distance(u, v, tx, y1, tx, y1 + 0.028) - 0.004, rope, (tx - 0.01, y1 - 0.01, tx + 0.01, y1 + 0.04))
+        cv.shape(lambda u, v, tx=tx: _leaf_distance(u, v, tx, y1 + 0.05, 0.0, 1.0, 0.026, 0.011),
+                 lambda u, v: lerp(STAGE_GOLD, STAGE_GOLD_DEEP, smoothstep(y1 + 0.03, y1 + 0.075, v)) + (1.0,), (tx - 0.02, y1 + 0.02, tx + 0.02, y1 + 0.08))
+
+
+def _curtain_art(cv: _Canvas) -> None:
+    cx, cy = CENTRE
+
+    def gilt(x, y):  # gold, lighter where the spotlight falls from above
+        k = 0.75 * smoothstep(cy + 0.32, cy - 0.32, y) + 0.25 * smoothstep(0.3, -0.3, x - cx - (y - cy) * 0.3)
+        c = lerp(STAGE_GOLD_DEEP, STAGE_GOLD, smoothstep(0.0, 0.55, k)) if k < 0.55 else lerp(STAGE_GOLD, STAGE_GOLD_LIGHT, smoothstep(0.55, 1.0, k))
+        return c + (1.0,)
+
+    def spot(x, y):  # the core: lit full by the spotlight, a gold rim
+        r = math.hypot(x - cx, y - cy)
+        if r > CORE_R - 0.016:
+            return lerp(STAGE_GOLD, STAGE_GOLD_LIGHT, smoothstep(cy + CORE_R, cy - CORE_R, y)) + (1.0,)
+        return lerp((1.0, 0.98, 0.92), (0.98, 0.86, 0.66), smoothstep(-CORE_R, CORE_R, (y - cy) + (x - cx) * 0.3)) + (1.0,)
+
+    _draw_motif(cv, gilt, spot)
+    _sparkle(cv, cx - 0.07, cy - 0.085, 0.045, (1.0, 1.0, 0.94), 0.95)
+
+
 # key -> (background, foreground, monochrome silhouette)
 THEME_ART = {
     "classic": (_classic_background, _classic_art, _mono_classic),
@@ -762,7 +877,15 @@ THEME_ART = {
     "phosphor": (_phosphor_background, _phosphor_art, _mono_classic),
     "spindle": (_spindle_background, _spindle_art, _spindle_mono),
     "platinum": (_platinum_background, _platinum_art, _mono_classic),
+    "curtain_call": (_curtain_background, _curtain_art, _mono_classic),
 }
+# Backgrounds that frame the motif (the stage around it) rather than fill behind it: Android draws
+# their adaptive layer at the motif's own scale, so the drapes stay beside it inside the mask.
+FRAMING_BACKGROUNDS = {"curtain_call"}
+
+
+def _layer_scale(key: str, layer: str) -> float:
+    return ADAPTIVE_SCALE if layer != "background" or key in FRAMING_BACKGROUNDS else 1.0
 
 
 def theme_canvas(key: str, size: int, layer: str, scale: float = 1.0) -> _Canvas:
@@ -861,7 +984,7 @@ def outputs():
         out.append((res / f"mipmap-{name}" / "ic_launcher.png", lambda n=legacy: theme_icon(default, n, "full")))
         for layer in ("background", "foreground", "monochrome"):
             out.append((res / f"mipmap-{name}" / f"ic_launcher_{layer}.png",
-                        lambda n=adaptive, l=layer: theme_icon(default, n, l, 1.0 if l == "background" else ADAPTIVE_SCALE)))
+                        lambda n=adaptive, l=layer: theme_icon(default, n, l, _layer_scale(default, l))))
     # ... and one icon per theme for the launcher aliases, at the largest density only (Android scales
     # down): an adaptive icon and a legacy square for Android 7.
     xxx = ANDROID_DENSITIES["xxxhdpi"]
@@ -870,7 +993,7 @@ def outputs():
         out.append((res / "mipmap-xxxhdpi" / f"ic_launcher_{key}.png", lambda k=key: theme_icon(k, int(48 * xxx), "full")))
         for layer in ("background", "foreground", "monochrome"):
             out.append((res / "mipmap-xxxhdpi" / f"ic_launcher_{key}_{layer}.png",
-                        lambda k=key, l=layer: theme_icon(k, int(108 * xxx), l, 1.0 if l == "background" else ADAPTIVE_SCALE)))
+                        lambda k=key, l=layer: theme_icon(k, int(108 * xxx), l, _layer_scale(k, l))))
     # Desktops: the window icon, embedded in the game.
     for key in THEME_KEYS:
         out.append((Path(f"data/art/icons/{key}.png"), lambda k=key: desktop_icon(k, DESKTOP_ICON)))

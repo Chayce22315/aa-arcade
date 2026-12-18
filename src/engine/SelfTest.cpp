@@ -1062,14 +1062,15 @@ void SelfTest::build() {
 
     // --- 1.2.1: colour themes, needle skins and the achievement pop-up
     // Each theme is shown with a needle skin, so every skin appears on a circle somewhere. Platinum (every
-    // medal platinum) is shown at the very end of the run, where earning everything upsets nothing.
+    // medal platinum) and curtain call (goodbye, spindle: the credits watched to the end) are shown at the
+    // very end of the run, where earning everything upsets nothing.
     struct ThemeLook {
         render::ThemeId theme;
         render::NeedleSkin skin;
     };
     using render::NeedleSkin;
     using render::ThemeId;
-    static constexpr std::array<ThemeLook, render::kThemeCount - 1> kLooks{{
+    static constexpr std::array<ThemeLook, render::kThemeCount - 2> kLooks{{
         {ThemeId::Classic, NeedleSkin::Classic},
         {ThemeId::Midnight, NeedleSkin::Neon},
         {ThemeId::Paper, NeedleSkin::Classic},
@@ -1118,9 +1119,10 @@ void SelfTest::build() {
     }));
     add("themes: every theme and needle skin is on offer", [this, A] {
         for (std::size_t i = 0; i < render::kThemeCount; ++i)
-            if (static_cast<ThemeId>(i) != ThemeId::Platinum)
+            if (static_cast<ThemeId>(i) != ThemeId::Platinum && static_cast<ThemeId>(i) != ThemeId::CurtainCall)
                 check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
         check(!A().progress().themeAvailable(ThemeId::Platinum, true), "platinum open before every medal is platinum");
+        check(!A().progress().themeAvailable(ThemeId::CurtainCall, true), "curtain call open before the credits were watched");
         for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i)
             check(A().progress().skinAvailable(static_cast<NeedleSkin>(i), true), std::format("skin {} locked", i));
         return true;
@@ -2677,6 +2679,10 @@ void SelfTest::build() {
         check(A().progress().stats().creditsWatched == *creditsBefore + 1, std::format("watched {} times", A().progress().stats().creditsWatched));
         return true;
     }, 5);
+    add("credits: goodbye, spindle opened the curtain call theme", [this, A] {
+        check(A().progress().themeAvailable(render::ThemeId::CurtainCall, false), "curtain call still locked");
+        return true;
+    });
 
     // ---- the platinum theme (docs/RULES.md "Themes and needle skins"): every medal platinum, merged in at
     // the very end so nothing after it is changed; worn with the obsidian needles.
@@ -2701,7 +2707,26 @@ void SelfTest::build() {
     add("platinum: let it draw (the title pinned whole)", settle(2.5));
     shot("71_platinum");
     phoneShot("71_platinum_phone");
-    add("platinum: classic again", wear({render::ThemeId::Classic, render::NeedleSkin::Classic}));
+
+    // ---- the curtain call theme (1.3's own, opened by the credits above): on the title, then over the
+    // bots' demo, worn with gold needles.
+    add("curtain call: worn with gold needles", [this, A, wear] {
+        wear({render::ThemeId::CurtainCall, render::NeedleSkin::Gold})();
+        check(A().theme() == render::ThemeId::CurtainCall && A().needleSkin() == render::NeedleSkin::Gold,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        return true;
+    });
+    waitFor("curtain call: the title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 120);
+    add("curtain call: let it draw", settle(1.6));
+    shot("72_curtain_call");
+    phoneShot("72_curtain_call_phone");
+    waitFor("curtain call: the bots' demo, needles on every circle", [A, M] {
+        return A().attractPage() == AttractPage::Demo && M() && M()->phase() == gameplay::MatchPhase::Playing &&
+               M()->field(0).attachedAngles().size() >= 3 && M()->field(3).attachedAngles().size() >= 3;
+    }, 120);
+    shot("72_curtain_call_demo");
+    waitFor("curtain call: the app icon follows", [this] { return app_.appIcon() && *app_.appIcon() == "curtain_call"; }, 5);
+    add("curtain call: classic again", wear({render::ThemeId::Classic, render::NeedleSkin::Classic}));
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

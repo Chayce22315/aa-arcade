@@ -153,6 +153,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".Launcher_curtain_call"
+            android:targetActivity=".GameActivity"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_curtain_call"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Your spindle story's card, handed read-only to the app the share sheet picked
              (ShareHelper.shareImage). Not exported: only a granted content:// address reaches it. -->

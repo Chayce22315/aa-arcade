@@ -488,8 +488,18 @@ which only the owner can do. *goodbye, spindle* and the medal tiers are the cabi
 exist; `kGameCenterAchievementCount` keeps the list at the first twenty.
 
 **The platinum theme closes the tiers.** Each lower tier unlocks a cabinet effect; every medal at
-platinum, the hardest thing spindle asks for, unlocks the last theme. It is drawing only, like every
+platinum, the hardest thing spindle asks for, unlocks a theme of its own. It is drawing only, like every
 look, and kept at a 7:1 text contrast like the others (`TestTheme`).
+
+**1.3's own theme is a curtain call.** The last update ends with a bow: red velvet folds, a spotlight
+from above and footlights below (`Backdrop::Curtain`, drawn in `menus/screens/Appearance.cpp` with
+plain gradients, so it costs a few dozen quads), cream and gold text, and players in stage-light tints,
+none of them red. It opens with *goodbye, spindle*, so watching the credits to the end is what earns
+it, and it is held to the same contrast floors as every theme (`TestTheme`). That test checks only the
+gradient's two ends, so the spotlight and sheen on top are kept faint enough that the brightest spot
+(a fold's crest at the top centre) still holds the dim labels at 4.5:1, measured on the self-test's
+screenshots. Its icon frames the motif with a stage, so on Android its background layer is drawn at
+the motif's scale (`FRAMING_BACKGROUNDS` in `tools/gen_art.py`) to keep the drapes inside the mask.
 
 **The app icon follows the theme, and classic is the installed icon again.** Every icon is drawn by
 `tools/gen_art.py` from the same geometry (CI checks the files with `--check`); the installed icon is

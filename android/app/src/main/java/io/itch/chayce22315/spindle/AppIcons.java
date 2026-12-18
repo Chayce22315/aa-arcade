@@ -16,7 +16,8 @@ public final class AppIcons {
     private static final String TAG = "spindle";
     private static final String DEFAULT_ENTRY = "SpindleActivity";
     // Every theme key (src/render/Theme.cpp), each with a launcher entry and its art (tools/gen_art.py).
-    private static final String[] THEMES = {"classic", "midnight", "paper", "sunset", "phosphor", "festive", "spindle", "platinum"};
+    private static final String[] THEMES = {"classic", "midnight", "paper", "sunset", "phosphor", "festive", "spindle", "platinum",
+            "curtain_call"};
     private static final Object LOCK = new Object();
     private static String pending; // guarded by LOCK; null = nothing asked for since the last switch
 

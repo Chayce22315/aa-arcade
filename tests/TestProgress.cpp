@@ -193,6 +193,17 @@ TEST_CASE(progress_themes_and_skins_unlock_and_open_for_christmas) {
     CHECK(p.unlocked(arcade::Unlock{}));
 }
 
+TEST_CASE(progress_goodbye_opens_the_curtain_call_theme) {
+    using render::ThemeId;
+    Progress p;
+    CHECK(!p.themeAvailable(ThemeId::CurtainCall, false));
+    CHECK(!p.themeAvailable(ThemeId::CurtainCall, true)); // not one of the Christmas event's
+    REQUIRE(p.earn(Achievement::Goodbye).size() == std::size_t{1});
+    CHECK(p.themeAvailable(ThemeId::CurtainCall, false));
+    CHECK_EQ(arcade::unlockText(arcade::achievementInfo(Achievement::Goodbye)), std::string("curtain call theme"));
+    CHECK(render::themeFromKey("curtain_call") == ThemeId::CurtainCall);
+}
+
 TEST_CASE(progress_platinum_theme_wants_every_medal_platinum) {
     using render::ThemeId;
     // Every achievement earned, all platinum but the last one's tier, which `lastTier` sets.

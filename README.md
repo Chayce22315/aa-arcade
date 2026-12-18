@@ -55,8 +55,9 @@ spindle is made by **Pixelated Studios**. 1.3.0, "goodbye, spindle", is its last
 - **Pause menu and practice (1.2.1)**: the match frozen behind frosted glass, options (volumes, theme)
   and a 3-2-1 back in ([docs/RULES.md](docs/RULES.md#pause)); practice any round or pack level with an
   aim guide, slow motion and a stats panel, recording nothing ([docs/RULES.md](docs/RULES.md#practice)).
-- **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive, spindle and
-  platinum (1.3), and neon, candy cane, gold and obsidian (1.3) needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
+- **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive, spindle,
+  platinum (1.3) and curtain call (1.3, for watching the credits), and neon, candy cane, gold and
+  obsidian (1.3) needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
   Every theme has its own app icon, and the app icon follows the theme you play in (1.3; it can be
   turned off) ([docs/RULES.md](docs/RULES.md#the-app-icon)).
 - **Christmas (1.2.1)**: 1 December to 6 January: snow, festive looks and music, presents in the rings
@@ -76,8 +77,8 @@ spindle is made by **Pixelated Studios**. 1.3.0, "goodbye, spindle", is its last
   daily games give a shareable score code ([docs/RULES.md](docs/RULES.md#replays)).
 - **Achievements**: 21 for the machine, from "first pin" to "goodbye, spindle", each landing as a medal
   with its own icon in your column, then silver, gold and platinum tiers (1.3); several unlock looks (blue
-  flames, a royal crown, comet trails, the spindle theme, gold needles), and every medal platinum unlocks
-  the platinum theme ([docs/RULES.md](docs/RULES.md#achievements)).
+  flames, a royal crown, comet trails, the spindle and curtain call themes, gold needles), and every medal
+  platinum unlocks the platinum theme ([docs/RULES.md](docs/RULES.md#achievements)).
 - **Live music**: eleven songs synthesized as they play, calm on attract, building with the players' fire
   meters, with tracks for boss rounds, practice, the online lobby, Christmas and the end credits, and a jukebox in the
   sound test ([docs/MUSIC.md](docs/MUSIC.md)).

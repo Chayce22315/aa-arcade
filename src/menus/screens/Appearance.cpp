@@ -15,6 +15,38 @@ using render::Vec2;
 
 namespace {
 
+// Curtain call: velvet folds the full height, a spotlight from above the top edge, footlights below.
+constexpr float kCurtainFold = 72.0f;        // one fold's width at the 1080p scale (folds fit the width exactly)
+constexpr float kCurtainShade = 0.34f;       // black at this alpha where two folds meet
+// The sheen and spotlight stack on the backdrop's top colour; at these alphas the brightest spot (a crest at
+// the top centre) still holds the dim labels at 4.5:1. Raise them only after measuring that spot again.
+constexpr float kCurtainSheen = 0.03f;       // a warm sheen down each fold's crest
+constexpr int kSpotlightRings = 6;           // concentric discs, each adding kSpotlightAlpha of warm light
+constexpr float kSpotlightAlpha = 0.012f;
+constexpr float kFootlightsHeight = 0.18f;   // share of the screen height the footlights' glow reaches
+constexpr float kFootlightsAlpha = 0.10f;
+constexpr Color kStageLight{1.0f, 0.8f, 0.55f, 1.0f};
+
+void drawCurtain(render::Renderer2D& r, const render::ScreenLayout& l) {
+    const int folds = std::max(1, static_cast<int>(std::ceil(l.width / std::max(24.0f, kCurtainFold * l.scale))));
+    const float w = l.width / static_cast<float>(folds);
+    const Color shade{0.0f, 0.0f, 0.0f, kCurtainShade}, clear{0.0f, 0.0f, 0.0f, 0.0f};
+    const Color sheen = kStageLight.withAlpha(kCurtainSheen), noSheen = kStageLight.withAlpha(0.0f);
+    for (int i = 0; i < folds; ++i) {
+        const float x = static_cast<float>(i) * w;
+        r.gradientRectH({x, 0.0f, w * 0.5f, l.height}, shade, clear);
+        r.gradientRectH({x + w * 0.5f, 0.0f, w * 0.5f, l.height}, clear, shade);
+        r.gradientRectH({x + w * 0.3f, 0.0f, w * 0.2f, l.height}, noSheen, sheen);
+        r.gradientRectH({x + w * 0.5f, 0.0f, w * 0.2f, l.height}, sheen, noSheen);
+    }
+    for (int i = 0; i < kSpotlightRings; ++i) {
+        const float k = static_cast<float>(i + 1) / static_cast<float>(kSpotlightRings);
+        r.fillCircle({l.width * 0.5f, -0.15f * l.height}, l.height * (0.35f + 0.6f * k), kStageLight.withAlpha(kSpotlightAlpha));
+    }
+    const float footH = l.height * kFootlightsHeight;
+    r.gradientRect({0.0f, l.height - footH, l.width, footH}, kStageLight.withAlpha(0.0f), kStageLight.withAlpha(kFootlightsAlpha));
+}
+
 // Phosphor: one dark line every few output pixels.
 constexpr float kScanlineAlpha = 0.2f;
 constexpr float kScanlinesPer1080 = 360.0f;
@@ -43,6 +75,7 @@ void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& l, dou
     if (t.backdrop == render::Backdrop::Flat && !snow) return;
     r.setRemap(false);
     if (t.backdrop != render::Backdrop::Flat) r.gradientRect({0.0f, 0.0f, l.width, l.height}, t.backdropTop, t.backdropBottom);
+    if (t.backdrop == render::Backdrop::Curtain) drawCurtain(r, l);
     // The festive theme's snow, or the Christmas event's over any other theme (a little lighter there).
     if (snow) screens::drawSnow(r, l, time, t.backdrop == render::Backdrop::Snow ? screens::kSnowFlakes : screens::kSnowFlakes * 3 / 4, t.fg);
     r.setRemap(true);
