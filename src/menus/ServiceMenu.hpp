@@ -1,17 +1,22 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/ReplayIntegrity.hpp"
 #include "audio/SoundId.hpp"
 #include "config/Settings.hpp"
 #include "gameplay/LevelPack.hpp"
 #include "input/InputSystem.hpp"
+#include "menus/Diagnostics.hpp"
 #include "menus/MenuModel.hpp"
+#include "net/RelayProbe.hpp"
 #include "render/DisplaySetup.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
@@ -50,16 +55,29 @@ public:
     // The Christmas advent calendar (docs/RULES.md "Christmas"): whether it can open now, and opening it.
     virtual bool adventAvailable() const { return false; }
     virtual void openAdvent() {}
+    // The extras (docs/RULES.md "Extras"): the games and pages outside the vote, from the title.
+    virtual void openExtras() {}
     virtual std::vector<std::string> packFiles() const = 0;                       // saved packs, by file name
     virtual std::optional<gameplay::LevelPack> loadPack(std::string_view file) = 0; // "starter" = the built-in one
     virtual bool savePack(const gameplay::LevelPack& pack, std::string* error) = 0; // packs/<file name>.pack
     virtual void useGauntletPack(std::string_view file) = 0;                       // [Modes] gauntlet_pack, saved
+    // Share codes (docs/RULES.md "Level packs and share codes"): puts a code on the clipboard (and offers
+    // the share sheet on a phone) and says what happened; the clipboard's text ("" when empty).
+    virtual std::string copyCode(const std::string& /*code*/) { return "there is no clipboard here"; }
+    virtual std::string clipboardText() { return {}; }
     virtual double frameMilliseconds() const = 0;
     // Game Center (iOS, docs/GAME_CENTER.md): signed in, and its dashboard.
     // Online play's menu (docs/ONLINE.md "Playing online"), from the player options on the title.
     virtual void openOnline() {}
     virtual bool gameCenterAvailable() const { return false; }
     virtual void showGameCenter() {}
+    // 1.3's diagnostics pages (docs/SERVICE_MENU.md): whether gamecontrollerdb.txt maps this GUID, the
+    // mixer's numbers and test signals, the save folder's files, and the saved replays to check.
+    virtual bool controllerInDatabase(std::string_view /*guid*/) const { return false; }
+    virtual AudioStats audioStats() const { return {}; }
+    virtual void playAudioTest(bool /*sweep*/) {}
+    virtual StorageReport storageReport() const { return {}; }
+    virtual std::vector<arcade::ReplayCheckFile> replayCheckFiles() const { return {}; }
 };
 
 // Operator service / test menu. Edits a working copy of the settings; Save & Exit commits it.
@@ -85,7 +103,9 @@ public:
     // Introspection for the self-test.
     std::string pageTitle() const { return page_.title(); }
     std::string selectedLabel() const;
+    std::string selectedValue() const; // the selected row's value as shown (empty for none)
     const config::Settings& edited() const { return edit_; }
+    const arcade::ReplayIntegrity& replayCheck() const { return replayCheck_; }
     int selectedIndex() const { return page_.selected(); }
     bool touchMode() const { return touchMode_; }
     const render::Rect& backButton() const { return backButton_; }
@@ -93,13 +113,30 @@ public:
     std::optional<render::Vec2> rowPoint(int index) const;
 
 private:
-    enum class PageId { Main, InputTest, Assignment, Keybinds, DisplayTest, Video, SoundTest, Volumes, Game, Coin, Bots, Modes, Bookkeeping, HighScores, PlayerOptions, Progress, DailyCode };
+    enum class PageId {
+        Main, InputTest, Assignment, Keybinds, DisplayTest, Video, SoundTest, Volumes, Game, Coin, Bots, Modes, Bookkeeping, HighScores,
+        PlayerOptions, Progress, DailyCode, Cabinet, Effects, ControllerDiag, AudioDiag, NetworkDiag, Storage, ReplayCheck
+    };
     enum class Capture { None, Key, Controller, Keyboard };
 
     void show(PageId id);
     void addFeedbackItems(std::vector<MenuItem>& items);
     void addLookItems(std::vector<MenuItem>& items, bool unlockedOnly);
     void addAppearanceItems(std::vector<MenuItem>& items);
+    void addCabinetItems(std::vector<MenuItem>& items);
+    void addEffectsItems(std::vector<MenuItem>& items);
+    void addControllerItems(std::vector<MenuItem>& items);
+    void addAudioItems(std::vector<MenuItem>& items);
+    void addNetworkItems(std::vector<MenuItem>& items);
+    void addStorageItems(std::vector<MenuItem>& items);
+    void addReplayCheckItems(std::vector<MenuItem>& items);
+    std::optional<net::RelayTarget> relayInUse() const;
+    // The device the controller page shows (SDL id; 0 = the first there is).
+    std::uint32_t diagDevice_ = 0;
+    std::unique_ptr<net::RelayProbe> netProbe_;
+    arcade::ReplayIntegrity replayCheck_;
+    // After a rebuild, the row with this label is selected again (rows that move, like the attract loop's).
+    std::string reselect_;
     std::string codeDraft_ = std::string(12, '0'); // the daily code being checked
     int codePos_ = 0;
     void build(PageId id);

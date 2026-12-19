@@ -75,6 +75,9 @@ int InputSystem::configure(const config::Settings& settings) {
     bind(k.menuBack, dk.menuBack, Action::MenuBack, -1, "menu back");
     bind(k.pause, dk.pause, Action::Pause, -1, "pause");
     bind(k.online, dk.online, Action::Online, -1, "online");
+    bind(k.extras, dk.extras, Action::Extras, -1, "extras");
+    bind(k.netinfo, dk.netinfo, Action::NetInfo, -1, "netinfo");
+    bind(k.credits, dk.credits, Action::Credits, -1, "credits");
 
     fireButtons_ = parseButtons(settings.input.gamepadFire, defaults.input.gamepadFire, "gamepad_fire", issues);
     startButtons_ = parseButtons(settings.input.gamepadStart, defaults.input.gamepadStart, "gamepad_start", issues);
@@ -185,9 +188,22 @@ void InputSystem::onGamepadButton(const SDL_GamepadButtonEvent& b) {
     default: break;
     }
     if (nav != Action::Count) push(b.timestamp, nav, -1, b.down);
-    // Back / select opens online play on the attract screen, unless it is the coin button of a coin
-    // cabinet (on free play a coin means nothing, so it can do both).
-    if (button == SDL_GAMEPAD_BUTTON_BACK && (settings_.arcade.freePlay || !contains(coinButtons_, button))) push(b.timestamp, Action::Online, -1, b.down);
+    // Back / select opens online play on the attract screen when tapped, and the extras when held a
+    // second (drain() fires that), unless it is the coin button of a coin cabinet (on free play a coin
+    // means nothing, so it can do both).
+    if (button == SDL_GAMEPAD_BUTTON_BACK && (settings_.arcade.freePlay || !contains(coinButtons_, button))) {
+        if (b.down) {
+            backHeld_ = true;
+            backFired_ = false;
+            backSinceNs_ = b.timestamp;
+        } else if (backHeld_) {
+            backHeld_ = false;
+            if (!backFired_) {
+                push(b.timestamp, Action::Online, -1, true);
+                push(b.timestamp, Action::Online, -1, false);
+            }
+        }
+    }
     // The d-pad also picks letters and modes for the pad's own station.
     if (d->station >= 0 && button == SDL_GAMEPAD_BUTTON_DPAD_LEFT) push(b.timestamp, Action::Left, d->station, b.down);
     if (d->station >= 0 && button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) push(b.timestamp, Action::Right, d->station, b.down);
@@ -389,6 +405,14 @@ TickInput InputSystem::drain(std::uint64_t untilNs) {
             t.systemPressed[static_cast<std::size_t>(Action::Service)] = true;
             t.serviceByTouch = true;
             log::info("input: service menu opened from the hidden corner");
+        }
+    }
+    // A gamepad's back held long enough: the extras, once per hold.
+    if (backHeld_ && !backFired_) {
+        const std::uint64_t now = useTimestamps_ && untilNs > 0 ? untilNs : SDL_GetTicksNS();
+        if (now >= backSinceNs_ && now - backSinceNs_ >= static_cast<std::uint64_t>(kExtrasHoldSeconds * 1e9)) {
+            backFired_ = true;
+            t.systemPressed[static_cast<std::size_t>(Action::Extras)] = true;
         }
     }
     t.taps.swap(pendingTaps_);

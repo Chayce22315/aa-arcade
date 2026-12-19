@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The festive theme's launcher icon (Android 8+), for its activity-alias in AndroidManifest.xml.
+     Written by tools/gen_art.py. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_festive_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_festive_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_festive_monochrome" />
+</adaptive-icon>

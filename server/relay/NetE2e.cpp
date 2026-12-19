@@ -1,8 +1,10 @@
 // spindle_net_e2e: two to four players in one process, each on its own UDP socket (or WebSocket),
 // host a room on a real relay, join it by code and play a scripted match with the game's own Lua
-// levels. Exits 0 when every device ends on the same state as the offline replay of the confirmed input.
+// levels. Watchers (--watchers) open the room by its code too and follow the match without a seat.
+// Exits 0 when every device, watchers included, ends on the same state as the offline replay of the
+// confirmed input.
 //
-//   spindle_net_e2e --relay 127.0.0.1:47100 [--players 2] [--tries 2] [--seed 7] [--timeout 300]
+//   spindle_net_e2e --relay 127.0.0.1:47100 [--players 2] [--watchers 0] [--tries 2] [--seed 7] [--timeout 300]
 //   spindle_net_e2e --relay wss://spindle-relay.example.workers.dev [--ca-file extra-roots.pem] ...
 
 #include <array>
@@ -56,7 +58,8 @@ struct Player {
 };
 
 int usage() {
-    std::fputs("usage: spindle_net_e2e --relay HOST[:PORT]|ws://...|wss://... [--players 2..4] [--tries N] [--seed N] [--timeout SECONDS]\n"
+    std::fputs("usage: spindle_net_e2e --relay HOST[:PORT]|ws://...|wss://... [--players 2..4] [--watchers 0..2] [--tries N] [--seed N]\n"
+               "                       [--timeout SECONDS] (players + watchers: at most 4)\n"
                "                       [--ca-file PEM] (more trusted roots for wss://)\n",
                stderr);
     return 2;
@@ -87,7 +90,7 @@ std::uint64_t replayHash(const net::MatchSetup& setup, const net::RollbackSessio
 
 int main(int argc, char** argv) {
     std::string relayText, caFile;
-    long players = 2, tries = 2, seed = 7, timeout = 300;
+    long players = 2, watchers = 0, tries = 2, seed = 7, timeout = 300;
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string_view a = argv[i];
         char* end = nullptr;
@@ -96,12 +99,13 @@ int main(int argc, char** argv) {
         if (a == "--relay") relayText = argv[i + 1];
         else if (a == "--ca-file") caFile = argv[i + 1];
         else if (a == "--players" && isNumber && v >= 2 && v <= 4) players = v;
+        else if (a == "--watchers" && isNumber && v >= 0 && v <= 2) watchers = v;
         else if (a == "--tries" && isNumber && v >= 1 && v <= 9) tries = v;
         else if (a == "--seed" && isNumber && v >= 0) seed = v;
         else if (a == "--timeout" && isNumber && v > 0) timeout = v;
         else return usage();
     }
-    if (argc % 2 == 0) return usage();
+    if (argc % 2 == 0 || players + watchers > net::kMaxPeers) return usage();
     const auto target = net::relayTarget(relayText, spindle::kBuiltInRelay);
     if (!target) return usage();
     net::Endpoint relay = net::webSocketRelayEndpoint();
@@ -118,7 +122,8 @@ int main(int argc, char** argv) {
     const std::string build = std::format("{}+e2e", SPINDLE_VERSION_STRING);
 
     std::vector<std::unique_ptr<Player>> ps;
-    for (long i = 0; i < players; ++i) {
+    const long devices = players + watchers;
+    for (long i = 0; i < devices; ++i) {
         auto p = std::make_unique<Player>();
         if (target->ws) {
             net::WebSocketOptions o;
@@ -139,7 +144,7 @@ int main(int argc, char** argv) {
         c.relay = relay;
         if (target->ws) c.inputSendUs = net::kWebSocketInputSendUs;
         c.build = build;
-        c.name = std::format("E2E{}", i + 1);
+        c.name = i < players ? std::format("E2E{}", i + 1) : std::format("E2EW{}", i - players + 1);
         c.hasher = &hashOf;
         c.seed = static_cast<std::uint64_t>(seed * 131 + i);
         p->client = std::make_unique<net::OnlineClient>(*p->transport, c);
@@ -183,10 +188,15 @@ int main(int argc, char** argv) {
         }
         if (!joined && host.state() == net::ClientState::Lobby) {
             std::printf("room %s\n", host.code().c_str());
-            for (std::size_t i = 1; i < ps.size(); ++i) ps[i]->client->join(host.code(), now);
+            for (std::size_t i = 1; i < ps.size(); ++i) {
+                if (static_cast<long>(i) < players) ps[i]->client->join(host.code(), now);
+                else ps[i]->client->watch(host.code(), now);
+            }
             joined = true;
         }
-        if (joined && !started && host.roster().humans() == static_cast<int>(players)) {
+        bool watchersIn = host.roster().watching() == static_cast<int>(watchers);
+        for (std::size_t i = static_cast<std::size_t>(players); i < ps.size(); ++i) watchersIn = watchersIn && ps[i]->client->watchAccepted();
+        if (joined && !started && host.roster().humans() == static_cast<int>(players) && watchersIn) {
             net::MatchSpec spec;
             spec.config = config;
             for (int s = 0; s < kMaxStations; ++s)
@@ -232,7 +242,7 @@ int main(int argc, char** argv) {
         const std::uint64_t h = hashOf(s.match());
         same = same && h == expected && !s.desynced();
         const auto ping = i == 0 ? c.pingMs(1) : c.pingMs(0);
-        std::printf("device %zu: tick %llu hash %016llx rollbacks %llu deepest %llu skipped %llu ping %s ms\n", i,
+        std::printf("%s %zu: tick %llu hash %016llx rollbacks %llu deepest %llu skipped %llu ping %s ms\n", c.watching() ? "watcher" : "device", i,
                     static_cast<unsigned long long>(s.tick()), static_cast<unsigned long long>(h), static_cast<unsigned long long>(s.stats().rollbacks),
                     static_cast<unsigned long long>(s.stats().deepest), static_cast<unsigned long long>(c.skippedTicks()),
                     ping ? std::to_string(*ping).c_str() : "?");

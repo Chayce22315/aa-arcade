@@ -99,6 +99,16 @@ bool LevelEditor::duplicateLevel() {
     return true;
 }
 
+bool LevelEditor::insertLevel(const gameplay::LevelDef& level) {
+    if (levelCount() >= gameplay::kMaxPackLevels) return false;
+    remember();
+    pack_.levels.insert(pack_.levels.begin() + index_ + 1, level);
+    ++index_;
+    segment_ = 0;
+    clampSelection();
+    return true;
+}
+
 bool LevelEditor::deleteLevel() {
     if (levelCount() <= 1) return false;
     remember();

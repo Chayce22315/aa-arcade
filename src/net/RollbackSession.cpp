@@ -62,6 +62,13 @@ std::uint64_t RollbackSession::confirmedTick() const {
     return f;
 }
 
+std::uint64_t RollbackSession::inputFrontier() const {
+    std::uint64_t f = kNever;
+    for (int s = 0; s < kMaxStations; ++s)
+        if (playing_[static_cast<std::size_t>(s)]) f = std::min(f, effectiveKnown(s));
+    return f;
+}
+
 bool RollbackSession::canAdvance() const {
     return !desynced_ && !current_.over() && tick() < kMaxSessionTicks && tick() - confirmedTick() < static_cast<std::uint64_t>(kRollbackTicks);
 }

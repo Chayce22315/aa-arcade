@@ -24,6 +24,7 @@ struct TouchContext {
     bool pause = false;                // the top-right corner pauses a solo match (Playing, phones)
     bool emote = false;                // online: the emote button left of that corner (Playing, phones)
     bool emoteOpen = false;            // ... and its four choices below it, while they are showing
+    bool netInfo = false;              // online: the connection monitor's button under the button corner (phones)
     std::array<float, 5> columnEdges{0.0f, 0.25f, 0.5f, 0.75f, 1.0f}; // normalized x of the column borders
 };
 
@@ -37,6 +38,8 @@ struct TouchHit {
 inline constexpr float kServiceCornerWidth = 0.07f;
 inline constexpr float kServiceCornerHeight = 0.12f;
 inline constexpr double kServiceHoldSeconds = 3.0;
+// A gamepad's back / select held this long opens the extras instead of online play.
+inline constexpr double kExtrasHoldSeconds = 1.0;
 bool inServiceCorner(float nx, float ny);
 // The top-right corner: the gear (attract) and the pause button (solo match) on phones.
 inline constexpr float kButtonCornerWidth = 0.09f;
@@ -47,6 +50,8 @@ bool inButtonCorner(float nx, float ny);
 inline constexpr int kEmoteChoices = 4;
 bool inEmoteButton(float nx, float ny);
 std::optional<int> emoteChoiceAt(float nx, float ny);
+// Online, on phones: the connection monitor's button, under the button corner (taps there never fire).
+bool inNetInfoButton(float nx, float ny);
 
 // The station column under nx (left of the first column counts as the first, right of the last as the last).
 int columnAt(const TouchContext& context, float nx);

@@ -74,6 +74,22 @@ private:
     std::size_t next_ = 0;
 };
 
+// A replay played headless a slice at a time (the service menu's replay check never stalls a frame).
+// The replay and the levels must outlive it.
+class ReplayRun {
+public:
+    ReplayRun(const Replay& replay, gameplay::LevelProvider& levels);
+    // Plays up to maxTicks more ticks; true once the replay has ended.
+    bool step(std::size_t maxTicks);
+    bool done() const;
+    std::uint64_t tick() const { return match_.tickCount(); }
+    std::array<std::int64_t, gameplay::kMaxStations> scores() const;
+
+private:
+    gameplay::Match match_;
+    ReplayPlayer player_;
+};
+
 // Runs a replay headless to its end; returns the final scores (the tests check determinism with it).
 std::array<std::int64_t, gameplay::kMaxStations> runReplay(const Replay& replay, gameplay::LevelProvider& levels);
 

@@ -43,6 +43,7 @@ public:
     void stepLevel(int dir); // next / previous, wrapping
     bool addLevel();         // a plain level after this one (false at kMaxPackLevels)
     bool duplicateLevel();   // a copy after this one
+    bool insertLevel(const gameplay::LevelDef& level); // a given level (a pasted code) after this one
     bool deleteLevel();      // never the last one
     bool moveLevel(int dir); // swaps with its neighbour
 

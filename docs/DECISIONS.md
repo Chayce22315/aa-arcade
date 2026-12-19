@@ -132,11 +132,11 @@ try.
 
 **Android loads SDL as its own library.** SDL's Java side expects `libSDL3.so` next to `libmain.so`, so
 Android is the one platform where SDL is linked dynamically. SDL's Java files are vendored at exactly
-the pinned SDL version; `SpindleActivity` only names the libraries and passes test arguments. Builds
+the pinned SDL version; `GameActivity` only names the libraries, passes test arguments and switches the launcher icon. Builds
 are 64-bit (arm64-v8a, x86_64): 32-bit Android was never compiled or tested, so it is not shipped.
 Android may destroy and re-create the activity for changes no app can opt out of (the emulator showed
 configuration bit `0x80000000`, the assets-path change made when a fresh install is indexed); SDL's
-default is to end the process, so `SpindleActivity` lets SDL run main again instead, and spindle keeps no
+default is to end the process, so `GameActivity` lets SDL run main again instead, and spindle keeps no
 state between runs of main.
 
 **On iOS the process ends when main returns.** SDL keeps UIKit's loop alive after main, which would
@@ -380,7 +380,8 @@ would show iOS's "you have changed the icon" alert in the middle of play, and on
 launchers switching an activity alias removes the home-screen shortcut. A store release is the clean
 switch: 1.2.1 ships the festive icon (pine night, a Santa hat, the wreath, candy-cane needles and
 peppermints, echoing the event's looks in the game), and the next release sets `APP_ICON` back
-to `classic`.
+to `classic`. (1.3 made the icon follow the theme on request, with those two costs kept small: see
+"The app icon follows the theme" below.)
 
 ## Online play (1.2.1)
 
@@ -441,3 +442,78 @@ refused rather than tolerated. The bundle is refreshed with `tools/update_ca_bun
 (a phone switching networks, a Cloudflare restart). The relay keeps a seat for the 10 s a silent
 player is allowed anyway, and the game reconnects on its own and proves who it is with its token, so a
 blip costs a hitch, not the match. Only a close with code 1000, the relay's deliberate end, is final.
+
+## The last update (1.3)
+
+**Twelve modes in the vote, fourteen in storage.** The infinite arcade and boss rush are modes like the
+others (rules, tables, records, replays), but the vote, online play, the tourist achievement and the
+daily code keep the twelve: `gameplay::kVoteModes` is that list, and storage sized by mode grew to
+fourteen. The determinism golden file kept every line it had and gained cases for the two new modes, so
+1.2.1's matches still check out bit for bit.
+
+**Saves that older builds can still read.** Records, presets and the championship got files of their
+own (`records.ini`, `presets.ini`, `championship.ini`) instead of new sections in old files, and
+`progress.ini` only gained keys, which 1.2.1 ignores. All of them go through `writeFileAtomic`. A backup
+is one text file with a checksum, and merging one keeps the best of both sides and copies every file it
+touches to `.bak` first, because a merge is the one place a mistake would cost someone their medals.
+
+**Share codes are text.** A level or a preset travels as `SPL1-` / `SPP1-` plus base64url, with its
+length and a CRC-32 inside, capped at 700 characters: it survives a chat app, a typo is refused instead
+of read as another level, and an imported level is checked by the same parser as a pack file.
+
+**Watching needed no relay change.** A watcher is a device in the room with no seat and no stations; the
+relay already forwards to every device. Players never wait on a watcher (time sync and drop handling
+leave watchers out), and a watcher plays a quarter of a second behind so it never has to roll back.
+Nothing was redeployed: the 1.2.1 Worker carries 1.3 rooms unchanged.
+
+**The self-test never opens a share sheet.** On a phone the backup and share code steps would open the
+system sheet over the game, and a headless run cannot dismiss it. The self-test switches the sheet off
+(`platform::setShareSheet(false)`), so every share falls back to the clipboard, and the steps check the
+clipboard instead. A real player always gets the sheet.
+
+**The end credits are data, the logo is code.** `data/credits.txt` is plain lines with a one-character
+kind (title, heading, name, text, the logo, the cabinet's numbers, the end), so the words can change
+without touching the roll; `arcade::EndCredits` is the roll's pure model (timing, fast forward, the
+last card, when leaving is allowed) with unit tests. Pixelated Studios' logo is a list of squares made
+by `render::studioLogo()` from the same rules as the approved drawing (a fixed hash for the loose bits,
+so it is the same picture on every device), tested square by square, and drawn still and small: a
+board that grows finer toward the P would shimmer if it moved.
+
+**The credits key is G.** `C` on the attract screen already opens the advent calendar during the
+Christmas event, and that chord is checked before the key bindings, so a credits key on `C` would do
+nothing for six weeks a year.
+
+**Game Center stays at twenty.** New achievements on Game Center need ids made in App Store Connect,
+which only the owner can do. *goodbye, spindle* and the medal tiers are the cabinet's own until ids
+exist; `kGameCenterAchievementCount` keeps the list at the first twenty.
+
+**The platinum theme closes the tiers.** Each lower tier unlocks a cabinet effect; every medal at
+platinum, the hardest thing spindle asks for, unlocks a theme of its own. It is drawing only, like every
+look, and kept at a 7:1 text contrast like the others (`TestTheme`).
+
+**1.3's own theme is a curtain call.** The last update ends with a bow: red velvet folds, a spotlight
+from above and footlights below (`Backdrop::Curtain`, drawn in `menus/screens/Appearance.cpp` with
+plain gradients, so it costs a few dozen quads), cream and gold text, and players in stage-light tints,
+none of them red. It opens with *goodbye, spindle*, so watching the credits to the end is what earns
+it, and it is held to the same contrast floors as every theme (`TestTheme`). That test checks only the
+gradient's two ends, so the spotlight and sheen on top are kept faint enough that the brightest spot
+(a fold's crest at the top centre) still holds the dim labels at 4.5:1, measured on the self-test's
+screenshots. Its icon frames the motif with a stage, so on Android its background layer is drawn at
+the motif's scale (`FRAMING_BACKGROUNDS` in `tools/gen_art.py`) to keep the drapes inside the mask.
+
+**The app icon follows the theme, and classic is the installed icon again.** Every icon is drawn by
+`tools/gen_art.py` from the same geometry (CI checks the files with `--check`); the installed icon is
+whichever theme `render::kDefaultAppIcon` names, which the tool reads from the header, and it went back
+from festive to classic because the Christmas event now shows festive through the follow. Which icon is
+wanted, and when, is pure (`render::AppIconSync`, unit-tested): the first wish goes at once, a change
+only after 1.5 s, because an iPhone shows an alert for every change and a player stepping through
+themes should see one. It follows the drawn theme, never a menu's preview, for the same reason.
+
+**Android switches launcher entries, and only as the player leaves.** Android has no API to change an
+app's icon; the one way is several launcher entries (`activity-alias`) with one on at a time. The
+game's activity became `GameActivity`, and the installed icon's entry kept the old name
+`.SpindleActivity`, so home screen shortcuts from earlier versions still open the game. Some launchers
+close the app or drop its shortcut when the entry changes, so `AppIcons` switches on the way out
+(`onUserLeaveHint`), never during play. The self-test leaves the real icon alone on phones
+(`platform::setAppIconSwitching(false)`) and checks the choice instead; CI checks that a fresh install
+opens from `.SpindleActivity` and that the iOS app carries all eight alternate icons.

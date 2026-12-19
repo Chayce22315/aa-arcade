@@ -237,7 +237,9 @@ bool App::bootArcade() {
     online_ = std::make_unique<arcade::OnlinePlay>(
         *arcade_, *levels_, [this](config::Difficulty d, std::uint64_t seed) { return makeBot(d, seed); }, entropy ^ 0x6f6e6c696e65ULL);
     if (auto text = config::readFile(paths_.highscores())) {
-        arcade_->setHighScores(arcade::HighScores::parse(config::IniDocument::parse(*text), arcade::ArcadeMachine::kScoreTables));
+        std::vector<std::string_view> tables(arcade::ArcadeMachine::kScoreTables.begin(), arcade::ArcadeMachine::kScoreTables.end());
+        tables.push_back(arcade::ArcadeMachine::kFinaleTable);
+        arcade_->setHighScores(arcade::HighScores::parse(config::IniDocument::parse(*text), tables));
         log::info("high scores: loaded");
     }
     arcade_->setToday(localIsoDate());
@@ -247,7 +249,7 @@ bool App::bootArcade() {
         const std::string levelsHash = assets::sha256Hex(levelsText.value_or(std::string_view{})).substr(0, 10);
         arcade_->setReplayBuild(std::format("{}+{}+{}", kVersion, kGitCommit, levelsHash));
         int loaded = 0;
-        for (gameplay::ModeId m : gameplay::kAllModes) {
+        for (gameplay::ModeId m : gameplay::kEveryMode) {
             const auto path = paths_.replay(gameplay::modeKey(m));
             auto text = config::readFile(path);
             if (!text) continue;
@@ -262,6 +264,16 @@ bool App::bootArcade() {
     }
     online_->configure(onlineSetup()); // after the replay build: rooms match on it
     loadGauntletPack();
+    if (auto text = config::readFile(paths_.records())) arcade_->setRecords(arcade::Records::parse(config::IniDocument::parse(*text)));
+    if (auto text = config::readFile(paths_.presets())) presets_ = arcade::Presets::parse(config::IniDocument::parse(*text));
+    online_->setPresets(presets_.all());
+    if (auto text = config::readFile(paths_.championship())) {
+        std::string why;
+        if (auto c = arcade::Championship::parse(config::IniDocument::parse(*text), &why))
+            arcade_->setChampionship(std::move(*c));
+        else
+            log::warn("championship: {} is not a championship ({}); a new one can be drawn", paths_.championship().string(), why);
+    }
     if (auto text = config::readFile(paths_.progress())) {
         arcade_->setProgress(arcade::Progress::parse(config::IniDocument::parse(*text)));
         log::info("progress: {} matches, {} of {} achievements", arcade_->progress().stats().matches, arcade_->progress().earnedCount(),
@@ -278,6 +290,14 @@ bool App::bootArcade() {
             pos = end + 1;
         }
         arcade_->setWhatsNew(std::move(lines), std::string(kVersion));
+    }
+    // The spindle archives (extras, and a card in the attract loop); without them both are left out.
+    if (auto text = assets::embeddedText("archives.txt")) {
+        std::string why;
+        if (auto a = arcade::parseArchives(*text, &why))
+            arcade_->setArchives(std::move(*a));
+        else
+            log::warn("archives: data/archives.txt is not readable ({}); the archives are left out", why);
     }
     service_ = std::make_unique<menus::ServiceMenu>(*this);
     editor_ = std::make_unique<menus::LevelEditorScreen>(*this);

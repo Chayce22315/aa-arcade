@@ -5,9 +5,19 @@
 
 #include "arcade/AdventMenu.hpp"
 #include "arcade/ArcadeMachine.hpp"
+#include "arcade/BackupMenu.hpp"
+#include "arcade/EndCredits.hpp"
+#include "arcade/ExtrasMenu.hpp"
+#include "arcade/ChampionshipMenu.hpp"
+#include "arcade/PresetsMenu.hpp"
 #include "arcade/OnlinePlay.hpp"
+#include "arcade/PackBrowser.hpp"
+#include "arcade/PagesMenu.hpp"
 #include "arcade/PauseMenu.hpp"
 #include "arcade/PracticeMenu.hpp"
+#include "arcade/Spectate.hpp"
+#include "arcade/WatchMenu.hpp"
+#include "net/NetMonitor.hpp"
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
@@ -44,6 +54,11 @@ struct ScreenContext {
     bool touchUi = false;         // phones and tablets: "tap" prompts instead of buttons
     const arcade::OnlinePlay* online = nullptr; // online play: its pages, and the names on the lanes
     OnlineHits* onlineHits = nullptr;           // filled by the online pages for taps
+    // Watching a match (a local exhibition or record game, or an online room as a watcher): the
+    // spectator view instead of the four lanes.
+    const arcade::SpectatorView* spectator = nullptr;
+    const net::NetMonitor* monitor = nullptr; // online: the connection monitor, while it is showing
+    bool netInfoButton = false;               // phones in an online room: the monitor's button under the corner
 };
 
 // Draws the whole cabinet screen for the current arcade state (everything procedural).
@@ -78,5 +93,22 @@ void drawPracticeSetup(const ScreenContext& ctx, const arcade::PracticeMenu& men
 // The Christmas advent calendar (screens/Advent.cpp): hits get one entry per door (index = its slot)
 // and one for the back button (index = -1).
 void drawAdventCalendar(const ScreenContext& ctx, const arcade::AdventMenu& menu, MenuHits& hits);
+// The extras (screens/Extras.cpp): a card of rows, the picked row's blurb below them.
+void drawExtras(const ScreenContext& ctx, const arcade::ExtrasMenu& menu, MenuHits& hits);
+// Custom match (screens/Extras.cpp): the presets, one preset's rules, its rings.
+void drawPresets(const ScreenContext& ctx, const arcade::PresetsMenu& menu, MenuHits& hits);
+// The world championship (screens/Championship.cpp): its setup, the card before each heat, the
+// bracket and the champion.
+void drawChampionship(const ScreenContext& ctx, const arcade::ChampionshipMenu& menu, MenuHits& hits);
+// The level pack browser and the backup screen (docs/RULES.md "Level packs and share codes", "Backups").
+void drawPackBrowser(const ScreenContext& ctx, const arcade::PackBrowser& menu, MenuHits& hits);
+void drawBackup(const ScreenContext& ctx, const arcade::BackupMenu& menu, MenuHits& hits);
+// The extras' reading pages (screens/Pages.cpp): records, statistics, the archives and your spindle
+// story. capture: the story card alone, as the picture that is saved or shared.
+void drawPages(const ScreenContext& ctx, const arcade::PagesMenu& menu, MenuHits& hits, bool capture = false);
+// Watch (screens/Spectator.cpp): an exhibition's mode and CPUs, or a record game, to watch.
+void drawWatch(const ScreenContext& ctx, const arcade::WatchMenu& menu, MenuHits& hits);
+// The end credits (screens/EndCredits.cpp): the roll over black, the studio's logo, the last card.
+void drawEndCredits(const ScreenContext& ctx, const arcade::EndCredits& roll);
 
 } // namespace spindle::menus

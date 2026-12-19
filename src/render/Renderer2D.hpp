@@ -54,6 +54,8 @@ public:
 
     // A vertical colour gradient over a rectangle (top colour to bottom colour).
     void gradientRect(const Rect& r, Color top, Color bottom);
+    // A horizontal colour gradient over a rectangle (left colour to right colour).
+    void gradientRectH(const Rect& r, Color left, Color right);
     // A texture drawn over dst with a vertical gradient tint (multiplied with the texture).
     void gradientQuad(SDL_Texture* texture, const Rect& dst, Color top, Color bottom);
 

@@ -113,7 +113,7 @@ jobs:
       - name: Configure (core only)
         run: cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Debug -DSPINDLE_BUILD_GAME=OFF
       - name: Build
-        run: cmake --build build/core --parallel
+        run: cmake --build build/core --parallel 4
       - name: Unit tests
         run: build/core/spindle_tests
       - name: Sound and image recipes match the committed files
@@ -147,7 +147,7 @@ jobs:
         working-directory: .
         run: |
           cmake -S . -B build/e2e -DCMAKE_BUILD_TYPE=Release -DSPINDLE_BUILD_GAME=OFF -DSPINDLE_BUILD_RELAY=ON
-          cmake --build build/e2e --target spindle_net_e2e --parallel
+          cmake --build build/e2e --target spindle_net_e2e --parallel 4
       - name: A throwaway certificate authority for wss://localhost
         run: |
           mkdir -p "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls"
@@ -173,6 +173,7 @@ jobs:
           wait_for wss --cacert "$RUNNER_TEMP/tls/ca.pem" https://localhost:8788/
           npm run smoke -- ws://127.0.0.1:8787
           ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 4 --timeout 120
+          ../../build/e2e/spindle_net_e2e --relay ws://127.0.0.1:8787 --players 3 --watchers 1 --seed 13 --timeout 120
           ../../build/e2e/spindle_net_e2e --relay wss://localhost:8788 --ca-file "$RUNNER_TEMP/tls/ca.pem" --players 4 --seed 11 --timeout 120
       - name: wrangler logs
         if: always()
@@ -195,10 +196,10 @@ jobs:
       - name: Configure
         run: cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release "-DSPINDLE_RELAY_ADDRESS=$SPINDLE_RELAY_ADDRESS"
       - name: Build
-        run: cmake --build build/linux --parallel
+        run: cmake --build build/linux --parallel 4
       - name: Unit tests
         run: build/linux/spindle_tests
-      - name: Online end to end (a real relay, real sockets, four players)
+      - name: Online end to end (a real relay, real sockets, four players; three and a watcher)
         # docs/ONLINE.md: PASS when every device and the offline replay of the confirmed presses agree.
         run: |
           build/linux/spindle_relay --port 47123 --bind 127.0.0.1 &
@@ -206,6 +207,7 @@ jobs:
           sleep 1
           status=0
           build/linux/spindle_net_e2e --relay 127.0.0.1:47123 --players 4 --timeout 120 || status=$?
+          build/linux/spindle_net_e2e --relay 127.0.0.1:47123 --players 3 --watchers 1 --seed 13 --timeout 120 || status=$?
           kill "$RELAY" || true
           exit "$status"
       - name: Four-station self-test (headless)
@@ -359,6 +361,14 @@ jobs:
           ls -la spindle-ios-unsigned.ipa
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" -c "Print :MinimumOSVersion" ipa/Payload/spindle.app/Info.plist
           lipo -info ipa/Payload/spindle.app/spindle
+          # Every theme's icon is in the app as an alternate icon (the app icon that follows the theme).
+          for t in classic midnight paper sunset phosphor festive spindle platinum curtain_call; do
+            if ! /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons:AppIcon-$t" ipa/Payload/spindle.app/Info.plist > /dev/null; then
+              /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" ipa/Payload/spindle.app/Info.plist || true
+              echo "::error::AppIcon-$t is not one of the app's alternate icons"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: spindle-ios-unsigned-ipa

@@ -5,7 +5,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "16.4" CACHE STRING "Minimum iOS version")
 endif()
 
-project(spindle VERSION 1.2.1 LANGUAGES C CXX)
+project(spindle VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -205,8 +205,18 @@ set(SPINDLE_EMBEDDED_FILES
   audio/room_leave.wav
   audio/emote.wav
   art/flame.png
+  art/icons/classic.png
+  art/icons/midnight.png
+  art/icons/paper.png
+  art/icons/sunset.png
+  art/icons/phosphor.png
+  art/icons/festive.png
+  art/icons/spindle.png
+  art/icons/platinum.png
+  art/icons/curtain_call.png
   packs/starter.pack
   packs/advent.pack
+  packs/finale.pack
   music/title.song
   music/lobby.song
   music/match_a.song
@@ -216,14 +226,19 @@ set(SPINDLE_EMBEDDED_FILES
   music/results.song
   music/practice.song
   music/festive.song
+  music/goodbye.song
   music/spindle.song
   whats_new.txt
+  archives.txt
+  credits.txt
   determinism/battle.replay
   determinism/teams.replay
   determinism/chaos.replay
   determinism/bounty.replay
   determinism/boss.replay
   determinism/gauntlet.replay
+  determinism/infinite.replay
+  determinism/bossrush.replay
   determinism/golden.txt
   certs/cacert.pem)
 spindle_embed_files(
@@ -272,6 +287,7 @@ add_library(spindle_core STATIC
   src/arcade/Bookkeeping.cpp
   src/arcade/HighScores.cpp
   src/arcade/Progress.cpp
+  src/arcade/Records.cpp
   src/arcade/Replay.cpp
   src/arcade/DeterminismGate.cpp
   src/arcade/DailyCode.cpp
@@ -283,13 +299,36 @@ add_library(spindle_core STATIC
   src/arcade/PracticeMenu.cpp
   src/arcade/Events.cpp
   src/arcade/AdventMenu.cpp
+  src/arcade/ExtrasMenu.cpp
+  src/arcade/PresetsMenu.cpp
+  src/arcade/ChampionshipMenu.cpp
+  src/arcade/Boards.cpp
+  src/arcade/Archives.cpp
+  src/arcade/EndCredits.cpp
+  src/arcade/PagesMenu.cpp
+  src/arcade/Spectate.cpp
+  src/arcade/WatchMenu.cpp
+  src/arcade/Backup.cpp
+  src/arcade/BackupMerge.cpp
+  src/arcade/BackupMenu.cpp
+  src/arcade/PackLibrary.cpp
+  src/arcade/PackBrowser.cpp
+  src/arcade/ShareCode.cpp
+  src/arcade/Presets.cpp
+  src/arcade/Championship.cpp
+  src/arcade/Cabinet.cpp
+  src/arcade/CabinetEffects.cpp
+  src/arcade/ReplayIntegrity.cpp
   src/input/Keybinds.cpp
   src/input/TouchZones.cpp
   src/render/StrokeFont.cpp
   src/render/Theme.cpp
+  src/render/AppIcon.cpp
+  src/render/StudioLogo.cpp
   src/menus/AchievementAnim.cpp
   src/render/Layout.cpp
-  src/menus/MenuModel.cpp)
+  src/menus/MenuModel.cpp
+  src/menus/Diagnostics.cpp)
 target_include_directories(spindle_core PUBLIC src ${SPINDLE_GENERATED_DIR})
 target_link_libraries(spindle_core PUBLIC spindle_lua)
 spindle_set_warnings(spindle_core)
@@ -305,6 +344,7 @@ add_library(spindle_net STATIC
   src/net/Lobby.cpp
   src/net/RollbackSession.cpp
   src/net/OnlineClient.cpp
+  src/net/NetMonitor.cpp
   src/net/WebSocket.cpp
   src/net/RelayAddress.cpp)
 target_link_libraries(spindle_net PUBLIC spindle_core Threads::Threads)
@@ -314,7 +354,7 @@ endif()
 spindle_set_warnings(spindle_net)
 
 # A relay over a WebSocket (ws://, or wss:// through Mbed TLS): the transport a Cloudflare relay takes.
-add_library(spindle_wss STATIC src/net/WebSocketTransport.cpp)
+add_library(spindle_wss STATIC src/net/WebSocketTransport.cpp src/net/RelayProbe.cpp)
 target_link_libraries(spindle_wss PUBLIC spindle_net PRIVATE MbedTLS::mbedtls)
 spindle_set_warnings(spindle_wss)
 
@@ -341,6 +381,7 @@ add_library(spindle_platform STATIC
   src/engine/Paths.cpp
   src/engine/Boot.cpp
   src/engine/App.cpp
+  src/engine/AppPacks.cpp
   src/engine/SelfTest.cpp
   src/assets/Downloader.cpp
   src/assets/ControllerDb.cpp
@@ -364,19 +405,31 @@ add_library(spindle_platform STATIC
   src/menus/screens/Pause.cpp
   src/menus/screens/Practice.cpp
   src/menus/screens/Advent.cpp
+  src/menus/screens/Extras.cpp
+  src/menus/screens/Championship.cpp
+  src/menus/screens/Packs.cpp
+  src/menus/screens/Pages.cpp
+  src/menus/screens/EndCredits.cpp
+  src/menus/screens/NetMonitor.cpp
+  src/menus/screens/Spectator.cpp
   src/menus/screens/Online.cpp
   src/menus/ServiceMenu.cpp
+  src/menus/ServicePages.cpp
   src/menus/LevelEditorScreen.cpp
   src/engine/Haptics.cpp
   src/engine/Share.cpp
+  src/engine/AppIcon.cpp
   src/engine/GameServices.cpp)
 target_link_libraries(spindle_platform PUBLIC spindle_core spindle_net spindle_relay_core spindle_online SDL3::SDL3)
 if(IOS)
   # iPhone haptics come from UIKit (SDL has none there); Game Center from GameKit (docs/GAME_CENTER.md).
   enable_language(OBJCXX)
   # The room code's share sheet comes from UIKit too (docs/ONLINE.md "Playing online").
-  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm)
+  # The app icon that follows the theme is an alternate icon (docs/RULES.md "Themes and needle skins").
+  target_sources(spindle_platform PRIVATE src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm
+                                          src/engine/ios/AppIconIos.mm)
   set_source_files_properties(src/engine/ios/HapticsIos.mm src/engine/ios/GameCenterIos.mm src/engine/ios/ShareIos.mm
+                              src/engine/ios/AppIconIos.mm
                               PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
   target_link_libraries(spindle_platform PUBLIC "-framework UIKit" "-framework GameKit")
 endif()
@@ -405,6 +458,8 @@ elseif(IOS)
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${SPINDLE_BUNDLE_ID}
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+    # Every theme's AppIcon-<theme> set goes in the app as an alternate icon (actool lists them in Info.plist).
+    XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS YES
     XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
     XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET}
     XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SPINDLE_IOS_TEAM_ID}"
@@ -449,7 +504,9 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestEditor.cpp
     tests/TestHighScores.cpp
     tests/TestProgress.cpp
+    tests/TestRecords.cpp
     tests/TestTheme.cpp
+    tests/TestAppIcon.cpp
     tests/TestAchievementAnim.cpp
     tests/TestMusic.cpp
     tests/TestReplay.cpp
@@ -471,13 +528,32 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestWebSocket.cpp
     tests/TestRelay.cpp
     tests/TestLobby.cpp
+    tests/TestNetMonitor.cpp
     tests/TestRollback.cpp
     tests/TestOnline.cpp
     tests/TestOnlinePlay.cpp
     tests/TestAimGuide.cpp
     tests/TestPractice.cpp
     tests/TestPause.cpp
-    tests/TestEvents.cpp)
+    tests/TestEvents.cpp
+    tests/TestBackup.cpp
+    tests/TestShareCode.cpp
+    tests/TestPresets.cpp
+    tests/TestChampionship.cpp
+    tests/TestExtras.cpp
+    tests/TestPresetsMenu.cpp
+    tests/TestChampionshipMenu.cpp
+    tests/TestPackLibrary.cpp
+    tests/TestBackupMerge.cpp
+    tests/TestPackBrowser.cpp
+    tests/TestBoards.cpp
+    tests/TestArchives.cpp
+    tests/TestPagesMenu.cpp
+    tests/TestCabinet.cpp
+    tests/TestDiagnostics.cpp
+    tests/TestSpectate.cpp
+    tests/TestStudioLogo.cpp
+    tests/TestEndCredits.cpp)
   target_link_libraries(spindle_tests PRIVATE spindle_core spindle_net spindle_relay_core spindle_wss spindle_online)
   spindle_set_warnings(spindle_tests)
   if(MINGW)

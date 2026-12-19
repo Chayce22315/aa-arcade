@@ -15,6 +15,38 @@ using render::Vec2;
 
 namespace {
 
+// Curtain call: velvet folds the full height, a spotlight from above the top edge, footlights below.
+constexpr float kCurtainFold = 72.0f;        // one fold's width at the 1080p scale (folds fit the width exactly)
+constexpr float kCurtainShade = 0.34f;       // black at this alpha where two folds meet
+// The sheen and spotlight stack on the backdrop's top colour; at these alphas the brightest spot (a crest at
+// the top centre) still holds the dim labels at 4.5:1. Raise them only after measuring that spot again.
+constexpr float kCurtainSheen = 0.03f;       // a warm sheen down each fold's crest
+constexpr int kSpotlightRings = 6;           // concentric discs, each adding kSpotlightAlpha of warm light
+constexpr float kSpotlightAlpha = 0.012f;
+constexpr float kFootlightsHeight = 0.18f;   // share of the screen height the footlights' glow reaches
+constexpr float kFootlightsAlpha = 0.10f;
+constexpr Color kStageLight{1.0f, 0.8f, 0.55f, 1.0f};
+
+void drawCurtain(render::Renderer2D& r, const render::ScreenLayout& l) {
+    const int folds = std::max(1, static_cast<int>(std::ceil(l.width / std::max(24.0f, kCurtainFold * l.scale))));
+    const float w = l.width / static_cast<float>(folds);
+    const Color shade{0.0f, 0.0f, 0.0f, kCurtainShade}, clear{0.0f, 0.0f, 0.0f, 0.0f};
+    const Color sheen = kStageLight.withAlpha(kCurtainSheen), noSheen = kStageLight.withAlpha(0.0f);
+    for (int i = 0; i < folds; ++i) {
+        const float x = static_cast<float>(i) * w;
+        r.gradientRectH({x, 0.0f, w * 0.5f, l.height}, shade, clear);
+        r.gradientRectH({x + w * 0.5f, 0.0f, w * 0.5f, l.height}, clear, shade);
+        r.gradientRectH({x + w * 0.3f, 0.0f, w * 0.2f, l.height}, noSheen, sheen);
+        r.gradientRectH({x + w * 0.5f, 0.0f, w * 0.2f, l.height}, sheen, noSheen);
+    }
+    for (int i = 0; i < kSpotlightRings; ++i) {
+        const float k = static_cast<float>(i + 1) / static_cast<float>(kSpotlightRings);
+        r.fillCircle({l.width * 0.5f, -0.15f * l.height}, l.height * (0.35f + 0.6f * k), kStageLight.withAlpha(kSpotlightAlpha));
+    }
+    const float footH = l.height * kFootlightsHeight;
+    r.gradientRect({0.0f, l.height - footH, l.width, footH}, kStageLight.withAlpha(0.0f), kStageLight.withAlpha(kFootlightsAlpha));
+}
+
 // Phosphor: one dark line every few output pixels.
 constexpr float kScanlineAlpha = 0.2f;
 constexpr float kScanlinesPer1080 = 360.0f;
@@ -24,6 +56,9 @@ constexpr Color kNeonGlow{0.25f, 0.95f, 1.0f, 1.0f};
 constexpr Color kCandyRed{0.92f, 0.12f, 0.18f, 1.0f};
 constexpr Color kGoldNeedle{1.0f, 0.8f, 0.28f, 1.0f};
 constexpr Color kGoldHighlight{1.0f, 0.95f, 0.72f, 1.0f};
+constexpr Color kObsidian{0.17f, 0.13f, 0.22f, 1.0f};
+constexpr Color kObsidianSheen{0.66f, 0.5f, 1.0f, 1.0f};
+constexpr Color kObsidianEmber{1.0f, 0.45f, 0.12f, 1.0f};
 constexpr float kCandyStripe = 5.0f;    // stripe length in needle thicknesses
 constexpr float kNeonGlowWide = 4.2f;   // the outer glow's width in needle thicknesses
 constexpr float kNeonGlowNarrow = 2.2f;
@@ -40,6 +75,7 @@ void drawThemeBackdrop(render::Renderer2D& r, const render::ScreenLayout& l, dou
     if (t.backdrop == render::Backdrop::Flat && !snow) return;
     r.setRemap(false);
     if (t.backdrop != render::Backdrop::Flat) r.gradientRect({0.0f, 0.0f, l.width, l.height}, t.backdropTop, t.backdropBottom);
+    if (t.backdrop == render::Backdrop::Curtain) drawCurtain(r, l);
     // The festive theme's snow, or the Christmas event's over any other theme (a little lighter there).
     if (snow) screens::drawSnow(r, l, time, t.backdrop == render::Backdrop::Snow ? screens::kSnowFlakes : screens::kSnowFlakes * 3 / 4, t.fg);
     r.setRemap(true);
@@ -88,6 +124,15 @@ void drawNeedle(render::Renderer2D& r, render::NeedleSkin skin, Vec2 centre, Vec
         r.fillCircle(tip, ball, gold);
         r.ring(tip, ball * 0.98f, std::max(1.0f, ball * 0.14f), kGoldHighlight.withAlpha(0.7f * col.a));
         r.fillCircle({tip.x - ball * 0.32f, tip.y - ball * 0.32f}, ball * 0.24f, kGoldHighlight.withAlpha(0.9f * col.a)); // a glint
+        return;
+    }
+    case render::NeedleSkin::Obsidian: { // volcanic glass: near black, a violet sheen along it, an ember in the ball
+        const Color glass = kObsidian.withAlpha(col.a);
+        r.line(centre, tip, t * 1.3f, glass);
+        r.line(centre, tip, std::max(1.0f, t * 0.3f), kObsidianSheen.withAlpha(0.7f * col.a));
+        r.fillCircle(tip, ball * 1.05f, glass);
+        r.ring(tip, ball * 0.98f, std::max(1.0f, ball * 0.16f), (plainWhite(col) ? kObsidianSheen : col).withAlpha(0.85f * col.a));
+        r.fillCircle(tip, ball * 0.34f, kObsidianEmber.withAlpha(0.9f * col.a));
         return;
     }
     case render::NeedleSkin::Count: break;

@@ -3,7 +3,10 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
+#include <optional>
 #include <set>
+#include <vector>
 
 #include "Test.hpp"
 #include "collision/Collision.hpp"
@@ -87,13 +90,13 @@ constexpr int kSec = geom::kTickRate;
 
 TEST_CASE(modes_table_keys_and_rules) {
     std::set<std::string_view> keys;
-    for (ModeId m : kAllModes) {
+    for (ModeId m : kEveryMode) {
         keys.insert(modeKey(m));
         CHECK(modeFromKey(modeKey(m)) == m);
         CHECK(!modeBlurb(m).empty());
         CHECK(modeRules(m).id == m);
     }
-    CHECK_EQ(keys.size(), kModeCount);
+    CHECK_EQ(keys.size(), kModeIdCount);
     CHECK(!modeFromKey("nope").has_value());
     CHECK(modeRules(ModeId::Battle).knockouts);
     CHECK(!modeRules(ModeId::Blitz).knockouts);
@@ -422,4 +425,178 @@ TEST_CASE(modes_gauntlet_plays_the_pack_and_the_furthest_wins) {
     REQUIRE(s.over());
     CHECK_EQ(s.roundsPlayed(), 3);
     CHECK_EQ(s.participant(2)->roundsCleared, 3);
+}
+
+// ------------------------------------------------------------------ 1.3: infinite arcade, boss rush
+
+namespace {
+
+// Every round at one speed; remembers which rounds were asked for, as ordinary rounds and as bosses.
+class RecordingLevels final : public LevelProvider {
+public:
+    explicit RecordingLevels(double speed = 2.0, bool bosses = true) : speed_(speed), bosses_(bosses) {}
+    LevelDef level(int round, std::uint32_t, const std::vector<PowerupKind>&) override {
+        ordinary.push_back(round);
+        return make(round, 4);
+    }
+    std::optional<LevelDef> bossLevel(int round, std::uint32_t) override {
+        boss.push_back(round);
+        if (!bosses_) return std::nullopt;
+        return make(round, 5);
+    }
+    std::vector<int> ordinary, boss;
+
+private:
+    LevelDef make(int round, int launch) const {
+        LevelDef d;
+        d.round = round;
+        d.launchCount = launch;
+        d.rotation.initialSpeed = speed_;
+        d.rotation.segments = {{speed_, 0.0, 30.0}};
+        return d;
+    }
+    double speed_;
+    bool bosses_;
+};
+
+} // namespace
+
+TEST_CASE(modes_extras_in_the_table_and_outside_the_vote) {
+    const ModeRules inf = modeRules(ModeId::Infinite);
+    CHECK(inf.end == MatchEnd::AllOut && inf.knockouts && inf.bossRounds && !inf.bossTiers);
+    CHECK_EQ(inf.bossEvery, kInfiniteBossEvery);
+    CHECK_EQ(inf.rampAfter, kInfiniteRampAfter);
+    CHECK_NEAR(inf.speedRamp, kInfiniteRamp, 1e-12);
+    const ModeRules rush = modeRules(ModeId::BossRush);
+    CHECK(rush.end == MatchEnd::Stages && rush.knockouts && rush.bossRounds && rush.bossTiers && !rush.levelPack);
+    CHECK_EQ(rush.bossEvery, 1);
+    CHECK_EQ(rush.target, kBossRushBosses);
+    CHECK_EQ(rush.rampAfter, 1);
+    CHECK_NEAR(rush.speedRamp, kBossRushRamp, 1e-12);
+    CHECK(modeFromKey("infinite") == ModeId::Infinite && modeFromKey("bossrush") == ModeId::BossRush);
+    CHECK(!isVoteMode(ModeId::Infinite) && !isVoteMode(ModeId::BossRush));
+    CHECK(std::find(kVoteModes.begin(), kVoteModes.end(), ModeId::Infinite) == kVoteModes.end());
+    CHECK(std::find(kVoteModes.begin(), kVoteModes.end(), ModeId::BossRush) == kVoteModes.end());
+    // The vote modes keep the old boss and ramp rules.
+    for (ModeId m : kVoteModes) {
+        const ModeRules r = modeRules(m);
+        CHECK_EQ(r.bossEvery, kBossEvery);
+        CHECK_EQ(r.rampAfter, 1);
+        CHECK(!r.bossTiers);
+    }
+}
+
+TEST_CASE(modes_infinite_boss_every_fifth_round) {
+    for (int round : {4, 5, 6, 10, 15, 24, 25, 26, 30}) {
+        RecordingLevels levels;
+        MatchConfig c = config(ModeId::Infinite, 3);
+        c.startRound = round;
+        Match m(c, stations({0}), levels);
+        CHECK_EQ(m.bossRound(), round % kInfiniteBossEvery == 0);
+        // A boss asks the script for its own round's boss (no tiers in infinite).
+        if (round % kInfiniteBossEvery == 0) CHECK(levels.boss == std::vector<int>{round});
+        else CHECK(levels.boss.empty());
+    }
+}
+
+TEST_CASE(modes_infinite_ramps_after_round_25_and_stops_at_the_speed_limit) {
+    const auto speedAt = [](int round, double base) {
+        RecordingLevels levels(base);
+        MatchConfig c = config(ModeId::Infinite, 3);
+        c.startRound = round;
+        Match m(c, stations({0}), levels);
+        return m.rotor().state().speed;
+    };
+    CHECK_NEAR(speedAt(1, 2.0), 2.0, 1e-9);
+    CHECK_NEAR(speedAt(24, 2.0), 2.0, 1e-9);
+    CHECK_NEAR(speedAt(25, 2.0), 2.0, 1e-9);
+    CHECK_NEAR(speedAt(26, 2.0), 2.0 * (1.0 + kInfiniteRamp), 1e-9);
+    CHECK_NEAR(speedAt(30, 2.0), 2.0 * (1.0 + 5.0 * kInfiniteRamp), 1e-9);
+    // Far in, the ramp would pass the speed limit: the circle tops out at it.
+    const double limit = defaultLimits().maxSpeed;
+    CHECK(5.0 * (1.0 + 74.0 * kInfiniteRamp) > limit);
+    CHECK_NEAR(speedAt(99, 5.0), limit, 1e-9);
+}
+
+TEST_CASE(modes_infinite_plays_until_everyone_is_out) {
+    // Alone: nobody to beat, so all out is no winner.
+    {
+        RecordingLevels levels;
+        Match m(config(ModeId::Infinite, 2), stations({1}), levels);
+        run(m, {nullptr, spam, nullptr, nullptr}, 300 * kSec);
+        REQUIRE(m.over());
+        CHECK(m.lastDecision().kind == DecisionKind::NoWinner);
+        CHECK_EQ(m.winnerStation(), -1);
+    }
+    // Two: the player who keeps clearing outlasts the spammer, and the match goes on past them until
+    // they run out of tries too (the best score then wins).
+    RecordingLevels levels;
+    MatchConfig c = config(ModeId::Infinite, 1);
+    Match m(c, stations({0, 1}), levels);
+    runUntilRound(m, {oracle, spam, nullptr, nullptr}, 3);
+    REQUIRE(m.round() == 3);
+    CHECK(m.participant(1)->eliminated);
+    CHECK(!m.over());
+    CHECK(m.stationInRound(0) && !m.stationInRound(1));
+    run(m, {spam, nullptr, nullptr, nullptr}, 120 * kSec);
+    REQUIRE(m.over());
+    CHECK_EQ(m.winnerStation(), 0);
+}
+
+TEST_CASE(modes_boss_rush_ten_bosses_each_from_the_next_tier_and_faster) {
+    RecordingLevels levels;
+    Match m(config(ModeId::BossRush, 4), stations({0}), levels);
+    int bossEvents = 0;
+    std::map<int, double> speedByRound; // at each RoundReady the program the rotor runs is the round's
+    for (int i = 0; i < 900 * kSec && !m.over(); ++i) {
+        run(m, {oracle, nullptr, nullptr, nullptr}, 1);
+        for (const MatchEvent& e : m.takeEvents()) {
+            if (e.type == MatchEventType::BossRound) ++bossEvents;
+            if (e.type == MatchEventType::RoundReady) speedByRound[e.value] = m.rotor().state().speed;
+        }
+    }
+    REQUIRE(m.over());
+    CHECK_EQ(m.roundsPlayed(), kBossRushBosses);
+    CHECK_EQ(m.participant(0)->roundsCleared, kBossRushBosses);
+    CHECK(m.lastDecision().rule == RuleCase::Stages);
+    CHECK(levels.ordinary.empty());
+    CHECK(bossEvents >= kBossRushBosses - 1); // round 1's events may come from the constructor
+    std::vector<int> asked;
+    for (int n = 1; n <= kBossRushBosses; ++n) asked.push_back(n * kBossEvery);
+    CHECK(levels.boss == asked);
+    CHECK(speedByRound.size() >= static_cast<std::size_t>(kBossRushBosses - 1));
+    for (const auto& [round, speed] : speedByRound) CHECK_NEAR(speed, 2.0 * (1.0 + kBossRushRamp * static_cast<double>(round - 1)), 1e-9);
+}
+
+TEST_CASE(modes_boss_rush_without_script_bosses_plays_ordinary_rounds_worth_double) {
+    RecordingLevels levels(2.0, false);
+    Match m(config(ModeId::BossRush, 2), stations({0}), levels);
+    CHECK(m.bossRound());
+    CHECK(levels.boss == std::vector<int>{kBossEvery});
+    CHECK(levels.ordinary == std::vector<int>{1});
+}
+
+TEST_CASE(modes_boss_rush_the_furthest_wins_and_knocked_out_players_stop) {
+    RecordingLevels levels;
+    Match m(config(ModeId::BossRush, 2), stations({0, 2}), levels);
+    runUntilRound(m, {oracle, nullptr, spam, nullptr}, 3);
+    REQUIRE(m.round() == 3);
+    CHECK(m.participant(2)->eliminated);
+    CHECK(!m.stationInRound(2));
+    CHECK(!m.over());
+    run(m, {oracle, nullptr, spam, nullptr}, 900 * kSec);
+    REQUIRE(m.over());
+    CHECK_EQ(m.roundsPlayed(), kBossRushBosses);
+    CHECK_EQ(m.winnerStation(), 0);
+    CHECK(m.lastDecision().rule == RuleCase::Stages);
+    CHECK_EQ(m.participant(2)->roundsCleared, 0);
+    // Both clear every boss: the better score takes it, then the lower station.
+    RecordingLevels l2;
+    Match tie(config(ModeId::BossRush, 2), stations({1, 3}), l2);
+    run(tie, {nullptr, oracle, nullptr, oracle}, 900 * kSec);
+    REQUIRE(tie.over());
+    CHECK_EQ(tie.participant(1)->roundsCleared, kBossRushBosses);
+    CHECK_EQ(tie.participant(3)->roundsCleared, kBossRushBosses);
+    const int expected = tie.participant(3)->score > tie.participant(1)->score ? 3 : 1;
+    CHECK_EQ(tie.winnerStation(), expected);
 }

@@ -22,6 +22,7 @@ public:
 
     LevelDef level(int round, std::uint32_t seed, const std::vector<PowerupKind>& powerups) override;
     std::optional<LevelDef> bossLevel(int round, std::uint32_t seed) override;
+    bool bossLevelAt(int round) const override { return inner_->bossLevelAt(round); }
 
     std::size_t size() const { return entries_.size(); }
     std::size_t hits() const { return hits_; }

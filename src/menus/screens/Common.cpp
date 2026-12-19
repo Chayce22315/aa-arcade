@@ -1,5 +1,8 @@
 #include "menus/screens/Common.hpp"
 
+#include "arcade/Cabinet.hpp"
+#include "arcade/CabinetEffects.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -51,6 +54,15 @@ float areaY(const ScreenContext& c, float ref) { return c.layout.area.y + px(c, 
 const char* startPrompt(const ScreenContext& c) {
     if (!c.arcade.credits().canJoin()) return "INSERT COIN";
     return c.touchUi ? "TAP TO START" : "PRESS START";
+}
+
+config::Settings::Effects drawnEffects(const ScreenContext& c) {
+    return arcade::resolveEffects(c.arcade.settings().effects, arcade::medalCounts(c.arcade.progress()), reduceFlashes(c));
+}
+
+void promptAt(const ScreenContext& c, std::string_view s, float x, float y, float cap) {
+    const float a = arcade::promptAlpha(c.arcade.settings().cabinet.prompt, c.time);
+    if (a > 0.0f) textAt(c, s, x, y, cap, colors::kWhite.withAlpha(a));
 }
 
 void creditLine(const ScreenContext& c) {
@@ -290,6 +302,17 @@ constexpr Color kBlueFire{0.3f, 0.62f, 1.0f, 1.0f};
 constexpr Color kBlueFireHot{0.72f, 0.9f, 1.0f, 1.0f};
 } // namespace
 
+Color tierColor(arcade::Tier t) {
+    switch (t) {
+    case arcade::Tier::Silver: return {0.80f, 0.84f, 0.90f, 1.0f};
+    case arcade::Tier::Gold: return kGold;
+    case arcade::Tier::Platinum: return {0.72f, 0.95f, 1.0f, 1.0f};
+    case arcade::Tier::None:
+    case arcade::Tier::Bronze: break;
+    }
+    return {0.86f, 0.56f, 0.32f, 1.0f};
+}
+
 Color fireColor(const ScreenContext& c) { return lookOn(c, arcade::Look::BlueFlames) ? kBlueFire : kFire; }
 Color fireHotColor(const ScreenContext& c) { return lookOn(c, arcade::Look::BlueFlames) ? kBlueFireHot : kFireHot; }
 
@@ -325,11 +348,11 @@ void decorativeCircle(const ScreenContext& c, Vec2 centre, float scale, double t
     c.r.fillCircle(centre, core, colors::kWhite);
 }
 
-void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col) {
+void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col, std::string_view title) {
     const Rect& r = c.layout.columns[static_cast<std::size_t>(s)];
     const bool white = col.r >= 0.999f && col.g >= 0.999f && col.b >= 0.999f;
     const Color accent = white ? stationColor(c, s).withAlpha(col.a) : col;
-    c.r.text(std::format("P{}", s + 1), {r.x + px(c, 40), r.y + px(c, 72)}, px(c, 30), accent);
+    c.r.text(title.empty() ? std::format("P{}", s + 1) : std::string(title), {r.x + px(c, 40), r.y + px(c, 72)}, px(c, 30), accent);
     c.r.text(kind, {r.x + px(c, 40), r.y + px(c, 112)}, capPx(c, 16), colors::kDim);
 }
 
@@ -505,6 +528,27 @@ void drawModeIcon(const ScreenContext& c, gameplay::ModeId mode, Vec2 o, float r
         c.r.line({o.x + rad * 0.7f, o.y - rad * 0.44f}, {o.x + rad * 0.7f, o.y - rad * 0.95f}, t, col);
         c.r.fillRect({o.x + rad * 0.7f, o.y - rad * 0.95f, rad * 0.32f, rad * 0.22f}, col);
         break;
+    case gameplay::ModeId::Infinite: { // a lemniscate (the infinity sign) with a ball where it crosses
+        std::vector<Vec2> loop;
+        constexpr int kSteps = 40;
+        for (int i = 0; i <= kSteps; ++i) {
+            const float a = kTau * static_cast<float>(i) / static_cast<float>(kSteps);
+            const float d = 1.0f + std::sin(a) * std::sin(a);
+            loop.push_back({o.x + rad * 0.9f * std::cos(a) / d, o.y + rad * 0.9f * std::sin(a) * std::cos(a) / d});
+        }
+        c.r.polyline(loop, t, col);
+        c.r.fillCircle(o, ball, col);
+        break;
+    }
+    case gameplay::ModeId::BossRush: { // a horned head
+        c.r.ring({o.x, o.y + rad * 0.18f}, rad * 0.5f, t, col);
+        for (float sx : {-1.0f, 1.0f}) {
+            const Vec2 horn[] = {{o.x + sx * rad * 0.3f, o.y - rad * 0.22f}, {o.x + sx * rad * 0.62f, o.y - rad * 0.55f}, {o.x + sx * rad * 0.5f, o.y - rad * 0.95f}};
+            c.r.polyline(horn, t, col);
+            c.r.fillCircle({o.x + sx * rad * 0.2f, o.y + rad * 0.12f}, ball * 0.8f, col);
+        }
+        break;
+    }
     }
 }
 

@@ -10,6 +10,8 @@ the minimalist needle-and-circle genre. It uses its own title, typography, sound
 contains no assets from any other game, and is not affiliated with or endorsed by the makers of aa,
 aa2 or any other title.
 
+spindle is made by **Pixelated Studios**. 1.3.0, "goodbye, spindle", is its last update.
+
 ## What is in the box
 
 - **Real arcade-machine behaviour**: actual initialization (no fake boot screen), attract mode with a
@@ -26,6 +28,21 @@ aa2 or any other title.
 - **Twelve game modes, chosen by vote**: battle, marathon, blitz, race, crown, sabotage, teams, chaos,
   daily, one shot, bounty and gauntlet. Players vote on the join screen; a tie spins a wheel. Every 10th
   round of battle, marathon and one shot is a boss round worth double ([docs/RULES.md](docs/RULES.md#game-modes)).
+- **Extras (1.3)**: games outside the vote and the cabinet's memory, on `X`, the phone gear page or a
+  gamepad's back held a second ([docs/RULES.md](docs/RULES.md#extras)):
+  - the **infinite arcade** (no last round, a boss every 5), **boss rush** (ten bosses in a row) and
+    **the last spin** (ten hand-made levels and a final boss, which rolls the credits when first cleared);
+  - a **world championship** for 2 to 16 entrants in heats of up to four, players and CPUs;
+  - **custom match presets**, a local **rematch**, and the **ghost** of your record game to race;
+  - **watch** a CPU exhibition, a record game or an online room in a spectator view;
+  - **records**, a **statistics** board, the **archives** (spindle's history and development notes),
+    and **your spindle story**, a card of the cabinet's life to save or share;
+  - a **level pack browser** with `SPL1-` share codes, and **backups** to move a cabinet's progress;
+  - the **end credits**, with a farewell song.
+- **The cabinet (1.3)**: the attract loop, title and idle behaviour are the operator's
+  (`[Cabinet]`); score, victory, knock-out and transition effects unlock with medals (`[Effects]`);
+  the service menu gained controller, audio, network and storage diagnostics and a replay check; online
+  rooms have a connection monitor (`N`) ([docs/SETTINGS.md](docs/SETTINGS.md)).
 - **Style meter (1.2)**: beside every lane, your live score, a rank from D to SSS that climbs with
   clean, quick play and drains when you stall, and a log of what scored. Fill SSS to reach SPINDLE:
   six seconds untouchable at x3, the lane pixelated and purple. Timed powers wait between rounds
@@ -38,11 +55,14 @@ aa2 or any other title.
 - **Pause menu and practice (1.2.1)**: the match frozen behind frosted glass, options (volumes, theme)
   and a 3-2-1 back in ([docs/RULES.md](docs/RULES.md#pause)); practice any round or pack level with an
   aim guide, slow motion and a stats panel, recording nothing ([docs/RULES.md](docs/RULES.md#practice)).
-- **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive and spindle,
-  and neon, candy cane and gold needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
+- **Themes and needle skins (1.2.1)**: classic, midnight, paper, sunset, phosphor, festive, spindle,
+  platinum (1.3) and curtain call (1.3, for watching the credits), and neon, candy cane, gold and
+  obsidian (1.3) needles ([docs/RULES.md](docs/RULES.md#themes-and-needle-skins)).
+  Every theme has its own app icon, and the app icon follows the theme you play in (1.3; it can be
+  turned off) ([docs/RULES.md](docs/RULES.md#the-app-icon)).
 - **Christmas (1.2.1)**: 1 December to 6 January: snow, festive looks and music, presents in the rings
   and a 25-door advent calendar ([docs/RULES.md](docs/RULES.md#christmas)). The phone builds of 1.2.1
-  also wear a festive app icon.
+  wear a festive app icon; from 1.3 the festive icon comes with the festive theme.
 - **Game Center (1.2.1, iOS)**: achievements and a leaderboard for every mode
   ([docs/GAME_CENTER.md](docs/GAME_CENTER.md)).
 - **Score, round end screen and crown**: every round ends with each total shot into its circle digit
@@ -55,11 +75,12 @@ aa2 or any other title.
   app goes to the background, layout kept clear of notches ([docs/BUILDING.md](docs/BUILDING.md#android)).
 - **Replays**: each mode's record game is kept and replayed on the attract loop before its table;
   daily games give a shareable score code ([docs/RULES.md](docs/RULES.md#replays)).
-- **Achievements**: 20 for the machine, from "first pin" to "all wrapped up", each landing as a medal
-  with its own icon in your column; several unlock looks (blue flames, a royal crown, comet trails,
-  the spindle theme, gold needles) ([docs/RULES.md](docs/RULES.md#achievements)).
-- **Live music**: ten songs synthesized as they play, calm on attract, building with the players' fire
-  meters, with tracks for boss rounds, practice, the online lobby and Christmas, and a jukebox in the
+- **Achievements**: 21 for the machine, from "first pin" to "goodbye, spindle", each landing as a medal
+  with its own icon in your column, then silver, gold and platinum tiers (1.3); several unlock looks (blue
+  flames, a royal crown, comet trails, the spindle and curtain call themes, gold needles), and every medal
+  platinum unlocks the platinum theme ([docs/RULES.md](docs/RULES.md#achievements)).
+- **Live music**: eleven songs synthesized as they play, calm on attract, building with the players' fire
+  meters, with tracks for boss rounds, practice, the online lobby, Christmas and the end credits, and a jukebox in the
   sound test ([docs/MUSIC.md](docs/MUSIC.md)).
 - **Feel**: phones vibrate (Android and iPhone) and gamepads rumble for each player's own moments:
   needles, close calls, fails, fire, clears, the crown ([docs/SETTINGS.md](docs/SETTINGS.md#feedback)).
@@ -82,7 +103,8 @@ aa2 or any other title.
 
 Coin `5`, service coin `9`, service menu `F2`, hold `Escape` (2 s) to quit. `P` pauses a solo or
 free-play game, `O` opens online play, and on the attract screen with free play on `E` opens the level
-editor, `Shift+P` practice and `C` the advent calendar (during Christmas). Controllers: any face
+editor, `Shift+P` practice and `C` the advent calendar (during Christmas); `X` opens the extras and
+`G` rolls the end credits. Controllers: any face
 button or shoulder fires, Start joins, Back inserts a coin, the d-pad or left stick picks letters. All of it is configurable in
 `settings.ini` or in the service menu.
 
@@ -93,7 +115,10 @@ button or shoulder fires, Start joins, Back inserts a coin, the d-pad or left st
 | `settings.ini` | operator settings, created with comments on first start ([docs/SETTINGS.md](docs/SETTINGS.md)) |
 | `bookkeeping.ini` | coin and game counters, recent winners |
 | `highscores.ini` | the high score tables (all time and today) |
-| `progress.ini` | lifetime stats, achievements and the looks they unlock |
+| `progress.ini` | lifetime stats, achievements, medal tiers and the looks they unlock |
+| `records.ini` | the personal records per mode, and the world champions |
+| `presets.ini` | custom match presets |
+| `championship.ini` | a world championship in progress |
 | `replays/` | each mode's record game, replayed on the attract loop |
 | `logs/spindle.log` | boot steps, warnings and errors |
 | `gamecontrollerdb.txt` | optional, downloaded and verified automatically |

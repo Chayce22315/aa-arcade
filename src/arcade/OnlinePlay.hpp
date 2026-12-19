@@ -73,9 +73,9 @@ std::string filterCodeText(std::string_view text);
 
 enum class OnlinePage {
     Closed,     // not in online play
-    Menu,       // host, join, your name, back
+    Menu,       // host, join, watch, your name, back
     Name,       // your name: the keypad / wheel
-    Code,       // join: typing the room code
+    Code,       // join (or watch): typing the room code
     Connecting, // finding the relay, making or opening the room
     Lobby,      // the room's line-up
     Match,      // the match runs (the cabinet's Playing screen)
@@ -119,6 +119,10 @@ public:
 
     void configure(OnlineSetup setup);
     const OnlineSetup& setup() const { return setup_; }
+    // The cabinet's match presets: the host's "rules" row picks one for the room (its mode and rules
+    // instead of the vote's). Kept by name across a new list.
+    void setPresets(std::vector<MatchPreset> presets);
+    const MatchPreset* roomPreset() const; // the host's pick; nullptr: the cabinet's rules and the vote
     void setLinkFactory(LinkFactory f) { linkFactory_ = std::move(f); }
     // Why hosting or joining cannot work in this build (no relay); nullopt when it can.
     std::optional<std::string> setupProblem() const {
@@ -182,6 +186,10 @@ public:
     // ---- what the screens show
     const net::OnlineClient* client() const { return client_.get(); }
     bool hosting() const { return client_ && client_->isHost(); }
+    // This device watches the room (docs/ONLINE.md "Watching a room"): no seat, no input, no emotes.
+    bool watching() const { return client_ ? client_->watching() : watchCode_ && page_ == OnlinePage::Connecting; }
+    // The code page is for watching (picked "watch a room").
+    bool codeForWatching() const { return watchCode_; }
     int localStation() const;
     std::optional<std::uint32_t> pingMs(int station) const;
     const std::string& roomCode() const;
@@ -205,13 +213,14 @@ public:
 
     // ---- the self-test and tests
     OnlineLink* link() { return link_.get(); }
+    const OnlineLink* link() const { return link_.get(); }
     net::OnlineClient* clientForTest() { return client_.get(); }
     std::optional<std::uint64_t> lastMatchHash() const { return lastHash_; }
     int matchesFinished() const { return matchesFinished_; }
     gameplay::LevelProvider& levels() { return cache_; }
 
 private:
-    enum class Pending { None, Host, Join };
+    enum class Pending { None, Host, Join, Watch };
     void goTo(OnlinePage p);
     void runRow(int row, int dir); // dir 0: activate
     void build();
@@ -253,6 +262,7 @@ private:
     Pending pending_ = Pending::None;
     std::string joinCode_;
     bool joining_ = false;
+    bool watchCode_ = false; // the code page (and the room it opens) is for watching
     std::uint64_t nowUs_ = 0;
     net::Roster lastRoster_;
     std::vector<gameplay::ModeId> modes_;
@@ -264,6 +274,11 @@ private:
     bool matchCounted_ = false;
     gameplay::ModeId matchMode_ = gameplay::ModeId::Battle;
     net::MatchSpec lastSpec_;
+    std::optional<MatchPreset> lastPreset_; // the preset the last match was played on (a rematch keeps it)
+    std::vector<MatchPreset> presets_;
+    std::optional<std::size_t> roomPreset_;
+    // The mode and rules for a start: the preset's when it suits this many players, else the vote's.
+    void specFor(net::MatchSpec& spec, const net::Roster& r, const std::vector<gameplay::ModeId>& allowed);
     std::array<std::unique_ptr<bots::BotController>, gameplay::kMaxStations> bots_{};
     std::optional<std::uint64_t> lastHash_;
     int matchesFinished_ = 0;

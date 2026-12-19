@@ -43,6 +43,7 @@ constexpr Preview kPreviews[] = {
     {"results", MusicScene::Results, 0.0f, false},
     {"practice", MusicScene::Practice, 0.0f, false},
     {"festive", MusicScene::Festive, 0.0f, false},
+    {"goodbye", MusicScene::Credits, 0.0f, false},
 };
 
 // intensityAt(t) gives the cue for the block starting t seconds in.

@@ -31,6 +31,21 @@ CloseReason fromError(RelayError e) {
 }
 } // namespace
 
+int watchSteps(std::uint64_t tick, std::uint64_t frontier, bool& buffering) {
+    if (frontier <= tick) { // nothing known to play: wait until a little is in hand again
+        buffering = true;
+        return 0;
+    }
+    const std::uint64_t ahead = frontier - tick;
+    if (buffering) {
+        if (ahead < kWatchDelayTicks) return 0;
+        buffering = false;
+    }
+    if (ahead > kWatchCatchUpTicks) return static_cast<int>(std::min<std::uint64_t>(ahead - kWatchDelayTicks, kWatchMaxStepsPerTick));
+    if (ahead > 2 * kWatchDelayTicks) return 2; // fell behind (a stall): a little faster until back in step
+    return 1;
+}
+
 OnlineClient::OnlineClient(Transport& transport, ClientConfig config)
     : transport_(transport), config_(std::move(config)), rng_(config_.seed, 0xC11E47u) {}
 
@@ -66,9 +81,9 @@ void OnlineClient::sendLobby(int slot, const LobbyMessage& m) {
     ps.channel->send(encodeLobby(m));
 }
 
-void OnlineClient::broadcastLobby(const LobbyMessage& m) {
+void OnlineClient::broadcastLobby(const LobbyMessage& m, bool watchers) {
     for (int s = 0; s < kMaxPeers; ++s)
-        if (s != slot_ && peer(s).present) sendLobby(s, m);
+        if (s != slot_ && peer(s).present && (watchers || !peer(s).watching)) sendLobby(s, m);
 }
 
 void OnlineClient::broadcastRoster() {
@@ -97,6 +112,7 @@ void OnlineClient::host(std::uint64_t nowUs) {
     if (state_ != ClientState::Idle) return;
     nowUs_ = nowUs;
     hosting_ = true;
+    watching_ = false;
     nonce_ = rng_.next();
     state_ = ClientState::Connecting;
     requestStartUs_ = requestSentUs_ = nowUs;
@@ -106,10 +122,17 @@ void OnlineClient::host(std::uint64_t nowUs) {
     sendRelay(p);
 }
 
+void OnlineClient::watch(const std::string& code, std::uint64_t nowUs) {
+    if (state_ != ClientState::Idle) return;
+    join(code, nowUs);
+    watching_ = true;
+}
+
 void OnlineClient::join(const std::string& code, std::uint64_t nowUs) {
     if (state_ != ClientState::Idle) return;
     nowUs_ = nowUs;
     hosting_ = false;
+    watching_ = false;
     code_ = normalizeRoomCode(code);
     state_ = ClientState::Connecting;
     if (code_.empty()) return close(CloseReason::NoSuchRoom);
@@ -133,6 +156,17 @@ std::optional<std::uint32_t> OnlineClient::pingMs(int station) const {
     const std::uint8_t slot = session_ && state_ == ClientState::InMatch ? owners_[i] : roster_.seats[i].slot;
     if (slot >= kMaxPeers || static_cast<int>(slot) == slot_) return std::nullopt;
     return peers_[slot].rttMs;
+}
+
+std::optional<std::uint32_t> OnlineClient::peerPingMs(int slot) const {
+    if (slot < 0 || slot >= kMaxPeers || slot == slot_) return std::nullopt;
+    return peers_[static_cast<std::size_t>(slot)].rttMs;
+}
+
+bool OnlineClient::catchingUp() const {
+    if (!watching_ || !session_ || state_ != ClientState::InMatch) return false;
+    const std::uint64_t f = session_->inputFrontier();
+    return f != ~0ull && f > session_->tick() && f - session_->tick() > kWatchCatchUpTicks;
 }
 
 void OnlineClient::update(std::uint64_t nowUs) {
@@ -185,6 +219,8 @@ void OnlineClient::update(std::uint64_t nowUs) {
         lastRelayPingUs_ = nowUs_;
     }
     if (nowUs_ - relayHeardUs_ > kRelaySilenceUs) return close(CloseReason::RelayUnreachable);
+    // A host of another build ignores the question altogether.
+    if (watching_ && !watchAccepted_ && nowUs_ - watchAskedUs_ > kWatchAnswerUs) return close(CloseReason::BuildMismatch);
     if (nowUs_ - lastLobbyPingUs_ >= kLobbyPingUs && state_ != ClientState::InMatch) {
         std::uint8_t mask = 0;
         for (int s = 0; s < kMaxPeers; ++s)
@@ -205,7 +241,12 @@ void OnlineClient::update(std::uint64_t nowUs) {
         }
         const bool lingering = nowUs_ < lingerUntilUs_;
         if ((state_ == ClientState::InMatch || lingering) && nowUs_ - lastInputSendUs_ >= config_.inputSendUs) {
-            sendInputs();
+            bool delivered = sendInputs();
+            if (isHost()) {
+                sendWatcherDrops();
+                delivered = sendWatcherInputs() && delivered;
+            }
+            if (delivered && session_->confirmedOver()) lingerUntilUs_ = 0; // nothing left to deliver
             lastInputSendUs_ = nowUs_;
         }
     }
@@ -237,6 +278,13 @@ void OnlineClient::onRelay(const RelayPacket& p) {
             roster_.seats[0] = Seat{SeatKind::Human, static_cast<std::uint8_t>(slot_), sanitizeName(config_.name, 0), false, -1, 0};
             localStation_ = 0;
             broadcastRoster();
+        } else if (watching_) {
+            LobbyMessage ask;
+            ask.type = LobbyType::Watch;
+            ask.build = config_.build.substr(0, kMaxBuildLength);
+            ask.name = anyNameChar(config_.name) ? sanitizeName(config_.name, 0) : std::string();
+            sendLobby(hostSlot_, ask);
+            watchAskedUs_ = nowUs_;
         } else {
             LobbyMessage hello;
             hello.type = LobbyType::Hello;
@@ -253,6 +301,7 @@ void OnlineClient::onRelay(const RelayPacket& p) {
     case RelayType::Pong:
         if (state_ == ClientState::Connecting) return;
         relayHeardUs_ = nowUs_;
+        if (p.stamp != 0 && nowMs() >= p.stamp && nowMs() - p.stamp < 60'000) relayRttMs_ = nowMs() - p.stamp;
         onPeers(p.peers, p.host);
         break;
     case RelayType::RoomUpdate:
@@ -336,7 +385,8 @@ void OnlineClient::onInputs(int from, const InputsPacket& in) {
     }
     for (std::size_t s = 0; s < ps.acks.size(); ++s) ps.acks[s] = std::max(ps.acks[s], in.confirmed[s]);
     for (const StationInput& si : in.stations) {
-        if (owners_[si.station] != from) continue; // only a station's own device speaks for it
+        // Only a station's own device speaks for it; a watcher hears every station from the host.
+        if (owners_[si.station] != from && !(watching_ && from == hostSlot_)) continue;
         if (!session_->addInput(si)) session_->markDesynced();
     }
     if (from == hostSlot_ && !isHost() && in.hasHash) session_->checkHash(in.hashTick, in.hash, in.drops);
@@ -346,7 +396,10 @@ void OnlineClient::onLobby(int from, const LobbyMessage& m) {
     if (isHost()) {
         const auto station = roster_.stationOf(static_cast<std::uint8_t>(from));
         switch (m.type) {
-        case LobbyType::Hello: hostSeatGuest(from, m); break;
+        case LobbyType::Hello:
+            if (!peer(from).watching) hostSeatGuest(from, m);
+            break;
+        case LobbyType::Watch: hostWatch(from, m); break;
         case LobbyType::Ready:
             if (station && !roster_.matchRunning) {
                 roster_.seats[static_cast<std::size_t>(*station)].ready = m.ready;
@@ -385,7 +438,16 @@ void OnlineClient::onLobby(int from, const LobbyMessage& m) {
     }
     if (from != hostSlot_) return;
     switch (m.type) {
-    case LobbyType::Welcome: localStation_ = m.station; break;
+    case LobbyType::Welcome:
+        if (m.station == kNoSlot) {
+            if (watching_ && !watchAccepted_) {
+                watchAccepted_ = true;
+                event(ClientEventType::RosterChanged);
+            }
+        } else if (!watching_) {
+            localStation_ = m.station;
+        }
+        break;
     case LobbyType::Refuse:
         close(m.refuse == RefuseReason::BuildMismatch ? CloseReason::BuildMismatch
               : m.refuse == RefuseReason::MatchRunning ? CloseReason::MatchRunning
@@ -393,7 +455,7 @@ void OnlineClient::onLobby(int from, const LobbyMessage& m) {
         break;
     case LobbyType::RosterSync:
         roster_ = m.roster;
-        if (const auto st = roster_.stationOf(static_cast<std::uint8_t>(slot_))) localStation_ = st;
+        if (const auto st = roster_.stationOf(static_cast<std::uint8_t>(slot_)); st && !watching_) localStation_ = st;
         event(ClientEventType::RosterChanged);
         break;
     case LobbyType::Start: {
@@ -454,8 +516,44 @@ void OnlineClient::hostSeatGuest(int from, const LobbyMessage& hello) {
     broadcastRoster();
 }
 
+void OnlineClient::hostWatch(int from, const LobbyMessage& m) {
+    PeerState& ps = peer(from);
+    if (roster_.stationOf(static_cast<std::uint8_t>(from))) return; // a player: it already has a seat
+    LobbyMessage reply;
+    if (m.build != config_.build) {
+        reply.type = LobbyType::Refuse;
+        reply.refuse = RefuseReason::BuildMismatch;
+        sendLobby(from, reply);
+        return;
+    }
+    reply.type = LobbyType::Welcome;
+    reply.station = kNoSlot;
+    sendLobby(from, reply);
+    if (ps.watching) return; // a repeat
+    ps.watching = true;
+    ps.startSent = false;
+    ps.dropsSent = 0;
+    ps.acks = {};
+    ps.lastHeardUs = nowUs_;
+    roster_.watchers = static_cast<std::uint8_t>(roster_.watchers | (1u << from));
+    broadcastRoster();
+    // A match under way: the watcher follows it from the start (the host has every station's input).
+    if (roster_.matchRunning && currentStart_ && session_ && state_ == ClientState::InMatch) {
+        LobbyMessage start;
+        start.type = LobbyType::Start;
+        start.start = *currentStart_;
+        sendLobby(from, start);
+        ps.startSent = true;
+    }
+}
+
 void OnlineClient::freeSeatsOf(int slot) {
     bool changed = false;
+    if (slot >= 0 && slot < kMaxPeers && (roster_.watchers & (1u << slot)) != 0) {
+        roster_.watchers = static_cast<std::uint8_t>(roster_.watchers & ~(1u << slot));
+        peer(slot).watching = false;
+        changed = true;
+    }
     for (Seat& s : roster_.seats)
         if (s.kind == SeatKind::Human && s.slot == slot) {
             s = Seat{};
@@ -506,7 +604,7 @@ void OnlineClient::setName(const std::string& name) {
 }
 
 void OnlineClient::vote(int mode) {
-    if (state_ != ClientState::Lobby || mode < -1 || mode >= static_cast<int>(gameplay::kModeCount)) return;
+    if (state_ != ClientState::Lobby || mode < -1 || mode >= static_cast<int>(gameplay::kVoteModeCount)) return;
     if (isHost()) {
         if (localStation_) roster_.seats[static_cast<std::size_t>(*localStation_)].vote = static_cast<std::int8_t>(mode);
         broadcastRoster();
@@ -564,7 +662,10 @@ bool OnlineClient::startMatch(const MatchSpec& spec, gameplay::LevelProvider& le
     m.type = LobbyType::Start;
     m.start = info;
     broadcastLobby(m);
+    currentStart_ = info;
     beginMatch(info, *parsed, levels);
+    for (PeerState& ps : peers_)
+        if (ps.present && ps.watching) ps.startSent = true;
     return true;
 }
 
@@ -596,6 +697,12 @@ void OnlineClient::beginMatch(const StartInfo& start, const MatchSetup& setup, g
         ps.lastHeardUs = nowUs_;
     }
     heldPresses_ = {};
+    drops_.clear();
+    for (PeerState& ps : peers_) {
+        ps.startSent = false;
+        ps.dropsSent = 0;
+    }
+    watchBuffering_ = true;
     matchStartUs_ = nowUs_;
     lingerUntilUs_ = 0;
     overReported_ = desyncReported_ = false;
@@ -630,6 +737,23 @@ bool OnlineClient::aheadOfOthers() const {
 
 StepResult OnlineClient::stepMatch(const std::array<int, kMaxStations>& presses) {
     if (!session_ || state_ != ClientState::InMatch) return StepResult::NotPlaying;
+    if (watching_) {
+        // A watcher never predicts: it plays only ticks whose input is all in, a little behind the room.
+        session_->reconcile();
+        if (session_->desynced()) {
+            if (!desyncReported_) event(ClientEventType::Desynced);
+            desyncReported_ = true;
+            return StepResult::Desynced;
+        }
+        if (session_->confirmedOver()) {
+            if (!overReported_) lingerUntilUs_ = nowUs_ + kLingerUs;
+            overReported_ = true;
+            return StepResult::Over;
+        }
+        const int n = watchSteps(session_->tick(), session_->inputFrontier(), watchBuffering_);
+        for (int i = 0; i < n && session_->canAdvance(); ++i) session_->advance({});
+        return n > 0 ? StepResult::Advanced : StepResult::Stalled;
+    }
     for (int s = 0; s < kMaxStations; ++s)
         if (session_->isLocal(s)) {
             const auto i = static_cast<std::size_t>(s);
@@ -664,6 +788,7 @@ StepResult OnlineClient::stepMatch(const std::array<int, kMaxStations>& presses)
 void OnlineClient::returnToLobby() {
     if (!isHost() || state_ != ClientState::InMatch) return;
     roster_.matchRunning = false;
+    currentStart_.reset();
     for (Seat& s : roster_.seats)
         if (s.kind == SeatKind::Human) s.ready = false;
     LobbyMessage back;
@@ -676,9 +801,10 @@ void OnlineClient::returnToLobby() {
     event(ClientEventType::BackInLobby);
 }
 
-void OnlineClient::sendInputs() {
-    const std::uint8_t to = matchMask();
-    if (to == 0) return;
+bool OnlineClient::sendInputs() {
+    // A watcher tells the host how much it has (its acknowledgement), and nobody else anything.
+    const std::uint8_t to = watching_ ? (hostSlot_ >= 0 && hostSlot_ < kMaxPeers ? static_cast<std::uint8_t>(1u << hostSlot_) : std::uint8_t{0}) : matchMask();
+    if (to == 0) return false;
     InputsPacket in;
     in.epoch = epoch_;
     in.tick = static_cast<std::uint32_t>(session_->tick());
@@ -714,7 +840,68 @@ void OnlineClient::sendInputs() {
     p.type = PeerType::Inputs;
     p.inputs = std::move(in);
     sendPeer(to, p);
-    if (everyoneHasAll && session_->confirmedOver()) lingerUntilUs_ = 0; // nothing left to deliver
+    return everyoneHasAll;
+}
+
+bool OnlineClient::sendWatcherInputs() {
+    bool allHave = true;
+    std::vector<int> playing;
+    for (int s = 0; s < kMaxStations; ++s)
+        if (session_->isPlaying(s)) playing.push_back(s);
+    if (playing.empty()) return true;
+    const std::size_t budget = (kMaxPayload - kInputsFixedSize) / playing.size();
+    for (int w = 0; w < kMaxPeers; ++w) {
+        const PeerState& ps = peers_[static_cast<std::size_t>(w)];
+        if (!ps.present || !ps.watching || !ps.startSent) continue;
+        InputsPacket in;
+        in.epoch = epoch_;
+        in.tick = static_cast<std::uint32_t>(session_->tick());
+        in.stamp = std::max<std::uint32_t>(1, nowMs());
+        for (int s = 0; s < kMaxPeers; ++s) {
+            const PeerState& other = peers_[static_cast<std::size_t>(s)];
+            if (other.lastStamp == 0) continue;
+            in.echo[static_cast<std::size_t>(s)] = other.lastStamp;
+            in.echoAge[static_cast<std::size_t>(s)] = static_cast<std::uint16_t>(std::min<std::uint64_t>(65535, (nowUs_ - other.stampHeardUs) / 1000));
+        }
+        for (int s = 0; s < kWireStations; ++s) in.confirmed[static_cast<std::size_t>(s)] = session_->knownCount(s);
+        if (const auto h = session_->latestHash()) {
+            in.hasHash = true;
+            in.hashTick = h->first;
+            in.hash = h->second;
+        }
+        in.drops = static_cast<std::uint8_t>(std::min(255, session_->dropCount()));
+        for (int s : playing) {
+            const std::uint32_t from = ps.acks[static_cast<std::size_t>(s)];
+            allHave = allHave && from >= session_->knownCount(s);
+            in.stations.push_back(session_->inputFor(s, from, budget));
+        }
+        PeerPacket p;
+        p.type = PeerType::Inputs;
+        p.inputs = std::move(in);
+        sendPeer(static_cast<std::uint8_t>(1u << w), p);
+    }
+    return allHave;
+}
+
+// A watcher follows a drop once it has the dropped station's input up to its end: the drop then only
+// says "nothing more comes", which it can always take (the players' drops reach back to what the
+// slowest player had, and a watcher may be further behind than that).
+void OnlineClient::sendWatcherDrops() {
+    for (int w = 0; w < kMaxPeers; ++w) {
+        PeerState& ps = peer(w);
+        if (!ps.present || !ps.watching || !ps.startSent) continue;
+        while (ps.dropsSent < drops_.size()) {
+            const DropInfo& d = drops_[ps.dropsSent];
+            if (ps.acks[d.station] < d.endTick) break; // in order: the next waits for its input
+            LobbyMessage m;
+            m.type = LobbyType::Drop;
+            m.drop.station = d.station;
+            m.drop.endTick = d.endTick;
+            m.drop.base = d.endTick;
+            sendLobby(w, m);
+            ++ps.dropsSent;
+        }
+    }
 }
 
 void OnlineClient::hostDrops() {
@@ -746,7 +933,8 @@ void OnlineClient::dropSlot(int slot) {
         LobbyMessage m;
         m.type = LobbyType::Drop;
         m.drop = d;
-        broadcastLobby(m);
+        broadcastLobby(m, false); // watchers hear of it once they have the input up to it (sendWatcherDrops)
+        drops_.push_back(d);
         event(ClientEventType::StationDropped, s);
     }
 }

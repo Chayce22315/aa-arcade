@@ -1,0 +1,92 @@
+; spindle song: goodbye (the end credits). D major, slow and warm, a little bittersweet: a bell sings over
+; e-piano and pad, and the bridge leans on a borrowed G minor before coming home. Original.
+[song]
+name = goodbye
+bpm = 84
+swing = 0.06
+intro = I
+loop = A A2 B B2 A A2 C
+
+[instrument pad]
+type = pad
+level = 0.5
+tone = 0.35
+duck = 0.25
+
+[instrument keys]
+type = epiano
+level = 0.45
+tone = 0.35
+
+[instrument bell]
+type = bell
+level = 0.42
+tone = 0.45
+
+[instrument arp]
+type = pluck
+level = 0.26
+octave = 1
+tone = 0.5
+
+[instrument sub]
+type = sub
+level = 0.5
+octave = -2
+
+[instrument kick]
+type = kick
+level = 0.45
+tone = 0.4
+
+[instrument hat]
+type = hat
+level = 0.22
+
+[section I]
+chords = D D
+pad  = x---------------
+bell = A5 - - - - - - - F#5 - - - - - - - | D5 - - - - - - - - - - - . . . .
+
+[section A]
+chords = D A/C# Bm G
+pad  = x---------------
+keys = x.....x.........
+sub  = 0-------0-------
+bell = F#5 - - - E5 - D5 - A4 - - - - - - - | E5 - - - F#5 - G5 - F#5 - - - E5 - - - | D5 - - - E5 - F#5 - B5 - - - A5 - - - | G5 - - - F#5 - E5 - D5 - - - . . . .
+
+[section A2]
+chords = D A G A
+pad  = x---------------
+keys = x.....x...x.....
+arp  = 0.1.2.3.2.1.2.3.
+sub  = 0-------0-------
+kick = X...............
+bell = F#5 - - - E5 - D5 - A4 - - - D5 - E5 - | F#5 - - - - - E5 - C#5 - - - A4 - - - | B4 - - - D5 - G5 - F#5 - - - E5 - D5 - | E5 - - - - - - - . . . . . . . .
+
+[section B]
+chords = Em7 A7 F#m7 Bm7
+pad  = x---------------
+keys = x.....x...x.....
+arp  = 0.1.2.3.2.1.2.3.
+sub  = 0-------0-------
+kick = X.......X.......
+hat  = ....x.......x...
+bell = G5 - - - F#5 - E5 - B4 - - - E5 - - - | C#5 - - - E5 - G5 - A5 - - - G5 - - - | F#5 - - - E5 - C#5 - A4 - - - C#5 - - - | D5 - - - F#5 - A5 - B5 - - - A5 - - -
+
+[section B2]
+chords = G A D D
+pad  = x---------------
+keys = x.....x...x.....
+arp  = 0.1.2.3.2.1.2.3.
+sub  = 0-------0-------
+kick = X.......X.......
+hat  = ....x.......x...
+bell = B5 - - - A5 - G5 - D5 - - - G5 - - - | A5 - - - G5 - E5 - C#5 - - - E5 - - - | D5 - - - - - - - - - - - - - - - | . . . . . . . . . . . . . . . .
+
+[section C]
+chords = Bm G D A G Gm D D
+pad  = x---------------
+keys = x.........x.....
+sub  = 0---------------
+bell = D6 - - - C#6 - B5 - F#5 - - - B5 - - - | D6 - - - - - B5 - G5 - - - B5 - - - | A5 - - - F#5 - D5 - A5 - - - F#5 - - - | E5 - - - - - - - C#5 - - - E5 - - - | D5 - - - G5 - - - B5 - - - D6 - - - | D6 - - - - - - - Bb5 - - - A5 - G5 - | F#5 - - - - - - - - - - - - - - - | . . . . . . . . . . . . . . . .

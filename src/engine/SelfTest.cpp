@@ -6,16 +6,19 @@
 #include <fstream>
 #include <memory>
 
+#include "arcade/Cabinet.hpp"
 #include "arcade/DeterminismGate.hpp"
 #include "arcade/OnlineLinks.hpp"
 #include "collision/Collision.hpp"
 #include "config/AtomicFile.hpp"
 #include "engine/App.hpp"
+#include "engine/AppIcon.hpp"
 #include "engine/Branding.hpp"
 #include "engine/Log.hpp"
 #include "engine/Platform.hpp"
 #include "gameplay/Geometry.hpp"
 #include "menus/Screens.hpp"
+#include "render/AppIcon.hpp"
 #include "render/Theme.hpp"
 
 namespace spindle {
@@ -937,7 +940,7 @@ void SelfTest::build() {
     waitFor("boss: the vote screen", [A] { return A().state() == ArcadeState::Vote && A().joined()[0]; }, 5);
     add("boss: let the cards draw", settle(0.4));
     add("boss: twelve cards to vote for", [this, A] {
-        check(A().vote().modes().size() == gameplay::kModeCount, std::format("{} cards", A().vote().modes().size()));
+        check(A().vote().modes().size() == gameplay::kVoteModeCount, std::format("{} cards", A().vote().modes().size()));
         return true;
     });
     shot("32_vote_12");
@@ -1058,14 +1061,16 @@ void SelfTest::build() {
     });
 
     // --- 1.2.1: colour themes, needle skins and the achievement pop-up
-    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere.
+    // Each theme is shown with a needle skin, so every skin appears on a circle somewhere. Platinum (every
+    // medal platinum) and curtain call (goodbye, spindle: the credits watched to the end) are shown at the
+    // very end of the run, where earning everything upsets nothing.
     struct ThemeLook {
         render::ThemeId theme;
         render::NeedleSkin skin;
     };
     using render::NeedleSkin;
     using render::ThemeId;
-    static constexpr std::array<ThemeLook, render::kThemeCount> kLooks{{
+    static constexpr std::array<ThemeLook, render::kThemeCount - 2> kLooks{{
         {ThemeId::Classic, NeedleSkin::Classic},
         {ThemeId::Midnight, NeedleSkin::Neon},
         {ThemeId::Paper, NeedleSkin::Classic},
@@ -1106,14 +1111,18 @@ void SelfTest::build() {
         wear({ThemeId::Spindle, NeedleSkin::Gold})();
         check(A().theme() == ThemeId::Classic && A().needleSkin() == NeedleSkin::Classic, "spindle / gold drawn before they were earned");
     }));
-    add("themes: purple patch and six figures earned quietly, christmas on", once([A] {
+    add("themes: purple patch and six figures earned quietly, a boss rush cleared, christmas on", once([A] {
         A().progress().earn(arcade::Achievement::PurplePatch);
         A().progress().earn(arcade::Achievement::SixFigures);
+        A().progress().addBossRushClear();
         A().setChristmasActive(true);
     }));
     add("themes: every theme and needle skin is on offer", [this, A] {
         for (std::size_t i = 0; i < render::kThemeCount; ++i)
-            check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+            if (static_cast<ThemeId>(i) != ThemeId::Platinum && static_cast<ThemeId>(i) != ThemeId::CurtainCall)
+                check(A().progress().themeAvailable(static_cast<ThemeId>(i), true), std::format("theme {} locked", i));
+        check(!A().progress().themeAvailable(ThemeId::Platinum, true), "platinum open before every medal is platinum");
+        check(!A().progress().themeAvailable(ThemeId::CurtainCall, true), "curtain call open before the credits were watched");
         for (std::size_t i = 0; i < render::kNeedleSkinCount; ++i)
             check(A().progress().skinAvailable(static_cast<NeedleSkin>(i), true), std::format("skin {} locked", i));
         return true;
@@ -1132,6 +1141,37 @@ void SelfTest::build() {
         everyTheme("phone");
         resize(1280, 720);
     }
+    // The app icon follows the theme drawn once it has held for a moment (render/AppIcon); on phones the
+    // self-test keeps the real icon still (platform::setAppIconSwitching), the choice is checked all the same.
+    const auto iconIs = [this, M](std::string want) {
+        return [this, M, want] {
+            if (M() && M()->phase() == gameplay::MatchPhase::Playing) drive({P::Oracle, P::Oracle, P::Idle, P::Idle});
+            return app_.appIcon() && *app_.appIcon() == want;
+        };
+    };
+    const auto themeIcon = [A](bool on) {
+        return [A, on] {
+            config::Settings s = A().settings();
+            s.appearance.themeIcon = on;
+            A().applySettings(s);
+            return true;
+        };
+    };
+    add("app icon: midnight", wear(kLooks[1]));
+    waitFor("app icon: the icon follows to midnight's", iconIs("midnight"), 5);
+    add("app icon: icon follows theme off", themeIcon(false));
+    waitFor("app icon: back to the installed icon", iconIs(""), 5);
+    add("app icon: icon follows theme on again", themeIcon(true));
+    waitFor("app icon: midnight's again", iconIs("midnight"), 5);
+    add("app icon: every theme's window icon decodes, and nothing else is one", [this] {
+        check(platform::appIconPictureLoads(""), "the installed icon");
+        for (std::size_t i = 0; i < render::kThemeCount; ++i) {
+            const std::string key(render::themeKey(static_cast<ThemeId>(i)));
+            check(platform::appIconPictureLoads(key), key);
+        }
+        check(!platform::appIconPictureLoads("../flame") && !platform::appIconPictureLoads("Classic"), "a name that is no theme");
+        return true;
+    });
     add("anim: classic again", wear(kLooks[0]));
     add("anim: P1 earns snowed in and long distance (test hook)", once([A] {
         A().awardAchievement(0, arcade::Achievement::SnowedIn);
@@ -1214,6 +1254,16 @@ void SelfTest::build() {
     add("picker: right once", taps(SDL_SCANCODE_RIGHT, 1));
     add("picker: let it draw", settle(0.2));
     shot("37_themes_picker_needles");
+    waitFor("picker: down to the app icon row", moveTo("app icon"), 10);
+    add("picker: the app icon follows the theme", [this] {
+        check(app_.serviceMenu().selectedValue() == "follows the theme", "shows " + app_.serviceMenu().selectedValue());
+        return true;
+    });
+    add("picker: right switches it to the default icon", taps(SDL_SCANCODE_RIGHT, 1));
+    add("picker: the row says so", [this] {
+        check(app_.serviceMenu().selectedValue() == "default", "shows " + app_.serviceMenu().selectedValue());
+        return true;
+    });
     add("picker: back to the main page", [this] { tapKey(SDL_SCANCODE_F2); return true; });
     waitFor("picker: on the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; });
     add("picker: exit without saving", serviceSelect("exit without saving"));
@@ -1286,10 +1336,10 @@ void SelfTest::build() {
     add("pause: open options", taps(SDL_SCANCODE_RETURN, 1));
     add("pause: the options end with the theme row", [this, labels] {
         const std::string rows = labels(app_.pauseMenu().menu());
-        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, back"), "rows: " + rows);
+        check(app_.pauseMenu().page() == arcade::PausePage::Options && rows.ends_with("player colours, theme, icon follows theme, back"), "rows: " + rows);
         return true;
     });
-    add("pause: up twice (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 2));
+    add("pause: up three times (wrapping) to the theme row", taps(SDL_SCANCODE_UP, 3));
     add("pause: right previews midnight", taps(SDL_SCANCODE_RIGHT, 1));
     add("pause: let the card and its rows come in", settle(0.5));
     add("pause: midnight drawn while the menu is open, not saved yet", [this, A] {
@@ -1596,7 +1646,7 @@ void SelfTest::build() {
         return O().page() == arcade::OnlinePage::Menu && A().state() == ArcadeState::OnlineMenu && A().musicCue().scene == audio::MusicScene::Lobby;
     }, 5);
     add("online: its rows", [this, O, labels] {
-        check(labels(O().menu()) == "host a room, join a room, your name, back", "rows: " + labels(O().menu()));
+        check(labels(O().menu()) == "host a room, join a room, watch a room, your name, back", "rows: " + labels(O().menu()));
         check(!O().setupProblem().has_value(), "the loopback relay is not set up");
         return true;
     });
@@ -1710,6 +1760,973 @@ void SelfTest::build() {
     }, 5);
     add("online: back", taps(SDL_SCANCODE_BACKSPACE, 1));
     waitFor("online: attract again", [A, O] { return !O().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- the extras (docs/RULES.md "Extras"): X opens them; the infinite arcade to its first boss and
+    // out, the rematch over its results, the ghost of that game beside the rematch, then boss rush.
+    add("extras: free play, P1 alone, the ghost on", once([this] {
+        config::Settings s = app_.currentSettings();
+        s.arcade.freePlay = true;
+        s.arcade.ghost = true;
+        s.bots.singleplayerBots = 0;
+        app_.commitSettings(s);
+    }));
+    add("extras: X opens them", taps(SDL_SCANCODE_X, 1));
+    waitFor("extras: open on the infinite arcade", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Infinite;
+    }, 5);
+    add("extras: let the rows come in", settle(0.8));
+    shot("45_extras");
+    phoneShot("45_extras_phone");
+    add("extras: enter picks the infinite arcade", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("extras: insert coin shows the infinite arcade", [this, A] {
+        return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::InsertCoin && A().extraGame() &&
+               A().extraGame()->mode == gameplay::ModeId::Infinite;
+    }, 5);
+    add("extras: let it draw", settle(0.5));
+    shot("45_extras_card");
+    add("infinite: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("infinite: one card on the vote", [A] { return A().state() == ArcadeState::Vote && A().vote().modes().size() == 1; }, 5);
+    add("infinite: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("infinite: P1 alone, no ghost yet (no record)", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Infinite && A().lineup().humans == 1 && !A().ghost();
+    }, 20);
+    waitFor("infinite: a careful player reaches the first boss (round 5)", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return m->round() == gameplay::kInfiniteBossEvery && m->bossRound() && m->phase() == gameplay::MatchPhase::Playing && m->roundTime() > 1.0 &&
+               m->field(0).placed() >= 2;
+    }, 400);
+    shot("46_infinite_boss");
+    waitFor("infinite: then careless until the last try is gone", [this, A, M] {
+        if (A().state() == ArcadeState::Playing && M()) drive({P::Spam, P::Idle, P::Idle, P::Idle});
+        return A().state() == ArcadeState::Initials || A().state() == ArcadeState::GameOver;
+    }, 300);
+    add("infinite: P1 shoots the default name", [this, A] {
+        if (A().state() != ArcadeState::Initials) return true;
+        if (tick_ % 20 == 0) tapKey(SDL_SCANCODE_1);
+        return false;
+    }, 30);
+    waitFor("infinite: the results offer a rematch, and the game is the record", [A] {
+        return A().state() == ArcadeState::GameOver && A().rematchOpen() && A().replay(gameplay::ModeId::Infinite).has_value();
+    }, 10);
+    add("infinite: let the rematch prompt count a little", settle(1.5));
+    shot("47_rematch");
+    add("rematch: P1 presses start", taps(SDL_SCANCODE_1, 1));
+    waitFor("rematch: straight back in, racing the record's ghost", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Infinite && A().ghost() != nullptr &&
+               A().ghostColumn() >= 0;
+    }, 10);
+    waitFor("ghost: a few needles in on both sides", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        const gameplay::Match* g = A().ghost();
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 2 && g && g->tickCount() == m->tickCount();
+    }, 60);
+    shot("48_ghost");
+    add("ghost: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("ghost: attract, the ghost gone", [A] { return A().state() == ArcadeState::Attract && !A().ghost(); }, 5);
+    add("extras: X again", taps(SDL_SCANCODE_X, 1));
+    waitFor("extras: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("extras: down to boss rush, the infinite arcade's best beside it", [this] {
+        check(app_.extrasMenu().entries().front().note.starts_with("best "), "the infinite arcade shows no best");
+        return true;
+    });
+    add("extras: down one", taps(SDL_SCANCODE_DOWN, 1));
+    add("extras: enter picks boss rush", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("boss rush: insert coin", [A] { return A().state() == ArcadeState::InsertCoin && A().extraGame() && A().extraGame()->mode == gameplay::ModeId::BossRush; }, 5);
+    add("boss rush: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("boss rush: the vote", [A] { return A().state() == ArcadeState::Vote; }, 5);
+    add("boss rush: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("boss rush: the first boss, a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return A().currentMode() == gameplay::ModeId::BossRush && m->bossRound() && m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("49_bossrush");
+    add("boss rush: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("boss rush: attract", [A] { return A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- custom match (docs/RULES.md "Custom matches"): a new preset, a few rules changed with the
+    // keys, then played as a friendly from its own page.
+    add("custom: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("custom: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("custom: down to custom match", taps(SDL_SCANCODE_DOWN, 4));
+    waitFor("custom: the cursor is on custom match", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::CustomMatch;
+    }, 5);
+    add("custom: enter opens the presets", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("custom: the preset list", [this] {
+        return app_.presetsMenu().isOpen() && !app_.extrasMenu().isOpen() && app_.presetsMenu().page() == arcade::PresetsPage::List;
+    }, 5);
+    add("custom: let it draw", settle(0.6));
+    shot("50_custom_list");
+    add("custom: new preset", once([this] {
+        const auto& rows = app_.presetsMenu().menu().items();
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].label == "new preset") app_.presetsMenu().tap(static_cast<int>(i), arcade::RowTap::Label);
+    }));
+    waitFor("custom: the new preset opens on its mode, and is saved", [this] {
+        return app_.presetsMenu().page() == arcade::PresetsPage::Edit && app_.presets().size() == app_.presetsMenu().presets().size() &&
+               !app_.presets().empty();
+    }, 5);
+    add("custom: right: the next mode", taps(SDL_SCANCODE_RIGHT, 1));
+    add("custom: down to tries", taps(SDL_SCANCODE_DOWN, 1));
+    add("custom: left: one try fewer", taps(SDL_SCANCODE_LEFT, 1));
+    add("custom: down to the start round", taps(SDL_SCANCODE_DOWN, 2));
+    add("custom: right three times: round 4", taps(SDL_SCANCODE_RIGHT, 3));
+    add("custom: the rules took", [this] {
+        const auto i = app_.presetsMenu().editing();
+        check(i.has_value(), "no preset on the edit page");
+        if (!i) return true;
+        const arcade::MatchPreset& p = app_.presetsMenu().presets().at(*i);
+        check(p.mode == gameplay::ModeId::Marathon, std::format("mode {}", gameplay::modeKey(p.mode)));
+        check(p.name == "marathon", std::format("name '{}' did not follow the mode", p.name));
+        check(p.tries == 2, std::format("tries {}", p.tries));
+        check(p.startRound == 4, std::format("start round {}", p.startRound));
+        return true;
+    });
+    add("custom: let it draw", settle(0.4));
+    shot("50_custom_preset");
+    phoneShot("50_custom_preset_phone");
+    add("custom: up to play", taps(SDL_SCANCODE_UP, 4));
+    add("custom: enter plays it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("custom: insert coin for a friendly, the edits on disk", [this, A] {
+        return !app_.presetsMenu().isOpen() && A().state() == ArcadeState::InsertCoin && A().friendly() && !app_.presets().empty() &&
+               app_.presets().at(app_.presets().size() - 1).startRound == 4;
+    }, 5);
+    add("custom: P1 starts", taps(SDL_SCANCODE_1, 1));
+    waitFor("custom: one card on the vote", [A] { return A().state() == ArcadeState::Vote && A().vote().modes().size() == 1; }, 5);
+    add("custom: P1 starts it", taps(SDL_SCANCODE_1, 1));
+    waitFor("custom: a marathon from round 4 with two tries, no ghost", [A, M] {
+        return A().state() == ArcadeState::Playing && M() && A().currentMode() == gameplay::ModeId::Marathon && M()->config().startRound == 4 &&
+               M()->config().tries == 2 && !A().ghost();
+    }, 20);
+    waitFor("custom: a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("51_custom_match");
+    add("custom: leave the game", once([A] { A().quitMatch(); }));
+    waitFor("custom: attract, the custom match dropped", [A] { return A().state() == ArcadeState::Attract && !A().friendly(); }, 5);
+
+    // ---- the world championship (docs/RULES.md "World championship"): five entrants set up with the
+    // keys, the heats drawn, the bracket, a heat played a little and left, then the champion's page.
+    add("championship: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("championship: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    add("championship: down to the championship", taps(SDL_SCANCODE_DOWN, 3));
+    waitFor("championship: the cursor is on it", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::Championship;
+    }, 5);
+    add("championship: enter opens the setup", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the setup, you and seven CPUs", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.isOpen() && m.page() == arcade::ChampionshipPage::Setup && m.entrants().size() == 8;
+    }, 5);
+    add("championship: left three times: five entrants", taps(SDL_SCANCODE_LEFT, 3));
+    add("championship: let it draw", settle(0.5));
+    shot("52_championship_setup");
+    add("championship: down to who plays", taps(SDL_SCANCODE_DOWN, 3));
+    add("championship: enter: who plays", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: five entrants in two columns", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.page() == arcade::ChampionshipPage::Entrants && m.entrants().size() == 5 && m.entrants()[0].human;
+    }, 5);
+    add("championship: down: the second entrant", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: right twice: an expert CPU", taps(SDL_SCANCODE_RIGHT, 2));
+    add("championship: let it draw", settle(0.5));
+    shot("52_championship_who");
+    add("championship: up and enter: P1's initials", taps(SDL_SCANCODE_UP, 1));
+    add("championship: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the initials page", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Name; }, 5);
+    add("championship: P becomes A (left 15 times)", taps(SDL_SCANCODE_LEFT, 15));
+    add("championship: enter: the second letter", taps(SDL_SCANCODE_RETURN, 1));
+    add("championship: down to done", taps(SDL_SCANCODE_DOWN, 2));
+    add("championship: let it draw", settle(0.4));
+    shot("52_championship_name");
+    add("championship: enter: done", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: P1 is now A1", [this] {
+        const auto& m = app_.championshipMenu();
+        return m.page() == arcade::ChampionshipPage::Entrants && m.entrants()[0].name == "A1";
+    }, 5);
+    add("championship: back to the setup", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: the setup again", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Setup; }, 5);
+    add("championship: down: draw the heats", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: enter: draw", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: drawn, saved, the first heat up", [this, A] {
+        return A().championship().active() && app_.championshipMenu().page() == arcade::ChampionshipPage::Next &&
+               std::filesystem::exists(app_.paths_.championship());
+    }, 5);
+    add("championship: let it draw", settle(0.6));
+    shot("53_championship_next");
+    phoneShot("53_championship_next_phone");
+    add("championship: down: the bracket", taps(SDL_SCANCODE_DOWN, 1));
+    add("championship: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the bracket", [this] { return app_.championshipMenu().page() == arcade::ChampionshipPage::Bracket; }, 5);
+    add("championship: let it draw", settle(0.5));
+    shot("54_championship_bracket");
+    add("championship: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("championship: up: play the heat", taps(SDL_SCANCODE_UP, 1));
+    add("championship: enter: play", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("championship: the first heat is on", [this, A, M] {
+        return !app_.championshipMenu().isOpen() && A().state() == ArcadeState::Playing && A().championshipPlaying() && M() &&
+               !A().heatName(0).empty();
+    }, 10);
+    waitFor("championship: a few needles in", [this, A, M] {
+        const gameplay::Match* m = M();
+        if (A().state() != ArcadeState::Playing || !m) return false;
+        drive({P::Oracle, P::Oracle, P::Oracle, P::Oracle});
+        return m->phase() == gameplay::MatchPhase::Playing && m->field(0).placed() >= 3;
+    }, 60);
+    shot("55_championship_heat");
+    add("championship: leave the heat", once([A] { A().quitMatch(); }));
+    waitFor("championship: back on the next heat, to be played again", [this, A] {
+        const auto& m = app_.championshipMenu();
+        return A().state() == ArcadeState::Attract && m.isOpen() && m.page() == arcade::ChampionshipPage::Next &&
+               m.message().find("played again") != std::string::npos && A().championship().heatIndex() == 0;
+    }, 10);
+    add("championship: every heat decided at once (test hook), the champion's page", once([this, A] {
+        arcade::Championship c = A().championship();
+        for (int guard = 0; guard < 16 && c.active(); ++guard) {
+            arcade::HeatResult r;
+            const arcade::Heat* h = c.currentHeat();
+            for (std::size_t i = 0; h && i < h->entrants.size(); ++i) {
+                r.stations[i].score = 1000 * static_cast<std::int64_t>(h->entrants.size() - i) + 37 * static_cast<std::int64_t>(guard);
+                r.stations[i].needles = 9 + static_cast<int>(i) + guard;
+                r.stations[i].knockedOut = i > 0;
+            }
+            r.winnerStation = 0;
+            c.recordHeat(r);
+        }
+        A().setChampionship(c);
+        app_.saveChampionship();
+        app_.openChampionship("the final is over");
+    }));
+    waitFor("championship: the champion", [this, A] {
+        return A().championship().finished() && app_.championshipMenu().page() == arcade::ChampionshipPage::Winner;
+    }, 5);
+    add("championship: let the confetti fall", settle(1.2));
+    shot("56_championship_winner");
+    phoneShot("56_championship_winner_phone");
+    add("championship: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: the extras again", [this] { return !app_.championshipMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
+    add("championship: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("championship: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- level packs and backups (docs/RULES.md "Level packs and share codes", "Backups"): a broken
+    // pack beside the editor's, the browser sorted, a level copied as a code and pasted back as a pack,
+    // the broken pack's page; then a backup exported and dropped into imports/, a setting changed and
+    // the pasted pack deleted (pressed twice), and the backup merged back, which undoes both. Every
+    // file stays in this run's own folder.
+    static constexpr std::string_view kBrokenPack = "name = half done\nauthor = selftest\n[level]\nneedles = 6\nspin = 60/0/2\n[level]\nneedles = lots\n";
+    static constexpr std::string_view kPastedPack = "the-last-spin"; // the finale's name, as a file
+    const auto extrasTo = [this](arcade::ExtrasRow row) {
+        return [this, row] {
+            const auto* at = app_.extrasMenu().current();
+            if (at && at->row == row) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto packsTo = [this](std::string_view file) {
+        return [this, file] {
+            const arcade::PackEntry* e = app_.packBrowser().shown();
+            if (e && e->file == file) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto rowTo = [this](std::string label) {
+        return [this, label] {
+            const menus::MenuPage& page = app_.packBrowser().menu();
+            const auto& rows = page.items();
+            const auto at = static_cast<std::size_t>(page.selected());
+            if (at < rows.size() && rows[at].label == label) return true;
+            if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+            return false;
+        };
+    };
+    const auto findPack = [this](std::string_view file) -> const arcade::PackEntry* {
+        for (const arcade::PackEntry& e : app_.packBrowser().entries())
+            if (e.file == file) return &e;
+        return nullptr;
+    };
+    const auto exported = std::make_shared<std::string>(); // the backup's file name
+    const auto uiVolume = std::make_shared<int>(0);         // the setting the merge puts back
+    add("packs: a broken pack beside the editor's", once([this] {
+        std::error_code ec;
+        std::filesystem::create_directories(app_.paths_.packs(), ec);
+        std::string err;
+        check(config::writeFileAtomic(app_.paths_.pack("half-done"), kBrokenPack, &err), "cannot write packs/half-done.pack: " + err);
+    }));
+    add("packs: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("packs: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    waitFor("packs: down to the level packs", extrasTo(arcade::ExtrasRow::Packs), 5);
+    add("packs: enter opens the browser", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the list, built in packs and files alike", [this, A, findPack] {
+        const auto& b = app_.packBrowser();
+        if (!b.isOpen() || b.page() != arcade::PackBrowserPage::List || app_.extrasMenu().isOpen()) return false;
+        for (std::string_view file : {"starter", "finale", "my-pack", "half-done"}) check(findPack(file) != nullptr, std::format("no {} in the browser", file));
+        check((findPack("advent") != nullptr) == A().christmasActive(), "the advent pack shows outside the event, or hides during it");
+        if (const arcade::PackEntry* e = findPack("half-done"))
+            check(e->broken() && e->error.starts_with("line 7"), std::format("half-done: '{}'", e->error));
+        if (const arcade::PackEntry* e = findPack("finale")) check(e->builtIn() && e->levels() == 10 && e->difficulty > 0.0, "the finale entry");
+        return true;
+    }, 5);
+    add("packs: up to sort by", taps(SDL_SCANCODE_UP, 2));
+    add("packs: right twice: by difficulty", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("packs: gentlest first, the broken pack last", [this] {
+        const auto& b = app_.packBrowser();
+        if (b.sort() != arcade::PackSort::Difficulty) return false;
+        const auto& order = b.order();
+        check(!order.empty() && b.entries()[order.back()].broken(), "the broken pack is not last");
+        for (std::size_t i = 1; i < order.size(); ++i) {
+            const arcade::PackEntry& before = b.entries()[order[i - 1]];
+            const arcade::PackEntry& now = b.entries()[order[i]];
+            if (!now.broken()) check(before.difficulty <= now.difficulty, std::format("'{}' before '{}'", before.title(), now.title()));
+        }
+        return true;
+    }, 5);
+    waitFor("packs: down to the last spin", packsTo("finale"), 5);
+    add("packs: let the preview draw", settle(0.6));
+    shot("61_packs");
+    phoneShot("61_packs_phone");
+    add("packs: enter opens the last spin", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the pack page", [this] { return app_.packBrowser().page() == arcade::PackBrowserPage::Pack; }, 5);
+    add("packs: up to the level", taps(SDL_SCANCODE_UP, 1));
+    add("packs: right twice: level 3", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("packs: level 3 of 10", [this] { return app_.packBrowser().level() == 2; }, 5);
+    waitFor("packs: down to copy the code", rowTo("copy this level's code"), 5);
+    add("packs: enter copies it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: an SPL1 code on the clipboard", [this] {
+        if (app_.packBrowser().message().empty()) return false;
+        check(app_.packBrowser().message() == "code copied - paste it on another device", "message: " + app_.packBrowser().message());
+        check(app_.clipboardText().starts_with("SPL1-"), "the clipboard holds no level code");
+        return true;
+    }, 5);
+    add("packs: back to the list", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("packs: the list, on the last spin", [this] {
+        const auto& b = app_.packBrowser();
+        return b.page() == arcade::PackBrowserPage::List && b.shown() && b.shown()->file == "finale";
+    }, 5);
+    waitFor("packs: down to import a level code", rowTo("import a level code"), 5);
+    add("packs: enter pastes the code", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: a pack of one level, saved and marked imported", [this, findPack] {
+        const auto& b = app_.packBrowser();
+        if (!findPack(kPastedPack)) return false;
+        const arcade::PackEntry& e = *findPack(kPastedPack);
+        check(e.origin == arcade::PackOrigin::Imported && e.levels() == 1 && !e.broken(), "the pasted pack");
+        check(b.shown() && b.shown()->file == kPastedPack, "the cursor is not on the pasted pack");
+        check(b.message().starts_with("imported '"), "message: " + b.message());
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "no packs/the-last-spin.pack");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) != imported.end(), "packs/imported.txt does not list it");
+        return true;
+    }, 5);
+    waitFor("packs: down to the broken pack", packsTo("half-done"), 5);
+    add("packs: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the broken pack's page, only delete and back", [this] {
+        const auto& b = app_.packBrowser();
+        if (b.page() != arcade::PackBrowserPage::Pack) return false;
+        check(b.shown() && b.shown()->broken(), "not the broken pack");
+        int enabled = 0;
+        for (const auto& row : b.menu().items()) enabled += row.enabled ? 1 : 0;
+        check(enabled == 2, std::format("{} rows enabled", enabled));
+        return true;
+    }, 5);
+    add("packs: let it draw", settle(0.5));
+    shot("62_pack_broken");
+    phoneShot("62_pack_broken_phone");
+    add("packs: back to the list", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("packs: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("packs: the extras, on the level packs", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return !app_.packBrowser().isOpen() && app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Packs;
+    }, 5);
+
+    waitFor("backup: down to the backup", extrasTo(arcade::ExtrasRow::Backup), 5);
+    add("backup: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    // Phones share the backup instead of writing exports/, and import it by pasting. The self-test keeps
+    // the share sheet shut, so their backup goes through the clipboard both ways.
+    const auto changeASetting = [this, uiVolume] {
+        config::Settings s = app_.currentSettings();
+        *uiVolume = s.audio.uiVolume;
+        s.audio.uiVolume = s.audio.uiVolume == 40 ? 50 : 40;
+        app_.commitSettings(s);
+    };
+    if constexpr (platform::kMobile) {
+        waitFor("backup: share and paste", [this] {
+            const auto& m = app_.backupMenu();
+            if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
+            check(m.phone(), "the computer's rows on a phone");
+            return true;
+        }, 5);
+        add("backup: enter shares it", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: on the clipboard (the share sheet is shut for the self-test)", [this] {
+            const std::string& said = app_.backupMenu().message();
+            if (said.empty()) return false;
+            check(said == "backup copied to the clipboard", "message: " + said);
+            check(app_.clipboardText().starts_with("; spindle backup"), "the clipboard holds no backup");
+            return true;
+        }, 5);
+        add("backup: a sound setting changed", once(changeASetting));
+    } else {
+        waitFor("backup: export and import, the folders made", [this] {
+            const auto& m = app_.backupMenu();
+            if (!m.isOpen() || m.page() != arcade::BackupPage::Main) return false;
+            check(std::filesystem::is_directory(app_.paths_.exports()) && std::filesystem::is_directory(app_.paths_.imports()), "no exports/ or imports/");
+            check(m.imports().empty(), "imports/ is not empty");
+            return true;
+        }, 5);
+        add("backup: enter exports", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: exports/spindle-backup-<date>.txt written", [this, exported] {
+            const std::string& said = app_.backupMenu().message();
+            if (said.empty()) return false;
+            check(said.starts_with("saved exports/spindle-backup-"), "message: " + said);
+            std::error_code ec;
+            for (const auto& entry : std::filesystem::directory_iterator(app_.paths_.exports(), ec)) *exported = pathToUtf8(entry.path().filename());
+            check(exported->starts_with("spindle-backup-") && exported->ends_with(".txt"), "exports/ holds '" + *exported + "'");
+            return true;
+        }, 5);
+        add("backup: the file dropped into imports/, a sound setting changed", once([this, exported, changeASetting] {
+            std::error_code ec;
+            std::filesystem::copy_file(app_.paths_.exports() / *exported, app_.paths_.imports() / *exported, ec);
+            check(!ec, "cannot copy the backup into imports/");
+            changeASetting();
+        }));
+        waitFor("backup: the menu sees it", [this] { return app_.backupMenu().imports().size() == 1; }, 5);
+    }
+    add("backup: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: the extras", [this] { return !app_.backupMenu().isOpen() && app_.extrasMenu().isOpen(); }, 5);
+    add("packs: up to the level packs", taps(SDL_SCANCODE_UP, 1));
+    waitFor("packs: on the level packs", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return at && at->row == arcade::ExtrasRow::Packs;
+    }, 5);
+    add("packs: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: the browser again", [this] { return app_.packBrowser().isOpen() && app_.packBrowser().page() == arcade::PackBrowserPage::List; }, 5);
+    waitFor("packs: down to the pasted pack", packsTo(kPastedPack), 5);
+    add("packs: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: its page", [this] { return app_.packBrowser().page() == arcade::PackBrowserPage::Pack; }, 5);
+    waitFor("packs: down to delete", rowTo("delete"), 5);
+    add("packs: enter once", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: it asks again, the file still there", [this] {
+        const auto& m = app_.packBrowser().menu();
+        const auto at = static_cast<std::size_t>(m.selected());
+        if (at >= m.items().size() || m.items()[at].label != "delete - press again") return false;
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "deleted on the first press");
+        return true;
+    }, 5);
+    add("packs: enter again", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("packs: deleted, off the imported list", [this, findPack] {
+        const auto& b = app_.packBrowser();
+        if (b.page() != arcade::PackBrowserPage::List || findPack(kPastedPack)) return false;
+        check(!std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "the file is still there");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) == imported.end(), "packs/imported.txt still lists it");
+        return true;
+    }, 5);
+    add("packs: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: down to the backup again", extrasTo(arcade::ExtrasRow::Backup), 5);
+    add("backup: enter", taps(SDL_SCANCODE_RETURN, 1));
+    if constexpr (platform::kMobile) {
+        waitFor("backup: open", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().page() == arcade::BackupPage::Main; }, 5);
+        add("backup: down to the paste", taps(SDL_SCANCODE_DOWN, 1));
+        add("backup: enter reads the clipboard", taps(SDL_SCANCODE_RETURN, 1));
+    } else {
+        waitFor("backup: open, one file in imports/", [this] { return app_.backupMenu().isOpen() && app_.backupMenu().imports().size() == 1; }, 5);
+        add("backup: down to import", taps(SDL_SCANCODE_DOWN, 1));
+        add("backup: enter lists imports/", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("backup: the file list", [this] { return app_.backupMenu().page() == arcade::BackupPage::Files; }, 5);
+        add("backup: enter reads it", taps(SDL_SCANCODE_RETURN, 1));
+    }
+    waitFor("backup: what it would change", [this] {
+        const auto& m = app_.backupMenu();
+        if (m.page() != arcade::BackupPage::Confirm) return false;
+        std::string all;
+        for (const std::string& line : m.summary()) all += line + "\n";
+        check(all.find("packs: 1 added, 1 already here, 1 broken, skipped") != std::string::npos, "summary:\n" + all);
+        check(all.find("settings: 1 setting changes") != std::string::npos, "summary:\n" + all);
+        check(all.find("achievements: nothing new") != std::string::npos && all.find("records: none better") != std::string::npos, "summary:\n" + all);
+        const std::string_view from = platform::kMobile ? "the clipboard: made " : "imports/spindle-backup-";
+        check(m.from().starts_with(from), "from: " + m.from());
+        return true;
+    }, 5);
+    add("backup: let it draw", settle(0.5));
+    shot("63_backup");
+    phoneShot("63_backup_phone");
+    add("backup: enter merges it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("backup: merged - the pack back, the setting back, the old settings kept as .bak", [this, uiVolume] {
+        const auto& m = app_.backupMenu();
+        if (m.page() != arcade::BackupPage::Main || !m.message().starts_with("merged")) return false;
+        check(std::filesystem::exists(app_.paths_.pack(std::string(kPastedPack))), "the pack did not come back");
+        const auto imported = app_.importedPacks();
+        check(std::find(imported.begin(), imported.end(), kPastedPack) != imported.end(), "the pack is not marked imported");
+        check(app_.currentSettings().audio.uiVolume == *uiVolume, std::format("ui volume {}", app_.currentSettings().audio.uiVolume));
+        auto bak = app_.paths_.settings();
+        bak += ".bak";
+        check(std::filesystem::exists(bak), "no settings.ini.bak");
+        check(!std::filesystem::exists(app_.paths_.pack("half-done-2")), "the broken pack was merged in");
+        return true;
+    }, 5);
+    add("backup: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("backup: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("backup: attract", [this, A] { return !app_.backupMenu().isOpen() && !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    // ---- the reading pages (docs/RULES.md "Records", "Statistics", "Archives", "Your spindle story"):
+    // the infinite arcade's records, the statistics board, the archives, the story card saved as a
+    // picture, then the board pages and an archive card in the attract loop.
+    const auto pagesOpen = [this](arcade::PagesKind kind) {
+        return [this, kind] { return app_.pagesMenu().isOpen() && !app_.extrasMenu().isOpen() && app_.pagesMenu().kind() == kind; };
+    };
+    const auto extrasOn = [this](arcade::ExtrasRow row) {
+        return [this, row] {
+            const auto* at = app_.extrasMenu().current();
+            return !app_.pagesMenu().isOpen() && app_.extrasMenu().isOpen() && at && at->row == row;
+        };
+    };
+    add("records: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("records: open", [this] { return app_.extrasMenu().isOpen(); }, 5);
+    // The extras open on the row chosen last, which an earlier block may have left below the records:
+    // step toward them from wherever the cursor is (the rows are in ExtrasRow order).
+    add("records: to the records", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (!at) return false;
+        if (at->row == arcade::ExtrasRow::Records) return true;
+        if (tick_ % 4 == 0) tapKey(at->row < arcade::ExtrasRow::Records ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 5);
+    waitFor("records: the cursor is on them, some standing", [this, extrasOn] {
+        const auto* at = app_.extrasMenu().current();
+        return extrasOn(arcade::ExtrasRow::Records)() && at->note.ends_with(" standing");
+    }, 5);
+    add("records: enter opens them", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("records: open on a mode", pagesOpen(arcade::PagesKind::Records), 5);
+    add("records: right to the infinite arcade", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        if (p && p->icon == gameplay::ModeId::Infinite) return true;
+        if (tick_ % 12 == 0) tapKey(SDL_SCANCODE_RIGHT);
+        return false;
+    }, 10);
+    add("records: the infinite game left its records", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        check(p && p->lines.size() == arcade::kAllRecordKinds.size(), "not four record lines");
+        if (!p) return true;
+        const auto set = std::ranges::count_if(p->lines, [](const arcade::BoardLine& l) { return !l.faint; });
+        check(set >= 2, std::format("{} infinite records standing", set));
+        check(app_.pagesMenu().pageCount() == static_cast<int>(gameplay::kEveryMode.size()), "not a page per mode");
+        return true;
+    });
+    add("records: let it draw", settle(0.5));
+    shot("57_records");
+    phoneShot("57_records_phone");
+    add("records: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("records: the extras again, on the records", extrasOn(arcade::ExtrasRow::Records), 5);
+    add("statistics: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("statistics: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("statistics: the board", pagesOpen(arcade::PagesKind::Statistics), 5);
+    add("statistics: every page, the games counted", [this, A] {
+        const arcade::PagesMenu& m = app_.pagesMenu();
+        check(m.pageCount() == arcade::kStatisticsPages, std::format("{} pages", m.pageCount()));
+        const arcade::BoardPage* p = m.current();
+        check(p && !p->lines.empty() && p->lines.front().value == std::to_string(A().progress().stats().matches), "games played is wrong");
+        return true;
+    });
+    add("statistics: let it draw", settle(0.5));
+    shot("58_statistics");
+    phoneShot("58_statistics_phone");
+    add("statistics: right twice: the modes", taps(SDL_SCANCODE_RIGHT, 2));
+    waitFor("statistics: the modes page", [this] { return app_.pagesMenu().page() == 2; }, 5);
+    add("statistics: let it draw", settle(0.4));
+    shot("58_statistics_modes");
+    add("statistics: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("statistics: the extras again", extrasOn(arcade::ExtrasRow::Statistics), 5);
+    add("archives: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("archives: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("archives: spindle's history, from the first commit", [this, pagesOpen] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return pagesOpen(arcade::PagesKind::Archives)() && app_.pagesMenu().sections().size() == 3 && p && p->title == "the first commit";
+    }, 5);
+    add("archives: let it draw", settle(0.5));
+    shot("59_archives");
+    phoneShot("59_archives_phone");
+    add("archives: right on the section row: this cabinet", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("archives: this cabinet's firsts", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return app_.pagesMenu().section() == 1 && p && !p->lines.empty() && !p->lines.front().faint; // the first game has a date
+    }, 5);
+    add("archives: let it draw", settle(0.4));
+    shot("59_archives_cabinet");
+    add("archives: right again: the development notes, the first one open", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("archives: the first note", [this] {
+        const arcade::BoardPage* p = app_.pagesMenu().current();
+        return app_.pagesMenu().section() == 2 && p && !p->locked && !p->text.empty();
+    }, 5);
+    add("archives: let it draw", settle(0.4));
+    shot("59_archives_note");
+    add("archives: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("archives: the extras again", extrasOn(arcade::ExtrasRow::Archives), 5);
+    add("story: down", taps(SDL_SCANCODE_DOWN, 1));
+    add("story: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("story: the card", pagesOpen(arcade::PagesKind::Story), 5);
+    add("story: let it draw", settle(0.6));
+    shot("60_story");
+    phoneShot("60_story_phone");
+    if constexpr (!platform::kMobile) {
+        add("story: enter saves the picture", taps(SDL_SCANCODE_RETURN, 1));
+        waitFor("story: saved with the screenshots", [this] { return app_.pagesMenu().message().starts_with("saved to screenshots/"); }, 5);
+        add("story: the picture is a PNG on disk", [this] {
+            const std::string name = app_.pagesMenu().message().substr(std::string_view("saved to screenshots/").size());
+            const std::filesystem::path file = app_.paths().screenshots() / name;
+            std::error_code ec;
+            check(name.starts_with("spindle-story") && name.ends_with(".png"), std::format("named '{}'", name));
+            check(std::filesystem::file_size(file, ec) > 0 && !ec, std::format("{} not written", pathToUtf8(file)));
+            log::info("selftest: the story picture is {}", pathToUtf8(file));
+            return true;
+        });
+    }
+    add("story: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("story: the extras again", extrasOn(arcade::ExtrasRow::Story), 5);
+    add("story: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("story: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    waitFor("attract: the statistics board follows this machine's stats", [A] {
+        return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Stats && A().pageTime() > arcade::ArcadeMachine::kStatsTime + 1.0;
+    }, 300);
+    shot("58_statistics_attract");
+    waitFor("attract: then a card from the archives", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Archive; }, 30);
+    add("attract: let the card draw", settle(0.8));
+    shot("59_archives_attract");
+    // --- 1.3 cabinet and service pages (docs/SERVICE_MENU.md): each new page, desktop and phone. The
+    // network page stays idle (no check is run: the self-test never needs the internet).
+    const auto servicePage = [&](const std::string& label, const std::string& title) {
+        add("service pages: select " + label, serviceSelect(label));
+        waitFor("service pages: the " + title + " page", [this, title] { return app_.serviceMenu().pageTitle() == title; }, 5);
+        add("service pages: let it draw", settle(0.3));
+    };
+    const auto serviceMain = [&] {
+        add("service pages: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+        waitFor("service pages: the main page", [this] { return app_.serviceMenu().pageTitle() == "service menu"; }, 5);
+    };
+    add("service pages: open the service menu", [this] { tapKey(SDL_SCANCODE_F2); return true; });
+    waitFor("service pages: the main page", [this] { return app_.serviceMenu().isOpen() && app_.serviceMenu().pageTitle() == "service menu"; }, 5);
+    servicePage("cabinet", "cabinet");
+    add("service pages: the attract loop's rows and the defaults", [this] {
+        const auto& sm = app_.serviceMenu();
+        check(sm.edited().cabinet == config::Settings::defaults().cabinet, "the cabinet settings are not the defaults");
+        check(arcade::attractOrder(sm.edited().cabinet.attractPages).size() == arcade::kAttractPageCount, "the default loop lacks a page");
+        return true;
+    });
+    shot("64_cabinet");
+    phoneShot("64_cabinet_phone");
+    serviceMain();
+    servicePage("effects", "effects");
+    shot("65_effects");
+    phoneShot("65_effects_phone");
+    serviceMain();
+    // Earlier blocks may leave a pad in slot 1; only the one plugged in here is unplugged afterwards.
+    const auto pluggedPad = std::make_shared<bool>(false);
+    add("service pages: plug in an xbox pad", once([this, pluggedPad] {
+        if (ctl_[1].joystick) return;
+        attachPad(1, 0x045e, 0x0b13, "selftest xbox pad");
+        *pluggedPad = true;
+    }));
+    waitFor("service pages: the pad is seen", [this] {
+        for (const auto& d : app_.inputSystem().devices().devices())
+            if (d->kind == input::DeviceKind::Gamepad) return true;
+        return false;
+    }, 5);
+    // The pad's south button is menu select, so it is pressed only once the page is open (its first
+    // row, the controller picker, has nothing to select).
+    servicePage("controller diagnostics", "controller diagnostics");
+    add("service pages: hold a button and tilt a stick on the xbox pad", once([this] {
+        Controller& c = ctl_[1];
+        if (!c.joystick) return;
+        SDL_SetJoystickVirtualButton(c.joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_LEFTX, 16384);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 24000);
+    }));
+    add("service pages: let the pad's state draw", settle(0.3));
+    add("service pages: still on the controller page", [this] {
+        check(app_.serviceMenu().pageTitle() == "controller diagnostics", "the pad's buttons left the controller page");
+        return true;
+    });
+    shot("66_service_controller");
+    phoneShot("66_service_controller_phone");
+    add("service pages: let go of the pad", once([this] {
+        Controller& c = ctl_[1];
+        if (!c.joystick) return;
+        SDL_SetJoystickVirtualButton(c.joystick, SDL_GAMEPAD_BUTTON_SOUTH, false);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_LEFTX, 0);
+        SDL_SetJoystickVirtualAxis(c.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0);
+    }));
+    add("service pages: unplug the pad", once([this, pluggedPad] {
+        if (*pluggedPad) detach(1);
+    }));
+    serviceMain();
+    servicePage("audio diagnostics", "audio diagnostics");
+    shot("66_service_audio");
+    phoneShot("66_service_audio_phone");
+    serviceMain();
+    servicePage("network diagnostics", "network diagnostics");
+    add("service pages: the network check is idle", [this] {
+        const auto& page = app_.serviceMenu();
+        check(page.selectedLabel() == "run check", "the network page does not start on its run check row");
+        return true;
+    });
+    shot("66_service_network");
+    phoneShot("66_service_network_phone");
+    serviceMain();
+    servicePage("storage", "storage");
+    shot("66_service_storage");
+    phoneShot("66_service_storage_phone");
+    serviceMain();
+    servicePage("replay check", "replay check");
+    add("service pages: run the replay check", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("service pages: every replay checked, none mismatched", [this] {
+        const auto& sm = app_.serviceMenu();
+        if (sm.replayCheck().running() || !sm.replayCheck().started()) return false;
+        check(sm.replayCheck().count(arcade::ReplayVerdict::Mismatch) == 0, "a saved replay no longer plays back the same: " + sm.replayCheck().summary());
+        return true;
+    }, 60);
+    add("service pages: let it draw", settle(0.3));
+    shot("66_service_replays");
+    phoneShot("66_service_replays_phone");
+    serviceMain();
+    add("service pages: leave without saving", serviceSelect("exit without saving"));
+    waitFor("service pages: closed", [this] { return !app_.serviceMenu().isOpen(); }, 5);
+    // ---- 1.3: the connection monitor over an online match (the loopback relay and the friend who
+    // joins, from the online steps), then watching: the extras' watch page and a CPU exhibition in the
+    // spectator view, its focus moved one lane on.
+    add("netinfo: O on attract", taps(SDL_SCANCODE_O, 1));
+    waitFor("netinfo: the online menu", [O] { return O().page() == arcade::OnlinePage::Menu; }, 5);
+    add("netinfo: host a room", onlineRow("host a room", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: the friend joins", [O] {
+        return O().page() == arcade::OnlinePage::Lobby && O().client() && O().client()->roster().humans() == 2 && O().pingMs(1).has_value();
+    }, 20);
+    add("netinfo: N shows the monitor in the room", taps(SDL_SCANCODE_N, 1));
+    waitFor("netinfo: it is showing", [this] { return app_.netInfoShown(); }, 3);
+    add("netinfo: vote", onlineRow("vote", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: everyone is ready", [O] { return O().client()->roster().allReady(); }, 10);
+    add("netinfo: start", onlineRow("start", SDL_SCANCODE_RETURN));
+    waitFor("netinfo: the match runs with the monitor over it", [this, A, O] {
+        return O().page() == arcade::OnlinePage::Match && A().state() == ArcadeState::Playing && A().linked() && app_.netInfoShown();
+    }, 10);
+    auto netPlayed = std::make_shared<double>(0.0);
+    waitFor("netinfo: a few seconds of careful play (pings, rollbacks)", [this, M, netPlayed] {
+        drive({P::Oracle, P::Idle, P::Idle, P::Idle});
+        const bool playing = M() && M()->phase() == gameplay::MatchPhase::Playing;
+        if (playing) *netPlayed += kDt;
+        return playing && *netPlayed > 2.5 && M()->roundTime() > 0.8;
+    }, 60);
+    shot("67_netinfo");
+    phoneShot("67_netinfo_phone");
+    add("netinfo: N hides it", taps(SDL_SCANCODE_N, 1));
+    waitFor("netinfo: hidden", [this] { return !app_.netInfoShown(); }, 3);
+    add("netinfo: leave the room", once([O] { O().leaveRoom(); }));
+    waitFor("netinfo: the online menu, the room gone", [A, O] {
+        return O().page() == arcade::OnlinePage::Menu && !A().linked() && O().client() == nullptr;
+    }, 10);
+    add("netinfo: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("netinfo: attract again", [A, O] { return !O().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    add("watch: X opens the extras", taps(SDL_SCANCODE_X, 1));
+    waitFor("watch: the extras are open", [this] { return app_.extrasMenu().isOpen() && app_.extrasMenu().current(); }, 5);
+    // Steered to the row: the extras open on whichever row was picked last.
+    waitFor("watch: to the watch row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (at && at->row == arcade::ExtrasRow::Watch) return true;
+        if (tick_ % 4 == 0 && at) tapKey(at->row < arcade::ExtrasRow::Watch ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 10);
+    add("watch: enter", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("watch: the watch page, set for a cpu exhibition", [this] {
+        const auto& w = app_.watchMenu();
+        return w.isOpen() && !app_.extrasMenu().isOpen() && w.kind() == arcade::WatchKind::Exhibition;
+    }, 5);
+    add("watch: four cpus of mixed skill, the record games listed", [this, labels] {
+        const auto& w = app_.watchMenu();
+        check(w.skills().size() == 4, std::format("{} cpus", w.skills().size()));
+        check(labels(w.menu()).find("start watching") != std::string::npos, "rows: " + labels(w.menu()));
+        return true;
+    });
+    add("watch: let the rows come in", settle(0.8));
+    shot("68_watch_setup");
+    phoneShot("68_watch_setup_phone");
+    waitFor("watch: down to start watching", [this] {
+        const auto& page = app_.watchMenu().menu();
+        const int at = page.selected();
+        if (at >= 0 && static_cast<std::size_t>(at) < page.items().size() && page.items()[static_cast<std::size_t>(at)].label == "start watching") return true;
+        if (tick_ % 4 == 0) tapKey(SDL_SCANCODE_DOWN);
+        return false;
+    }, 10);
+    add("watch: enter starts it", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("watch: the exhibition runs in the spectator view", [this, A, M] {
+        return !app_.watchMenu().isOpen() && A().state() == ArcadeState::Playing && A().watching() && M() && app_.spectator().focus() >= 0 &&
+               A().lineup().humans == 0;
+    }, 10);
+    waitFor("watch: cpu play until the feed has news, in a round under way", [this, M] {
+        const gameplay::Match* m = M();
+        return m && !m->over() && !app_.spectator().feed().empty() && m->phase() == gameplay::MatchPhase::Playing && m->roundTime() > 1.5;
+    }, 240);
+    auto focusBefore = std::make_shared<int>(-1);
+    add("watch: note the lane in focus", once([this, focusBefore] { *focusBefore = app_.spectator().focus(); }));
+    add("watch: right follows the next lane", taps(SDL_SCANCODE_RIGHT, 1));
+    waitFor("watch: the focus moved", [this, focusBefore] { return app_.spectator().focus() >= 0 && app_.spectator().focus() != *focusBefore; }, 3);
+    add("watch: let it draw", settle(0.3));
+    shot("68_watch_match");
+    phoneShot("68_watch_match_phone");
+    add("watch: leave it", once([A] { A().quitMatch(); }));
+    waitFor("watch: back on the watch page, nothing kept", [this, A] {
+        return app_.watchMenu().isOpen() && !A().watching() && A().state() == ArcadeState::Attract;
+    }, 10);
+    add("watch: back", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("watch: the extras again, on the watch row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return !app_.watchMenu().isOpen() && app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Watch;
+    }, 5);
+    add("watch: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("watch: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+
+    // ---- the end credits (docs/RULES.md "The end credits"): from the extras' last row, fast forward to
+    // the studio's logo, then on to the last card, which earns goodbye, spindle and leads back to the
+    // extras; then the credits key on the title, left early, which does not count.
+    const auto creditsBefore = std::make_shared<std::uint64_t>(0);
+    const auto logoMiddle = [this] { // the logo line's middle, in rows from the top of the screen
+        const arcade::EndCredits& roll = app_.endCredits();
+        for (std::size_t i = 0; i < roll.lines().size(); ++i)
+            if (roll.lines()[i].kind == arcade::RollLineKind::Logo)
+                return static_cast<double>(arcade::kRollVisibleRows + roll.lineTop(i) + arcade::rollLineRows(arcade::RollLineKind::Logo) * 0.5f) - roll.scroll();
+        return -1.0;
+    };
+    add("credits: X opens the extras", once([this, A, creditsBefore] {
+        *creditsBefore = A().progress().stats().creditsWatched;
+        tapKey(SDL_SCANCODE_X);
+    }));
+    waitFor("credits: the extras are open", [this] { return app_.extrasMenu().isOpen() && app_.extrasMenu().current(); }, 5);
+    waitFor("credits: to the credits row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (at && at->row == arcade::ExtrasRow::Credits) return true;
+        if (tick_ % 4 == 0 && at) tapKey(at->row < arcade::ExtrasRow::Credits ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+        return false;
+    }, 10);
+    add("credits: enter rolls them", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: rolling from the extras, the last spin's numbers woven in", [this] {
+        const arcade::EndCredits& roll = app_.endCredits();
+        if (!roll.isOpen() || app_.extrasMenu().isOpen()) return false;
+        check(roll.fromExtras(), "not from the extras");
+        const auto& lines = roll.lines();
+        check(std::any_of(lines.begin(), lines.end(), [](const arcade::RollLine& l) { return l.kind == arcade::RollLineKind::Name && l.text == "Pixelated Studios"; }),
+              "no studio");
+        check(std::any_of(lines.begin(), lines.end(), [](const arcade::RollLine& l) { return l.kind == arcade::RollLineKind::Number && l.text == "games played"; }),
+              "no numbers");
+        check(app_.screenKey() == "credits", "screen " + app_.screenKey());
+        return true;
+    }, 5);
+    add("credits: enter fast-forwards", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the logo in the middle", [this, logoMiddle] {
+        const double middle = static_cast<double>(arcade::kRollVisibleRows) * 0.5;
+        check(app_.endCredits().fast() || logoMiddle() <= middle, "not fast");
+        return logoMiddle() <= middle;
+    }, 20);
+    add("credits: enter, back to its own pace", taps(SDL_SCANCODE_RETURN, 1));
+    add("credits: let it draw", settle(0.3));
+    add("credits: at its own pace", [this] {
+        check(!app_.endCredits().fast(), "still fast");
+        return true;
+    });
+    shot("69_credits");
+    phoneShot("69_credits_phone");
+    add("credits: enter fast-forwards to the end", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the last card - goodbye, spindle earned", [this, A, creditsBefore] {
+        const arcade::EndCredits& roll = app_.endCredits();
+        if (!roll.atEnd()) return false;
+        check(roll.watched(), "not watched");
+        check(A().progress().stats().creditsWatched == *creditsBefore + 1, std::format("watched {} times", A().progress().stats().creditsWatched));
+        check(A().progress().earned(arcade::Achievement::Goodbye), "goodbye, spindle not earned");
+        check(roll.lines().back().text == "goodbye, spindle", "last card: " + roll.lines().back().text);
+        return true;
+    }, 60);
+    add("credits: the last card stays", settle(arcade::kRollEndHold + 0.4));
+    add("credits: a press can leave now", [this] {
+        check(app_.endCredits().canLeave(), "cannot leave yet");
+        return true;
+    });
+    shot("70_credits_end");
+    phoneShot("70_credits_end_phone");
+    add("credits: enter leaves", taps(SDL_SCANCODE_RETURN, 1));
+    waitFor("credits: the extras again, on the credits row, watched", [this] {
+        const auto* at = app_.extrasMenu().current();
+        if (app_.endCredits().isOpen() || !app_.extrasMenu().isOpen() || !at) return false;
+        check(at->row == arcade::ExtrasRow::Credits, std::format("on {}", arcade::extrasRowName(at->row)));
+        check(at->note.starts_with("watched"), "note: " + at->note);
+        return true;
+    }, 5);
+    add("credits: back to the title", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("credits: attract", [this, A] { return !app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract; }, 5);
+    add("credits: G on the title rolls them", taps(SDL_SCANCODE_G, 1));
+    waitFor("credits: rolling from the title", [this] { return app_.endCredits().isOpen() && !app_.endCredits().fromExtras(); }, 5);
+    add("credits: a moment of it", settle(1.0));
+    add("credits: back leaves early", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("credits: attract, and not counted", [this, A, creditsBefore] {
+        if (app_.endCredits().isOpen()) return false;
+        check(!app_.extrasMenu().isOpen() && A().state() == ArcadeState::Attract, "not back on attract");
+        check(A().progress().stats().creditsWatched == *creditsBefore + 1, std::format("watched {} times", A().progress().stats().creditsWatched));
+        return true;
+    }, 5);
+    add("credits: goodbye, spindle opened the curtain call theme", [this, A] {
+        check(A().progress().themeAvailable(render::ThemeId::CurtainCall, false), "curtain call still locked");
+        return true;
+    });
+
+    // ---- the platinum theme (docs/RULES.md "Themes and needle skins"): every medal platinum, merged in at
+    // the very end so nothing after it is changed; worn with the obsidian needles.
+    add("platinum: every medal platinum (a merged-in cabinet)", once([A] {
+        std::string ini = "[Achievements]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = 1\n", arcade::achievementInfo(static_cast<arcade::Achievement>(i)).key);
+        ini += "[Tiers]\n";
+        for (std::size_t i = 0; i < arcade::kAchievementCount; ++i)
+            ini += std::format("{} = platinum\n", arcade::achievementInfo(static_cast<arcade::Achievement>(i)).key);
+        A().progress().merge(arcade::Progress::parse(config::IniDocument::parse(ini)));
+        A().progress().takeTierUps(); // merged, not earned: no pop-ups
+    }));
+    add("platinum: open now, worn with obsidian needles", [this, A, wear] {
+        check(A().progress().allPlatinum(), "not every medal is platinum");
+        check(A().progress().themeAvailable(render::ThemeId::Platinum, false), "platinum still locked");
+        wear({render::ThemeId::Platinum, render::NeedleSkin::Obsidian})();
+        check(A().theme() == render::ThemeId::Platinum && A().needleSkin() == render::NeedleSkin::Obsidian,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        return true;
+    });
+    add("platinum: let it draw (the title pinned whole)", settle(2.5));
+    shot("71_platinum");
+    phoneShot("71_platinum_phone");
+
+    // ---- the curtain call theme (1.3's own, opened by the credits above): on the title, then over the
+    // bots' demo, worn with gold needles.
+    add("curtain call: worn with gold needles", [this, A, wear] {
+        wear({render::ThemeId::CurtainCall, render::NeedleSkin::Gold})();
+        check(A().theme() == render::ThemeId::CurtainCall && A().needleSkin() == render::NeedleSkin::Gold,
+              std::format("drawing {} / {}", render::themeKey(A().theme()), render::needleSkinKey(A().needleSkin())));
+        return true;
+    });
+    waitFor("curtain call: the title page", [A] { return A().state() == ArcadeState::Attract && A().attractPage() == AttractPage::Title; }, 120);
+    add("curtain call: let it draw", settle(1.6));
+    shot("72_curtain_call");
+    phoneShot("72_curtain_call_phone");
+    waitFor("curtain call: the bots' demo, needles on every circle", [A, M] {
+        return A().attractPage() == AttractPage::Demo && M() && M()->phase() == gameplay::MatchPhase::Playing &&
+               M()->field(0).attachedAngles().size() >= 3 && M()->field(3).attachedAngles().size() >= 3;
+    }, 120);
+    shot("72_curtain_call_demo");
+    waitFor("curtain call: the app icon follows", [this] { return app_.appIcon() && *app_.appIcon() == "curtain_call"; }, 5);
+    add("curtain call: classic again", wear({render::ThemeId::Classic, render::NeedleSkin::Classic}));
 }
 
 // Every achievement's icon, gold line art on black (as the stats page draws an earned one), written

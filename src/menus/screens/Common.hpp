@@ -8,7 +8,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "arcade/Boards.hpp"
 #include "gameplay/Geometry.hpp"
 #include "gameplay/Match.hpp"
 #include "menus/Screens.hpp"
@@ -56,6 +58,10 @@ void textAt(const ScreenContext& c, std::string_view s, float x, float y, float 
 float midX(const ScreenContext& c);           // centre of the station area, for full-width messages
 float areaY(const ScreenContext& c, float ref);
 const char* startPrompt(const ScreenContext& c); // coins on a cabinet, a tap on a phone
+// The [Effects] looks as drawn now: locked ones and (with reduce flashes) lively ones fall back to 1.2's.
+config::Settings::Effects drawnEffects(const ScreenContext& c);
+// The start line, blinking as [Cabinet] start_prompt says (white, centred).
+void promptAt(const ScreenContext& c, std::string_view s, float x, float y, float cap);
 void creditLine(const ScreenContext& c);
 void dividers(const ScreenContext& c);
 void exitHint(const ScreenContext& c);
@@ -94,7 +100,8 @@ bool lookOn(const ScreenContext& c, arcade::Look look);
 Color fireColor(const ScreenContext& c);
 Color fireHotColor(const ScreenContext& c);
 void decorativeCircle(const ScreenContext& c, Vec2 centre, float scale, double t);
-void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col);
+// title: replaces "P1".."P4" (the ghost's lane says "ghost").
+void drawStationHeader(const ScreenContext& c, int s, std::string_view kind, Color col, std::string_view title = {});
 void drawStationStatus(const ScreenContext& c, int s, std::string_view text, Color col, float cap = 30);
 // A stroke-drawn crown; `base` is the middle of its band, `size` its width in screen pixels. During the
 // Christmas event it wears a Santa hat.
@@ -113,6 +120,12 @@ void frame(const ScreenContext& c, const Rect& r, float thickness, Color col);
 // ------------------------------------------------------------------ screens (one file each)
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo);       // Field.cpp
 void drawStyleHud(const ScreenContext& c, const gameplay::Match& m, int s);       // StyleHud.cpp: score, rank arc, score log
+// Field.cpp: one lane as the spectator view draws it (its layout already moved into place), the circle
+// fieldZoom times its usual size, with its style meter and score.
+void drawWatchedLane(const ScreenContext& c, const gameplay::Match& m, int s, float fieldZoom);
+void drawSpectator(const ScreenContext& c, const gameplay::Match& m);              // Spectator.cpp
+void drawNetMonitor(const ScreenContext& c);                                       // NetMonitor.cpp: the overlay
+void drawNetInfoButton(const ScreenContext& c);                                    // NetMonitor.cpp: phones
 inline Color lerpColor(Color a, Color b, float t) {
     return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
@@ -129,14 +142,25 @@ void drawInsertCoin(const ScreenContext& c);
 void drawVote(const ScreenContext& c);                                              // Lobby.cpp
 void drawInitialsState(const ScreenContext& c);                                     // Results.cpp
 void drawGameOver(const ScreenContext& c);
+void drawRematch(const ScreenContext& c);
+void drawNewRecords(const ScreenContext& c);
 void drawIris(const ScreenContext& c, float t); // 0..1: a circle opens onto the new screen
 void drawDisconnectOverlay(const ScreenContext& c);
 void drawPracticePanel(const ScreenContext& c);                                     // Practice.cpp: stats beside the circle
 void drawHolidays(const ScreenContext& c);                                          // Advent.cpp: the attract loop's Christmas card
+// Pages.cpp: the extras' reading pages. A board page's lines and prose inside `area`; the story card; the
+// attract loop's statistics board pages (after "this machine") and its archive card.
+std::vector<std::string> wrapWords(std::string_view s, float width, float cap);
+void drawBoardContent(const ScreenContext& c, const arcade::BoardPage& page, const Rect& area, float alpha);
+void drawStoryCard(const ScreenContext& c, const arcade::SpindleStory& s, const Rect& r, float alpha);
+void drawStatsBoard(const ScreenContext& c, int index);
+void drawArchiveCard(const ScreenContext& c);
 void drawAdventPanel(const ScreenContext& c);                                       // Advent.cpp: the door being played, beside the circle
 // Pause.cpp: a card (dark glass, a thin rim, an accent line along the top), and a touch menu's rows in
 // it, sliding in `slide` seconds after the page appeared. Fills hits; returns the y under the last row.
 void drawCard(const ScreenContext& c, const Rect& r, Color accent);
+// A medal tier's metal: bronze, silver, gold, platinum (None draws as bronze).
+Color tierColor(arcade::Tier t);
 float menuRowHeight(const ScreenContext& c);
 float menuRowsHeight(const ScreenContext& c, const MenuPage& page, float rowH);
 float drawMenuRows(const ScreenContext& c, const MenuPage& page, float x, float w, float y, float rowH, double slide, MenuHits& hits);
@@ -153,5 +177,6 @@ void drawOnlineResults(const ScreenContext& c);
 void drawOnlineBanner(const ScreenContext& c);
 std::optional<std::string> onlineLaneLabel(const ScreenContext& c, int s);
 void drawOnlineLaneMarks(const ScreenContext& c, int s);
+void drawOnlineLaneEmotes(const ScreenContext& c, int s); // one lane's emotes (the spectator view's lanes)
 
 } // namespace spindle::menus::screens

@@ -2,6 +2,7 @@
 // back to the committed fingerprints, the fingerprint sees every change, and the tools that regenerate
 // the cases and the golden file (spindle_tests --write-golden / --write-determinism-replays).
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <memory>
@@ -31,11 +32,13 @@ struct CaseSpec {
 };
 
 // What each recorded match exercises: knock-outs, shared team tries, mutators, the score target, a boss
-// round (round 10 comes first) and a level pack.
+// round (round 10 comes first), a level pack, the infinite arcade's round 25 boss and speed ramp, and
+// boss rush's boss tiers.
 constexpr CaseSpec kSpecs[] = {
     {"battle", gameplay::ModeId::Battle, 0x5eed0001u, 1},  {"teams", gameplay::ModeId::Teams, 0x5eed0002u, 1},
     {"chaos", gameplay::ModeId::Chaos, 0x5eed0003u, 1},    {"bounty", gameplay::ModeId::Bounty, 0x5eed0004u, 1},
     {"boss", gameplay::ModeId::Battle, 0x5eed0005u, 10, 4},   {"gauntlet", gameplay::ModeId::Gauntlet, 0x5eed0006u, 1},
+    {"infinite", gameplay::ModeId::Infinite, 0x5eed0007u, 24, 3}, {"bossrush", gameplay::ModeId::BossRush, 0x5eed0008u, 1, 4},
 };
 constexpr int kRecordSeconds = 80; // long enough for several rounds, short enough to run on every CI job
 
@@ -92,7 +95,7 @@ arcade::Replay recordCase(const CaseSpec& spec) {
     }
     rec.finish(m);
     REQUIRE(rec.finished());
-    if (spec.startRound % 10 == 0) REQUIRE(sawBoss);
+    if (spec.startRound % 10 == 0 || spec.mode == gameplay::ModeId::BossRush || spec.mode == gameplay::ModeId::Infinite) REQUIRE(sawBoss);
     return rec.replay();
 }
 
@@ -158,6 +161,41 @@ TEST_CASE(determinism_recorded_cases_cover_what_they_say) {
         CHECK(!r->presses.empty());
         if (name == "boss") CHECK(r->config.startRound == 10);
         if (name == "gauntlet") CHECK(r->config.mode.levelPack && r->config.mode.target > 1);
+        if (name == "infinite") CHECK(r->mode == gameplay::ModeId::Infinite && r->config.startRound == 24);
+        if (name == "bossrush") CHECK(r->mode == gameplay::ModeId::BossRush && r->config.mode.bossTiers);
+    }
+}
+
+// The extras' cases reach what they are there for: infinite crosses its round 25 boss into the speed
+// ramp, boss rush plays boss rounds only.
+TEST_CASE(determinism_extra_mode_cases_reach_their_bosses_and_ramp) {
+    for (std::string_view name : {std::string_view("infinite"), std::string_view("bossrush")}) {
+        const auto text = assets::embeddedText("determinism/" + std::string(name) + ".replay");
+        REQUIRE(text.has_value());
+        const auto r = arcade::Replay::parse(*text);
+        REQUIRE(r.has_value());
+        gameplay::LevelScript levels;
+        gameplay::Match m(r->config, r->participants, levels);
+        arcade::ReplayPlayer player(*r);
+        int bosses = 0, rounds = 0, highest = 0;
+        while (!m.over() && !player.done(m.tickCount())) {
+            m.tick(player.presses(m.tickCount()));
+            for (const auto& e : m.takeEvents()) {
+                if (e.type == gameplay::MatchEventType::RoundReady) {
+                    ++rounds;
+                    highest = std::max(highest, e.value);
+                }
+                if (e.type == gameplay::MatchEventType::BossRound) ++bosses;
+            }
+        }
+        std::printf("%.*s: %d rounds, up to round %d, %d boss rounds\n", static_cast<int>(name.size()), name.data(), rounds, highest, bosses);
+        if (name == "infinite") {
+            CHECK(highest > gameplay::kInfiniteRampAfter);
+            CHECK(bosses >= 1);
+        } else {
+            CHECK(rounds >= 2);
+            CHECK_EQ(bosses, rounds);
+        }
     }
 }
 

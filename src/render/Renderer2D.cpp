@@ -205,6 +205,15 @@ void Renderer2D::gradientRect(const Rect& r, Color top, Color bottom) {
     tri(a, d, e);
 }
 
+void Renderer2D::gradientRectH(const Rect& r, Color left, Color right) {
+    if (!(r.w > 0.0f) || !(r.h > 0.0f)) return;
+    prepare(nullptr);
+    const int a = vertex(r.x, r.y, left), b = vertex(r.x + r.w, r.y, right), d = vertex(r.x + r.w, r.y + r.h, right),
+              e = vertex(r.x, r.y + r.h, left);
+    tri(a, b, d);
+    tri(a, d, e);
+}
+
 void Renderer2D::gradientQuad(SDL_Texture* texture, const Rect& dst, Color top, Color bottom) {
     if (!texture || !(dst.w > 0.0f) || !(dst.h > 0.0f)) return;
     prepare(texture);

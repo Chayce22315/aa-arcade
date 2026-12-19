@@ -1,0 +1,150 @@
+# The spindle archives (docs/RULES.md "Archives"): shown in the extras, one card at a time in the attract
+# loop. Taken from the git history, the tags and the release notes; nothing here is made up.
+#
+#   [version]          one milestone: name, date (YYYY-MM-DD or YYYY-MM), then its lines behind "| "
+#   [note <key>]       a development note: title, then its lines; the key names the milestone that
+#                      unlocks it (arcade/Archives.cpp)
+
+[version]
+name = the first commit
+date = 2026-11-25
+| spindle began as one commit: the rules, the gameplay, the bots, the arcade logic and its tests
+| the same day: the platform layer, the self-test, CI on Windows, and the docs
+| four stations, four circles turning as one, the last player standing wins
+| rings to take: shield, skip, slim and mend, then heat, purge and swift
+| the fire meter: quick needles fill your flame, and when it is full your needles burn through
+| black background, white circles, white needles - and one image, the flame
+
+[version]
+name = spindle 1.0.1
+date = 2026-11-26
+| the first release: "spindle is out!"
+| windows from itch.io, and windows, android and ios from the build machines
+| the android and iphone builds came the same day, with touch controls
+| tap your column to join and to fire; four players can share one tablet
+
+[version]
+name = spindle 1.1.0
+date = 2026-11-26
+| scores: every round ends with your total shot into your circle, digit by digit
+| the crown, and high scores with your initials, all time and today, for every mode
+| nine game modes, chosen by vote, and the gold and ghost rings
+| record games replay in the attract loop; live music that builds as you heat up
+| achievements for the machine, with looks to unlock; cpus got their names
+
+[version]
+name = 1.2 beta (1.1.2)
+date = 2026-11-30
+| a prerelease: "there will be bugs in this prerelease!"
+| twelve game modes, the new style scoring and its ranks
+| the level editor was still to come
+
+[version]
+name = spindle 1.2.0
+date = 2026-11-30
+| a style meter beside every lane, ranks from D to SSS, and a log of what scored
+| SPINDLE: six seconds untouchable at x3, the lane pixelated and purple
+| one shot, bounty and gauntlet; boss rounds every 10th round
+| the magnet and twin rings; the level editor, with test play
+| sparks, shards, confetti and embers; 33 new sounds; music that changes with the mode
+
+[version]
+name = spindle 1.2.1
+date = 2026-12-11
+| online: host a room, send the 6-letter code, and a friend joins your lobby
+| a pause menu behind frosted glass, and practice mode with an aim guide and slow motion
+| seven themes, four needle skins, ten new songs and a jukebox
+| twenty achievements, each landing as a medal with its own icon
+| christmas: snow, presents in the rings and a 25-door advent calendar
+| game center on iphone and ipad
+
+[version]
+name = online anywhere
+date = 2026-12-14
+| after 1.2.1: a relay for windows pcs, and online play over secure websockets
+| through a relay in the cloud that costs nothing while nobody plays
+| 2026-12-15: the game's data kept byte for byte the same on windows, so pcs and phones play together
+
+[version]
+name = spindle 1.3.0 - goodbye, spindle
+date = 2026-12
+| the last update, made by pixelated studios
+| the infinite arcade, boss rush, the last spin and the world championship
+| custom matches from your own presets, a rematch, and the ghost of your best
+| watching: cpu exhibitions, record games, and online rooms by their code
+| level packs to browse and share as codes, and backups that move a cabinet
+| medal tiers up to platinum, personal records, the statistics board and these archives
+| the cabinet made the operator's own: its attract loop, effects and diagnostics
+| your spindle story on one card, and the end credits with a farewell song
+
+[note first-day]
+title = the first day
+| spindle's first commit held a whole cabinet: rules, gameplay, bots, arcade logic and tests
+| the same day it got powerups, the fire meter, and a flame drawn by a script
+| the flame is still the only image in the game; everything else is drawn by code
+
+[note phones]
+title = on phones
+| the android and iphone builds arrived on day two, with touch controls
+| an app can be closed by the phone at any time, so spindle learned to pause and come back
+| every change still runs the game's self-test on an iphone simulator and an android emulator
+
+[note modes]
+title = twelve ways to play
+| 1.1.0 brought nine modes and a vote to choose between them
+| 1.2 added one shot, bounty and gauntlet: twelve in the vote
+| 1.3 adds the infinite arcade and boss rush, played outside the vote
+
+[note spindle-rank]
+title = style
+| 1.2's style meter scores how you play, not just what you hit
+| the top rank is SPINDLE: six seconds untouchable at x3
+| a lane at SPINDLE goes pixelated and purple
+
+[note determinism]
+title = the same on every machine
+| on 2026-12-09 the collision math became bit-identical on every platform
+| a determinism gate checks a fingerprint of recorded games on every build
+| it is why replays play back exactly, and why online games agree
+
+[note music]
+title = the music
+| 1.2.1 replaced the music: every song is a small text file, played by a synthesizer in the game
+| ten songs: the title, the lobby, matches, boss rounds, practice and more
+| the service menu's jukebox plays any of them
+
+[note online]
+title = rooms and rollback
+| online play runs the same 240 ticks a second as the cabinet
+| each device plays ahead, and when a late press arrives it rolls back and replays
+| a relay passes the presses between up to four devices in a room
+
+[note relay]
+title = a relay for nothing
+| the first relays needed a computer that stayed on
+| the cloud relay sleeps while nobody plays and wakes when a room opens
+| pcs and phones could not play together until the data's line endings matched
+
+[note christmas]
+title = snow
+| the christmas event came with 1.2.1: snow, a santa hat and a wreath
+| presents turn up in the rings and open into one of the others
+| the advent calendar has a door for every day from 1 to 25 december
+
+[note medals]
+title = medals
+| achievements arrived in 1.1.0 with looks to unlock; 1.2.1 made them twenty
+| each lands as a medal that flips over to show its icon
+| 1.3 gives every one silver, gold and platinum
+
+[note boss-rush]
+title = ten bosses
+| boss rounds came with 1.2: every 10th round, every score counting double
+| boss rush puts ten of them in a row, each one faster
+| clearing it unlocks the obsidian needles and the boss slayer look
+
+[note goodbye]
+title = goodbye
+| 1.3.0 is spindle's last update
+| everything the cabinet remembers stays on it: the scores, the records, the medals
+| thank you for playing

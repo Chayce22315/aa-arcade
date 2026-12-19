@@ -314,15 +314,16 @@ phone ("make levels"), or on a desktop by pressing E on the attract screen while
   *spin* adds a rotation segment (its speed, ramp and hold are rows of their own).
 - **The panel** (menu up / down to pick a row, menu left / right to change it, select to use it; or
   tap a row and its < >): the pack's name, which level, the tool, the needle count, a turning
-  preview, new / copy / delete / move level, undo and redo (50 steps), test play, save, play it in
-  the gauntlet, open another pack, exit.
+  preview, new / copy / delete / move level, copy this level's code, paste a level code (see "Level
+  packs and share codes"), undo and redo (50 steps), test play, save, play it in the gauntlet, open
+  another pack, exit.
 - **Validation is live**: a line under the circle says "playable" or names the first problem (the
   same checks as a scripted round). Test play and saving need every level to be playable.
 - **Test play** plays the level shown right away, alone on station 1: one try, real rules, no credit
   used, nothing counted (no scores, tables, achievements or replays). Back stops it. The editor comes
   back with the result.
-- **Saving** writes `packs/<name>.pack` in the user folder (the name made file-safe; "starter" belongs
-  to the built-in pack). "Play it in the gauntlet" saves and sets `[Modes] gauntlet_pack` to it.
+- **Saving** writes `packs/<name>.pack` in the user folder (the name made file-safe; "starter",
+  "finale" and "advent" belong to the built-in packs). "Play it in the gauntlet" saves and sets `[Modes] gauntlet_pack` to it.
 - Exiting with unsaved changes asks for a second exit.
 
 ## Pause
@@ -372,6 +373,219 @@ A free game for learning rounds: no credit is used and nothing is counted.
   motion; *end practice* goes back to the setup.
 - Nothing is recorded: no bookkeeping, high scores, replays, achievements, standings or Game Center
   scores.
+
+## Extras
+
+Games outside the vote, and the pages that remember what the cabinet has seen.
+
+- **Opening them:** X on the attract or press start screen (`[Keys.System] extras`), the *extras*
+  row on a phone's gear page, or a gamepad's back button held for a second (a tap is still *online*).
+- **Infinite arcade:** no last round. A boss every 5 rounds, worth double; the script's own ramp up to
+  round 25, then 4 % faster every round. It goes on until everyone is out. Its own score table
+  (`infinite`), record game, ghost and records.
+- **Boss rush:** ten boss rounds in a row, each 6 % faster than the one before; tries carry over from
+  round to round. Beating all ten unlocks the *obsidian* needles and the *boss slayer* look (embers
+  round the circle). Its own table (`bossrush`).
+- **The last spin:** the built-in finale pack, ten levels that use everything spindle has, ending on a
+  boss, played as a gauntlet with its own table (`lastspin`). The first clear rolls the credits.
+- These three wait on press start like any game (a credit each on a coin cabinet) and their vote has
+  one card.
+
+### Custom matches
+
+- **Presets:** up to 8 saved sets of rules: the mode (any vote mode but daily), tries (1-9), round
+  time (10-300 s), start round (1-50), circle speed and needle speed (50-200 %), the fire meter, boss
+  rounds, and which rings can turn up. Saved in `presets.ini` as they are edited.
+- A new preset is named after its mode ("battle", "battle 2") and its name follows the mode while it
+  is still that automatic name.
+- **Share codes:** *share code* copies the preset as an `SPP1-` code (and opens the share sheet on a
+  phone); *paste a code* on another cabinet adds it. A clash of names gets a number.
+- **Playing one** (free play only): *play* goes to press start with the preset's rules and no vote.
+  A custom match is a *friendly*: no high scores, records, record games, ghost, achievements or
+  statistics. A rematch is the same custom match.
+
+### World championship
+
+An offline knock-out tournament for 2 to 16 entrants on one cabinet (free play only).
+
+- **The setup:** how many entrants, the heat mode (any vote mode but teams, gauntlet and daily), the
+  rules (the cabinet's, or a preset whose mode is allowed: its mode is the heat mode), and who plays:
+  each entrant is a player, by three initials, or a CPU (easy to expert) with its own name.
+- **Heats:** each round splits the field into `ceil(n / 4)` heats of balanced sizes (differing by at
+  most one), drawn at random. Each heat is one match; its winner goes through (the match's winner,
+  else the best score, then the lower station). The last heat is the final and its winner is the
+  champion. 2-4 entrants play one heat; 5-16 play two rounds.
+- **Before each heat** a card says who sits at which station: pass the cabinet. Players play with
+  their station's buttons; CPUs play themselves. The lanes carry the entrants' names.
+- **A heat left from the pause menu** is played again; *restart* starts it over.
+- **The bracket** shows every round, each heat and its winner, and the heat up next.
+- **The champion** gets the cup, a spotlight and confetti (no confetti with reduce flashes), and the
+  championship's numbers for everyone: heats won, needles, times knocked out and best heat score.
+- A championship in progress is saved in `championship.ini` and survives a restart; *abandon* (asked
+  twice) or *new championship* forgets it. Heats count only in the championship: no high scores,
+  records, achievements or statistics.
+
+### Watch
+
+The *watch* row: a match nobody here plays, in the spectator view. Free play or not, nothing is kept:
+no credits, high scores, records, record games, statistics or achievements, and no vibration.
+
+- **A CPU exhibition:** pick the mode (any vote mode) and how many CPUs (2-4; teams always seats
+  four), each with its own skill (easy to expert). *start watching* begins it from the attract or press
+  start screen.
+- **A record game:** pick any mode's record game (*watch: a record game*) and it plays back to its
+  end, exactly as it was set.
+- **The spectator view:** the lane in focus big (its circle drawn a little bigger again), the others
+  small beside it (below it on a tall screen), each with its player and score; a live scoreboard (the
+  winner, those still in, the mode's count, then the score, with the tries left as dots); and a feed
+  of lost tries, knockouts and the winner. Left / right (a station's or the menu keys) moves the focus
+  round the lanes, a tap on a lane focuses it, and when the lane in focus goes out the focus moves to
+  the best player still in.
+- Start (or the pause key, or a phone's corner button) opens the pause menu: *restart* plays the
+  exhibition again (the same seed), *quit* leaves. At the end the result holds for 4 s, then the watch
+  page comes back.
+- Online rooms can be watched by their code too (docs/ONLINE.md "Watching a room").
+
+### Rematch and the ghost
+
+- **Rematch:** for 10 s after a local match's results come up, the humans who played press start at
+  their stations (a credit each unless free play) to play it again: the same mode, settings and CPUs,
+  no vote. Online rooms keep their own rematch.
+- **Ghost of your best** (`[Arcade] ghost`, on by default): starting a mode alone that has a record
+  game set by one human, with the same settings, races that record live, see-through, in a free
+  column, on the same levels. Not in custom matches, practice or online.
+
+### Level packs and share codes
+
+The *packs* row lists every level pack the cabinet has: the built-in ones (`starter`, the last spin,
+and the advent calendar while the Christmas event is on), the packs made in the editor, and packs that
+came from somewhere else (a pasted code or a backup, marked *imported*; the list is kept in
+`packs/imported.txt`).
+
+- **The list** shows each pack's levels and a difficulty estimate (*gentle*, *steady*, *tough*,
+  *fierce*, *brutal*; 0-10). The estimate weighs how crowded the circle starts, how fast it turns, how
+  often it turns around and how many needles a player places; a boss level adds a point. A pack scores
+  0.6 of its average level plus 0.4 of its hardest. The pack under the cursor is drawn beside the list:
+  its first level, author, description and difficulty.
+- **Sort by** name, levels (most first), difficulty (gentlest first) or newest file. **Show** every
+  pack, the built-in ones, mine (everything not built in) or broken ones. Broken files go last.
+- **A broken file** stays in the list with the parser's message and its line number ("line 7: ..."),
+  so it can be fixed in a text editor. It cannot be played, practised, edited or shared.
+- **A pack's page:** pick a level (the preview shows it), then *play it in the gauntlet* (free play
+  only: it sets `[Modes] gauntlet_pack` and goes to press start; the gauntlet's own pack can always
+  be played), *practise it*, *edit it* (a built-in pack opens as a copy), *copy this level's code*,
+  or *delete* (pressed twice; built-in packs cannot be deleted). The last spin's page plays the last
+  spin; the advent calendar's opens the calendar.
+- **Level codes** (`SPL1-...`) hold one level and the pack's name. *Copy this level's code* puts it on
+  the clipboard (a phone also opens the share sheet); *import a level code* on the list reads the
+  clipboard and saves the level as a new pack of one, in `packs/`, named after the pack it came from
+  (a clash of names gets a number). A code is checked like any pack file. Every built-in level fits.
+- **In the editor**, *copy this level's code* copies the level shown and *paste a level code* adds
+  the clipboard's level after it (undo takes it back).
+
+### Backups
+
+The *backup* row copies a cabinet's progress to another cabinet, or keeps it safe.
+
+- **On a computer**, *export a backup* writes `exports/spindle-backup-<date>.txt` in the user folder.
+  To bring one in, put the file in `imports/` (both folders are made when the page opens); *import a
+  backup* lists the files there.
+- **On a phone**, *share a backup* opens the share sheet (or copies it when there is none), and
+  *import from the clipboard* reads a backup copied there.
+- **A backup holds** the achievements and medals, lifetime statistics, records, presets, the settings
+  that make sense on another cabinet (looks, sound, feedback, accessibility and keys; never the
+  display, the coin and arcade rules or the online name) and every pack made or imported here. It is a
+  plain text file, at most 4 MB.
+- **Before anything changes** a summary says what the backup would do. *Merge it into this cabinet*
+  then merges:
+  - achievements, medals and records: the best of both cabinets;
+  - lifetime statistics: the larger of each counter;
+  - presets and the carried settings: the backup's replace these (a backup without presets leaves
+    them alone);
+  - packs: added; a pack whose levels are already here is skipped, a broken one is skipped, and a
+    clash of names gets a number.
+- Every save file the merge changes is first copied to `<file>.bak` beside it. Importing the same
+  backup again changes nothing.
+### Records
+
+- One page per mode: the 12 vote modes, the infinite arcade and boss rush. Each shows the **fastest
+  win** (match time; a won match, or a completed run), the **highest score**, the **longest survival**
+  (the round reached) and the **best style rank**, with the holder's initials and the date when
+  known. A record nobody has set reads *none yet*.
+- Left / right (or the *mode* row) changes the mode; the page opens on the mode played last.
+- Humans only, and never in a friendly, a championship heat, practice, the advent calendar or
+  online. Kept in
+  `records.ini`; a backup's records merge in (the better of each).
+
+### Statistics
+
+- Every lifetime number on five pages: *the cabinet* (games, time played, the longest game, rounds
+  cleared, needles placed and fired, knock-outs, close calls, fires, crowns), *the best* (best score
+  and round, longest combo, best style rank, SPINDLE ranks, flawless wins, initials on the boards,
+  the first game and the first SPINDLE rank), *the modes* (games per mode, and which ones were
+  finished), *the rings* (each ring taken) and *the medals* (achievements by tier, online and
+  christmas games, presents opened, advent doors, boss rushes cleared, credits watched).
+- **Most played** mode and **most taken** ring come from the counts; on a tie the one earlier in the
+  list wins, and nothing counted shows nothing.
+- In the attract loop the stats page (9 s) is followed by three of the board's pages, 6 s each.
+
+### Archives
+
+Spindle's own history and the cabinet's, in three sections (the *section* row switches them).
+
+- **Spindle's history:** a page per version, from the first commit on 2026-11-25 to 1.3.0 "goodbye,
+  spindle" (December 2026), each with what it added, from `data/archives.txt`.
+- **This cabinet:** the first game and the first SPINDLE rank (dated), how many records stand (of
+  56), who holds the most, the highest score and the oldest record still standing; then the **world
+  champions**, newest first, ten to a page (CPUs marked). The newest 20 champions are kept in
+  `records.ini` (`[champions]`); a championship adds its winner when the final ends.
+- **Development notes:** 12 short notes from making spindle, each unlocked by a milestone. A locked
+  note shows its title and what it waits for, with the count so far.
+
+  | Note | Unlocked by |
+  |---|---|
+  | the first day | a game played |
+  | on phones | 10 games |
+  | twelve ways to play | a game finished in 3 different modes |
+  | style | the SPINDLE rank |
+  | the same on every machine | 1,000 needles placed |
+  | the music | an hour played in all |
+  | rooms and rollback | an online game finished |
+  | a relay for nothing | 5 online games finished |
+  | snow | a game at christmas |
+  | medals | 10 achievements |
+  | ten bosses | a boss rush cleared |
+  | goodbye | the credits watched to the end |
+
+- In the attract loop, after the statistics board, one archive card for 10 s: the next history page
+  or unlocked note each time round.
+
+### Your spindle story
+
+- One card of the cabinet's life: games, needles, time played, the favourite mode, the best rank, the
+  longest combo, the medals by tier, the best score and the records standing, since the first game.
+- *Save the picture* (desktop) writes the card alone as `screenshots/spindle-story-YYYY-MM-DD.png`.
+  On a phone *share the picture* opens the share sheet with the PNG.
+
+### The end credits
+
+spindle's goodbye, from `data/credits.txt`, with the farewell song (`goodbye.song`) under it.
+
+- **What rolls:** the title; *made by* Pixelated Studios with its logo (a checkerboard that grows
+  finer and more purple toward a large P, the board round the P erased and its last bits coming
+  loose; drawn by code, still and small); what spindle is; what it is built with (SDL 3, Lua 5.4,
+  Mbed TLS, and Mozilla's CA certificates through certifi); where the music and pictures come from;
+  this cabinet's own numbers (the same as the story card); and a thank you. It ends on *goodbye,
+  spindle*, which stops in the middle of the screen and stays.
+- **Rolling them:** the *credits* row in extras, `G` on the attract or insert coin screen
+  (`[Keys.System] credits`), or the first clear of the last spin (they roll on the attract screen
+  once that game is over).
+- **While they roll**, fire, start, enter or a tap fast-forwards (x4) and does it again to go back to
+  the normal pace; back (`Backspace`, `Escape`, `G`, a gamepad's B or a phone's back button) leaves at
+  any time. On the last card, after 2 s, any of those leaves. Opened from extras, leaving goes back to
+  the credits row.
+- **Watching to the end** (the last card arriving, fast-forwarded or not) earns *goodbye, spindle*,
+  which opens the *curtain call* theme, and counts once per roll; leaving early counts nothing.
 
 ## Online
 
@@ -433,7 +647,7 @@ as 1.
 
 ## Achievements
 
-The cabinet keeps lifetime stats and 20 achievements in `progress.ini`. spindle has no player accounts,
+The cabinet keeps lifetime stats and 21 achievements in `progress.ini`. spindle has no player accounts,
 so they belong to the machine: whoever earns one earns it for everyone. Only humans earn them, never the
 attract demo. Each has a line-art icon, shown on its medal and in the stats page's list.
 
@@ -459,6 +673,7 @@ attract demo. Each has a line-art icon, shown on its medal and in the stats page
 | unwrapped | open 10 presents | |
 | door opener | clear 5 advent calendar doors | |
 | all wrapped up | clear all 25 advent calendar doors | |
+| goodbye, spindle | watch the end credits to the end | the curtain call theme |
 
 A look starts switched on when it unlocks; the service menu's progress page (and, on phones, the options
 behind the gear) switches unlocked looks on and off. Looks are only drawing: they change nothing in play.
@@ -468,10 +683,47 @@ uncalibrated.
 **The pop-up.** An achievement plays out low in the column of the player who earned it, in 3 seconds:
 a burst of light and sparks as a medal pops in back side up; the medal flips over to show the icon; the
 name types in letter by letter under it and a shine sweeps across it (with the unlock line, if any,
-once it has typed); then the medal flies up to the trophy counter in the column's top corner ("10 / 20"),
+once it has typed); then the medal flies up to the trophy counter in the column's top corner ("10 / 21"),
 which ticks up with a bump. The medal turning over and landing each have a sound. Several earned at once
 queue up and play one after another in that column. With reduce flashes on there is no burst and no
 shine: the medal and card fade in gently instead.
+
+### Medal tiers
+
+Every achievement is a **bronze** medal when earned; **silver**, **gold** and **platinum** ask for
+harder versions of the same thing. A tier never goes down. A new tier plays the same pop-up in the
+tier's metal. The steps are uncalibrated.
+
+| Achievement | silver | gold | platinum |
+|---|---|---|---|
+| first pin | 50 needles in one game | 100 | 200 |
+| round 10 | reach round 12 | 15 | 20 |
+| round 25 | reach round 30 | 40 | 50 |
+| close shaves | 10 close calls in one game | 20 | 35 |
+| hot hands | catch fire 5 times in one game | 8 | 12 |
+| crowned | take the crown 25 times (lifetime) | 100 | 250 |
+| royalty | take the crown 7 times in one game | 10 | 15 |
+| ring collector | 10 rings in one game | 15 | 25 |
+| ten thousand | score 25000 in one game | 50000 | 75000 |
+| six figures | score 250000 in one game | 500000 | 1000000 |
+| on the board | initials in a table 10 times | 50 | 100 |
+| flawless | 5 flawless wins | 15 | 40 |
+| tourist | finish the infinite arcade and boss rush too | every vote mode 5 times | 20 times |
+| thousand needles | 5000 needles placed on this machine | 20000 | 50000 |
+| long distance | 10 online matches | 50 | 150 |
+| purple patch | the SPINDLE rank 50 times | 200 | 500 |
+| snowed in | 10 matches during the Christmas event | 25 | 50 |
+| unwrapped | open 50 presents | 150 | 400 |
+| door opener | clear 10 advent doors | 15 | 20 |
+| all wrapped up | 100000 points over the 25 doors' best scores | 250000 | 500000 |
+| goodbye, spindle | watch the credits 3 times | 5 | 10 |
+
+- **What tiers unlock:** the cabinet effects (docs/SETTINGS.md "[Effects]") ask for a number of medals
+  at a tier or better, and **every medal platinum** unlocks the *platinum* theme.
+- The stats page and the statistics board's *medals* page count achievements by tier; the medal's
+  colour on every page is its tier's.
+- Game Center keeps the first 20 achievements as they were (bronze); tiers and *goodbye, spindle* are
+  the cabinet's own (docs/GAME_CENTER.md).
 
 ## Themes and needle skins
 
@@ -489,6 +741,8 @@ Text keeps a contrast of at least 7:1 against the background in every theme.
 | phosphor | green phosphor with scanlines | always |
 | festive | snow falling over a pine-green gradient | during the Christmas event, or for good with snowed in |
 | spindle | lilac on a violet gradient | purple patch |
+| platinum | cool silver on a graphite gradient | every medal platinum |
+| curtain call | warm cream and gold on a red velvet curtain: folds, a spotlight from above, footlights below | goodbye, spindle (watch the credits to the end) |
 
 | Needle skin | Look | Available |
 |---|---|---|
@@ -496,11 +750,31 @@ Text keeps a contrast of at least 7:1 against the background in every theme.
 | neon | a glowing cyan tube | always |
 | candy cane | red and white stripes, a ringed ball | during the Christmas event, or for good with snowed in |
 | gold | gold with a glint | six figures |
+| obsidian | volcanic glass with a violet sheen and an ember in the ball | boss rush cleared |
 
 Skins draw the needles stuck in a circle; the needle that was hit and a rival's junk stay classic so
 they read as such. Both are picked in the service menu's video page and the options behind the gear,
 with a live preview. A locked choice is kept in `settings.ini` but drawn as classic until it is earned.
 Themes and skins are only drawing: they change nothing in play.
+
+### The app icon
+
+Every theme has an app icon of its own, the spindle mark dressed in the theme: classic white on black,
+midnight under a moon and stars, paper inked on ruled paper, sunset over the sea, phosphor glowing with
+scanlines, festive in its Christmas wreath, spindle in chunky lilac pixels coming loose, platinum in
+brushed silver, curtain call in gold under a spotlight on a stage, the red curtains tied back. The app icon follows the theme the cabinet draws (the saved one, or festive while the
+Christmas event dresses the cabinet), not a theme a menu is only previewing, and changes once a new
+theme has held for 1.5 seconds, so stepping through themes changes it once. Classic is the installed
+icon.
+
+- **Desktops:** the window's icon changes at once (where the window manager shows one).
+- **iPhone and iPad:** the home screen icon changes, and iOS shows its own note saying so each time.
+- **Android:** the home screen icon changes when you leave the app (home, recents), never while you
+  play. Some launchers remove a shortcut you placed on the home screen when the icon changes; the app
+  stays in the app drawer with its new icon.
+
+"App icon" in the service menu's video page and "icon follows theme" in the pause menu's options turn it
+off (`[Display] theme_icon`), which brings back the installed icon.
 
 ## Christmas
 

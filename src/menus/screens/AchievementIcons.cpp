@@ -191,6 +191,22 @@ void drawAchievementIcon(render::Renderer2D& r, Achievement a, Vec2 o, float rad
         for (int y = 0; y < 5; ++y)
             for (int x = 0; x < 5; ++x) p.dot(-0.44f + 0.22f * static_cast<float>(x), -0.44f + 0.22f * static_cast<float>(y), 0.055f);
         break;
+    case Achievement::Goodbye: { // the sun going down over the horizon
+        p.line(-0.8f, 0.3f, 0.8f, 0.3f);
+        std::vector<Vec2> arc;
+        for (int i = 0; i <= 12; ++i) {
+            const float ang = kPi + kPi * static_cast<float>(i) / 12.0f;
+            arc.push_back(p.at(0.42f * std::cos(ang), 0.3f + 0.42f * std::sin(ang)));
+        }
+        p.r.polyline(arc, p.t, p.col);
+        for (float share : {-0.75f, -0.5f, -0.25f}) {
+            const float ang = kPi * share;
+            p.line(0.56f * std::cos(ang), 0.3f + 0.56f * std::sin(ang), 0.76f * std::cos(ang), 0.3f + 0.76f * std::sin(ang));
+        }
+        p.line(-0.5f, 0.52f, 0.5f, 0.52f);
+        p.line(-0.28f, 0.7f, 0.28f, 0.7f);
+        break;
+    }
     case Achievement::Count: break;
     }
 }

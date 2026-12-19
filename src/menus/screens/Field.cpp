@@ -7,6 +7,7 @@
 #include <format>
 #include <numbers>
 
+#include "arcade/CabinetEffects.hpp"
 #include "menus/screens/Common.hpp"
 
 namespace spindle::menus::screens {
@@ -33,8 +34,12 @@ void drawModeBanner(const ScreenContext& c, const gameplay::Match& m, bool demo)
     case gameplay::ModeId::OneShot: line += "  one try"; break;
     case gameplay::ModeId::Bounty: line += std::format("  first to {},{:03}", mode.target / 1000, mode.target % 1000); break;
     case gameplay::ModeId::Gauntlet: line += std::format("  stage {} of {}", std::min(m.round(), mode.target), mode.target); break;
+    case gameplay::ModeId::Infinite: line += std::format("  round {}", m.round()); break;
+    case gameplay::ModeId::BossRush: line += std::format("  {} of {}", std::min(m.round(), mode.target), mode.target); break;
     default: break;
     }
+    if (!demo && mode.levelPack && c.arcade.extraGame() && c.arcade.extraGame()->finale)
+        line = std::format("the last spin  stage {} of {}", std::min(m.round(), mode.target), mode.target);
     if (demo) line = (c.arcade.showingReplay() ? "replay  " : "demo  ") + line;
     if (m.suddenDeath()) line = "sudden death";
     if (m.phase() == gameplay::MatchPhase::Ready) {
@@ -321,6 +326,22 @@ void drawField(const ScreenContext& c, int s, const gameplay::Match& m, const St
     if (left > 0 && f.twinArmed()) c.r.ring({centre.x, centre.y - px(c, L)}, px(c, ball), px(c, 1.6f), fg.withAlpha(0.55f));
     // Christmas: a holly wreath with ornaments around the core of a Christmas match.
     if (m.config().christmas) drawWreath(c, centre, core + px(c, 6.0f), 1.0f);
+    // The boss slayer look: embers drifting up and out around the core, each on its own slow cycle.
+    if (lookOn(c, arcade::Look::BossSlayer)) {
+        constexpr int kEmbers = 14;
+        const float t = static_cast<float>(c.time);
+        for (int i = 0; i < kEmbers; ++i) {
+            const float seed = static_cast<float>((i * 37) % 23) / 23.0f;
+            const float life = std::fmod(t * (0.35f + 0.25f * seed) + seed, 1.0f); // 0 born at the core, 1 gone
+            const float a = kTau * (static_cast<float>(i) + seed) / kEmbers + 0.4f * std::sin(t * 0.7f + static_cast<float>(i));
+            const float r = core + px(c, 8.0f + 46.0f * life);
+            const Vec2 p{centre.x + r * std::cos(a), centre.y + r * std::sin(a) - px(c, 18.0f) * life};
+            const float glow = reduceFlashes(c) ? 0.6f : 0.65f + 0.35f * std::sin(t * 9.0f + static_cast<float>(i) * 1.7f);
+            const float fade = std::sin(std::numbers::pi_v<float> * life);
+            c.r.fillCircle(p, px(c, 4.0f) * (1.0f - 0.5f * life), kFire.withAlpha(0.35f * fade * glow));
+            c.r.fillCircle(p, px(c, 1.8f) * (1.0f - 0.4f * life), kFireHot.withAlpha(0.9f * fade * glow));
+        }
+    }
     // Gold: a gold halo around the core that shrinks away with the time left.
     if (f.gold(now)) {
         const double goldLeft = ticksToSeconds(now, f.goldUntilTick());
@@ -369,7 +390,9 @@ void drawTries(const ScreenContext& c, int s, const gameplay::Participant& p, in
 } // namespace
 
 // One station's lane: header, tries, the circle and everything around it.
-static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo) {
+// ghostName: this is the ghost's lane (the record's holder), headed "ghost" and their name.
+// fieldZoom: the circle is drawn this much bigger again (the spectator view's lane in focus).
+static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bool demo, std::string_view ghostName = {}, float fieldZoom = 1.0f) {
     const auto& lineup = c.arcade.lineup();
     const std::uint64_t now = m.tickCount();
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
@@ -412,7 +435,11 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     std::string kind = bot ? (brain ? brain->brain().name() : std::string("cpu")) : "player";
     if (const auto online = onlineLaneLabel(c, s)) kind = *online; // "you", a name, a CPU's level
     if (p->team >= 0) kind += std::format("  team {}", p->team + 1);
-    drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite);
+    if (!ghostName.empty()) kind = std::string(ghostName);
+    // A championship heat: the entrant's name under the station (and the CPU's skill after it).
+    if (const std::string_view entrant = demo ? std::string_view{} : c.arcade.heatName(s); !entrant.empty())
+        kind = bot ? std::format("{}  ({})", entrant, kind) : std::string(entrant);
+    drawStationHeader(c, s, kind, out ? colors::kOut : colors::kWhite, ghostName.empty() ? std::string_view{} : std::string_view("ghost"));
     drawOnlineLaneMarks(c, s);
     if (m.mode().knockouts || m.mode().teams) drawTries(c, s, *p, m.maxTries(), now);
     drawModeCounts(c, m, s);
@@ -442,7 +469,7 @@ static void drawLane(const ScreenContext& c, const gameplay::Match& m, int s, bo
     {
         // The circle is drawn a little smaller (the style meter needs the left strip).
         const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
-        const float k = render::ScreenLayout::kFieldScale * (1.0f + 0.035f * beat);
+        const float k = render::ScreenLayout::kFieldScale * fieldZoom * (1.0f + 0.035f * beat);
         c.r.pushTransform(k, {o.x * (1.0f - k), o.y * (1.0f - k)});
         drawField(c, s, m, look, shake);
         c.r.popTransform();
@@ -540,6 +567,94 @@ static void drawSpindleLane(const ScreenContext& c, const gameplay::Match& m, in
     c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.28f * fade));
 }
 
+// Ghost of your best: the record game's lane, drawn into the free column it was given and laid over the
+// screen see-through. A copy of the layout puts the record holder's station in that column.
+static void drawGhostLane(const ScreenContext& c) {
+    const gameplay::Match* g = c.arcade.ghost();
+    const int gs = c.arcade.ghostStation(), at = c.arcade.ghostColumn();
+    if (!g || gs < 0 || gs >= gameplay::kMaxStations || at < 0 || at >= gameplay::kMaxStations || !g->participant(gs)) return;
+    render::ScreenLayout layout = c.layout;
+    layout.columns[static_cast<std::size_t>(gs)] = c.layout.columns[static_cast<std::size_t>(at)];
+    layout.circleCenter[static_cast<std::size_t>(gs)] = c.layout.circleCenter[static_cast<std::size_t>(at)];
+    const ScreenContext gc{c.r, layout, c.arcade, c.time, c.subTick, c.exitHold, c.exitHoldLimit, c.flame, c.touchUi, nullptr, nullptr};
+    const Rect& col = c.layout.columns[static_cast<std::size_t>(at)];
+    constexpr Color kGhost{0.78f, 0.86f, 1.0f, 0.45f};
+    const int w = std::max(8, static_cast<int>(std::ceil(col.w))), h = std::max(8, static_cast<int>(std::ceil(col.h)));
+    if (c.r.beginLayer(at, w, h, true)) {
+        c.r.pushTransform(1.0f, {-col.x, -col.y});
+        drawLane(gc, *g, gs, true, c.arcade.ghostName());
+        c.r.popTransform();
+        if (SDL_Texture* t = c.r.endLayer()) c.r.gradientQuad(t, col, kGhost, kGhost.withAlpha(0.3f));
+    } else {
+        drawLane(gc, *g, gs, true, c.arcade.ghostName()); // no render targets: the lane as it is, under the label
+    }
+    // The record's score as it stands, next to yours.
+    c.r.fillRect({col.x, col.y + px(c, 996), col.w, px(c, 52)}, colors::kBlack.withAlpha(0.55f));
+    textAt(c, std::format("ghost  {}", g->liveScore(gs)), col.x + col.w * 0.5f, col.y + px(c, 1012), 18, kGhost.withAlpha(1.0f));
+}
+
+// [Effects] elimination: the lane of a player just knocked out turns to "out" as the next round
+// gets ready (or at once on a forfeit). Shatter is 1.2's look (the miss's own shards, nothing
+// more); the others take the lane's circle away their own way over the "out" core.
+static void drawElimination(const ScreenContext& c, const gameplay::Match& m, int s) {
+    const auto& p = m.participant(s);
+    if (!p || !p->eliminated || m.stationInRound(s)) return;
+    const auto style = drawnEffects(c).elimination;
+    if (style == config::EliminationStyle::Shatter) return;
+    double since = -1.0;
+    if (p->forfeited) {
+        if (m.tickCount() >= p->eliminatedTick) since = static_cast<double>(m.tickCount() - p->eliminatedTick) * geom::kTickSeconds;
+    } else if (m.phase() == gameplay::MatchPhase::Ready && p->eliminatedRound == m.round() - 1) {
+        since = m.phaseTime();
+    }
+    if (since < 0.0) return;
+    const float k = arcade::eliminationProgress(since);
+    if (k >= 1.0f) return;
+    const Vec2 o = c.layout.circleCenter[static_cast<std::size_t>(s)];
+    const float reach = px(c, static_cast<float>(geom::kNeedleLength + geom::kBallRadius)) * render::ScreenLayout::kFieldScale;
+    const float core = px(c, static_cast<float>(geom::kCoreRadius));
+    const Color tint = stationColor(c, s);
+    const float width = px(c, 3.0f);
+    switch (style) {
+    case config::EliminationStyle::Shatter: break;
+    case config::EliminationStyle::Fade:
+        c.r.ring(o, reach, width, tint.withAlpha(1.0f - k));
+        c.r.fillCircle(o, core, tint.withAlpha(1.0f - k));
+        break;
+    case config::EliminationStyle::Dissolve: {
+        constexpr int kPieces = 48; // the circle's rim, cut into this many pieces
+        constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;
+        for (int i = 0; i < kPieces; ++i) {
+            if (arcade::dissolveCellGone(i, k)) continue;
+            const float a0 = kTurn * static_cast<float>(i) / static_cast<float>(kPieces);
+            const float a1 = kTurn * static_cast<float>(i + 1) / static_cast<float>(kPieces);
+            c.r.line({o.x + std::cos(a0) * reach, o.y + std::sin(a0) * reach}, {o.x + std::cos(a1) * reach, o.y + std::sin(a1) * reach}, width * 1.6f, tint);
+        }
+        break;
+    }
+    case config::EliminationStyle::Implode: {
+        const float r = core + (reach - core) * (1.0f - easeInOut(k));
+        c.r.ring(o, r, width, tint);
+        c.r.ring(o, r * 0.7f, width * 0.6f, tint.withAlpha(0.6f));
+        break;
+    }
+    }
+}
+
+void drawWatchedLane(const ScreenContext& c, const gameplay::Match& m, int s, float fieldZoom) {
+    drawLane(c, m, s, true, {}, fieldZoom);
+    drawStyleHud(c, m, s);
+    // SPINDLE: the lane under its purple wash (the chunky-pixel layer is the cabinet view's own).
+    const auto& p = m.participant(s);
+    if (p && m.phase() != gameplay::MatchPhase::Tally && !p->eliminated && p->style.spindle()) {
+        const Color purple{0.62f, 0.32f, 1.0f, 1.0f};
+        const double left = static_cast<double>(p->style.spindleTicksLeft()) * geom::kTickSeconds;
+        const float fade = static_cast<float>(std::clamp(left, 0.0, 1.0));
+        const Rect& col = c.layout.columns[static_cast<std::size_t>(s)];
+        c.r.gradientRect(col, purple.withAlpha(0.0f), purple.withAlpha(0.3f * fade));
+    }
+}
+
 void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
     const bool tally = m.phase() == gameplay::MatchPhase::Tally;
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
@@ -548,9 +663,12 @@ void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
             drawSpindleLane(c, m, s, demo);
             continue;
         }
+        if (!demo && s == c.arcade.ghostColumn() && !p) continue; // the ghost's lane goes here
         drawLane(c, m, s, demo);
         drawStyleHud(c, m, s);
+        drawElimination(c, m, s);
     }
+    if (!demo) drawGhostLane(c);
     // Someone just reached SPINDLE: a short purple flash over the whole screen.
     for (int s = 0; s < gameplay::kMaxStations; ++s) {
         const auto& p = m.participant(s);
@@ -566,10 +684,10 @@ void drawMatch(const ScreenContext& c, const gameplay::Match& m, bool demo) {
     if (const arcade::Replay* r = c.arcade.showingReplay(); demo && r) {
         band(c, 540, 130, 0.85f); // whose record this is, and the call to play
         textAt(c, std::format("record game  {}  {}", r->name, r->score), midX(c), areaY(c, 552), 24, kGold);
-        if (blink(c.time)) textAt(c, startPrompt(c), midX(c), areaY(c, 604), 36, colors::kWhite);
+        promptAt(c, startPrompt(c), midX(c), areaY(c, 604), 36);
     } else if (demo) {
         band(c, 570, 90, 0.85f); // the call to play stays readable over four busy circles
-        if (blink(c.time)) textAt(c, startPrompt(c), midX(c), areaY(c, 594), 40, colors::kWhite);
+        promptAt(c, startPrompt(c), midX(c), areaY(c, 594), 40);
     }
 }
 

@@ -1,11 +1,11 @@
 # Shown once on the attract screen after an update (the first lines that are not comments, at most 10).
-online: host a room, send the 6-letter code to a friend, and they join your lobby
-online rooms: up to four devices, CPUs for empty seats, emotes and rematches
-a new pause menu: the match frozen behind frosted glass, options, and a 3-2-1 back in
-practice mode: any round or pack level, an aim guide, slow motion and a stats panel
-seven themes and four needle skins - pick them in the options or the pause menu
-new music: ten songs, a track for boss rounds, practice and the lobby, and a jukebox
-achievements land as a medal with their own icon; six new ones, twenty in all
-christmas until 6 january: snow, presents in the rings and a 25-door advent calendar
-game center on iphone and ipad: achievements and a leaderboard for every mode
-fixes: pack and replay names stay as saved, replays keep their mode's target score
+spindle 1.3, goodbye spindle: the last update, from pixelated studios
+extras (X, or the gear): infinite arcade, boss rush and the last spin
+a world championship for 2 to 16 players and cpus, in heats of four
+custom match presets, a rematch, and a ghost of your best to race
+watch cpu matches, record games and online rooms by their code
+level packs to browse, level share codes, and backups
+medal tiers up to platinum, records, statistics and the archives
+the cabinet: attract loop, effects, diagnostics, a connection monitor (N)
+your spindle story on one card, and the end credits (G)
+a curtain call theme for the last bow, and an app icon for every theme

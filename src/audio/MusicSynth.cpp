@@ -28,6 +28,7 @@ constexpr TrackInfo kTracks[kMusicTrackCount] = {
     {"music/title.song", "title", false},       {"music/lobby.song", "lobby", false},   {"music/match_a.song", "match A", true},
     {"music/match_b.song", "match B", true},    {"music/boss.song", "boss", true},      {"music/tally.song", "tally", false},
     {"music/results.song", "results", false},   {"music/practice.song", "practice", false}, {"music/festive.song", "festive", false},
+    {"music/goodbye.song", "goodbye", false},
 };
 
 constexpr JukeboxTrack kJukebox[] = {
@@ -44,6 +45,7 @@ constexpr JukeboxTrack kJukebox[] = {
     {"results", MusicScene::Results, 0.0f, false},
     {"practice", MusicScene::Practice, 0.0f, false},
     {"festive", MusicScene::Festive, 0.0f, false},
+    {"goodbye", MusicScene::Credits, 0.0f, false},
 };
 
 // Gentle peak limiting on the music bus: a quiet song is untouched; a loud moment never reaches 1.
@@ -79,6 +81,7 @@ std::optional<MusicTrack> musicTrackFor(MusicScene scene, bool late) {
     case MusicScene::Results: return MusicTrack::Results;
     case MusicScene::Practice: return MusicTrack::Practice;
     case MusicScene::Festive: return MusicTrack::Festive;
+    case MusicScene::Credits: return MusicTrack::Goodbye;
     }
     return std::nullopt;
 }

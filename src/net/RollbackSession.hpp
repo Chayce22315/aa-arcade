@@ -52,6 +52,9 @@ public:
     std::uint64_t tick() const { return current_.tickCount(); }
     // Every station's input is known for the ticks below this (never above tick()).
     std::uint64_t confirmedTick() const;
+    // The same without the cap at tick(): how far the known input reaches (a watcher plays up to it).
+    // ~0 when no station has input to wait for.
+    std::uint64_t inputFrontier() const;
     // False while the match is over, out of sync, or too far ahead of the slowest input (a stall).
     bool canAdvance() const;
     // Feeds this device's presses for tick() (other stations' entries are ignored) and simulates it.

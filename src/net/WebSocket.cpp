@@ -196,6 +196,25 @@ std::string wsUpgradeRequest(const WsUrl& url, std::string_view route, std::stri
     return r;
 }
 
+std::string wsProbeRequest(const WsUrl& url, std::string_view userAgent) {
+    std::string host = url.host.find(':') != std::string::npos ? "[" + url.host + "]" : url.host;
+    if (url.port != (url.tls ? 443 : 80)) host += ":" + std::to_string(url.port);
+    std::string r = "GET " + (url.path.empty() ? std::string("/") : url.path) + " HTTP/1.1\r\n";
+    r += "Host: " + host + "\r\n";
+    r += "Connection: close\r\n";
+    r += "User-Agent: " + std::string(userAgent) + "\r\n\r\n";
+    return r;
+}
+
+int parseHttpStatus(std::string_view bytes) {
+    const std::string_view line = bytes.substr(0, bytes.find("\r\n"));
+    if (!startsWithNoCase(line, "HTTP/1.") || line.size() < 12 || line[8] != ' ') return 0;
+    int code = 0;
+    const auto [p, ec] = std::from_chars(line.data() + 9, line.data() + 12, code);
+    if (ec != std::errc{} || p != line.data() + 12 || code < 100 || code > 599) return 0;
+    return code;
+}
+
 WsUpgradeReply parseUpgradeReply(std::string_view bytes, std::string_view key) {
     WsUpgradeReply r;
     const std::size_t end = bytes.find("\r\n\r\n");

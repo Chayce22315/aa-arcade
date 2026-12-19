@@ -24,6 +24,9 @@ enum class Action {
     Options, // phones: the gear on attract opens the player options
     Pause,   // phones: the pause button during a solo match
     Online,  // the attract screen: online play (docs/ONLINE.md)
+    Extras,  // the attract screen: the extras (docs/RULES.md "Extras")
+    NetInfo, // online: the connection monitor on and off (docs/ONLINE.md "The connection monitor")
+    Credits, // the attract screen: the end credits (docs/RULES.md "The end credits")
     Count
 };
 
