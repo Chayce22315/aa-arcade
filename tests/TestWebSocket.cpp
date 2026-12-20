@@ -439,6 +439,18 @@ std::optional<Datagram> receiveWithin(WebSocketTransport& t, int ms) {
     return std::nullopt;
 }
 
+// Until the transport has read a close, it still sends down the old connection: a packet sent in
+// that moment is lost like any datagram, and only the next one reconnects. Tests that expect a packet
+// on the new connection wait for this first.
+bool waitUntilDisconnected(const WebSocketTransport& t, int ms) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (!t.connected()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+
 RelayPacket relayPacket(RelayType type) {
     RelayPacket p;
     p.type = type;
@@ -486,6 +498,7 @@ TEST_CASE(ws_transport_routes_reconnects_and_stops_like_the_relay_expects) {
 
     // A restart (1012) is not the end: the next packet comes back on /v1/rejoin/<code>.
     first->sendClose(1012);
+    REQUIRE(waitUntilDisconnected(t, 3000));
     RelayPacket ping = relayPacket(RelayType::Ping);
     ping.token = 77;
     ping.stamp = 9;
@@ -500,7 +513,7 @@ TEST_CASE(ws_transport_routes_reconnects_and_stops_like_the_relay_expects) {
 
     // 1000 is final: nothing reconnects, whatever the game still sends.
     second->sendClose(1000);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE(waitUntilDisconnected(t, 3000));
     REQUIRE(t.send(Endpoint{}, encodeRelay(ping)));
     CHECK(!server.accept(1200).has_value());
 
