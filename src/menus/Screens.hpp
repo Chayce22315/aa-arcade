@@ -24,6 +24,9 @@
 namespace spindle::gameplay::turf {
 class TurfMatch;
 }
+namespace spindle::gameplay::big {
+class BigMatch;
+}
 
 namespace spindle::menus {
 
@@ -116,5 +119,6 @@ void drawWatch(const ScreenContext& ctx, const arcade::WatchMenu& menu, MenuHits
 void drawEndCredits(const ScreenContext& ctx, const arcade::EndCredits& roll);
 // Turf (screens/Turf.cpp): match == nullptr draws the join page, joined = one bit per station.
 void drawTurf(const ScreenContext& ctx, const gameplay::turf::TurfMatch* match, unsigned joined);
+void drawBigSpindle(const ScreenContext& ctx, const gameplay::big::BigMatch* match, unsigned joined); // screens/BigSpindle.cpp
 
 } // namespace spindle::menus

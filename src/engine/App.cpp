@@ -597,7 +597,8 @@ void App::drawFrame(double subTick) {
         ctx.netInfoButton = touchUi() && netInfoAvailable();
         onlineHits_.clear();
         if (turfOpen_)
-            menus::drawTurf(ctx, turf_ ? &*turf_ : nullptr, turfJoined_);
+            coop_ ? menus::drawBigSpindle(ctx, big_ ? &*big_ : nullptr, turfJoined_)
+                  : menus::drawTurf(ctx, turf_ ? &*turf_ : nullptr, turfJoined_);
         else if (endCredits_.isOpen())
             menus::drawEndCredits(ctx, endCredits_);
         else if (practiceMenu_.isOpen())
@@ -638,7 +639,7 @@ void App::drawFrame(double subTick) {
 std::string App::screenKey() const {
     if (service_->isOpen()) return "service:" + service_->pageTitle();
     if (editor_->isOpen() && !editor_->testPlaying()) return "editor";
-    if (turfOpen_) return "turf";
+    if (turfOpen_) return coop_ ? "one big spindle" : "turf";
     if (endCredits_.isOpen()) return "credits";
     if (practiceMenu_.isOpen()) return "practice";
     if (adventMenu_.isOpen()) return "advent";
@@ -892,6 +893,7 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
         rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
     }
     rows.push_back({ExtrasRow::Turf, true, "plus"});
+    rows.push_back({ExtrasRow::BigSpindle, true, "plus"});
     rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
     // Watch: a CPU exhibition any time, and the record games there are.
     {
@@ -974,6 +976,10 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
                 extrasMenu_.close();
                 openTurf();
                 return;
+            case arcade::ExtrasRow::BigSpindle:
+                extrasMenu_.close();
+                openTurf(true);
+                return;
             case arcade::ExtrasRow::Credits:
                 extrasMenu_.close();
                 openCredits(true);
@@ -987,8 +993,10 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
 }
 
 // ---- turf: a join page, then one match; nothing is recorded.
-void App::openTurf() {
+void App::openTurf(bool coop) {
     turfOpen_ = true;
+    coop_ = coop;
+    big_.reset();
     turfJoined_ = 0;
     turf_.reset();
 }
@@ -996,8 +1004,9 @@ void App::openTurf() {
 void App::closeTurf() {
     turfOpen_ = false;
     turf_.reset();
+    big_.reset();
     audio_.play(audio::SoundId::MenuBack);
-    extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::Turf);
+    extrasMenu_.open(extrasEntries(), coop_ ? arcade::ExtrasRow::BigSpindle : arcade::ExtrasRow::Turf);
 }
 
 void App::updateTurf(const input::TickInput& in) {
@@ -1021,6 +1030,11 @@ void App::updateTurf(const input::TickInput& in) {
         fire |= 1u << std::clamp(static_cast<int>(tx * 4.0f), 0, 3);
     }
 
+    if (coop_) {
+        updateBigSpindle(fire, start);
+        return;
+    }
+
     if (turf_ && turf_->over()) {
         if (fire || start) turf_.reset(), audio_.play(audio::SoundId::MenuSelect);
         return;
@@ -1041,6 +1055,31 @@ void App::updateTurf(const input::TickInput& in) {
     for (int s = 0; s < gameplay::turf::kStations; ++s)
         if (turf_->station(s).crashed && turf_->station(s).crashedAt == turf_->now()) audio_.play(audio::SoundId::Fail);
     if (turf_->over()) audio_.play(audio::SoundId::Winner);
+}
+
+void App::updateBigSpindle(unsigned fire, bool start) {
+    if (big_ && big_->over()) {
+        if (fire || start) big_.reset(), audio_.play(audio::SoundId::MenuSelect);
+        return;
+    }
+    if (!big_) {
+        if (start || (fire & turfJoined_)) {
+            big_.emplace(turfJoined_ | fire, ticks_ * 2 + 1);
+            audio_.play(audio::SoundId::RoundStart);
+        } else if (fire) {
+            turfJoined_ |= fire;
+            audio_.play(audio::SoundId::Join);
+        }
+        return;
+    }
+    const std::size_t before = big_->needles().size();
+    const int lives = big_->lives();
+    const int phase = big_->phase();
+    big_->tick(fire);
+    if (big_->needles().size() > before) audio_.play(audio::SoundId::Needle1);
+    if (big_->lives() < lives) audio_.play(audio::SoundId::Fail);
+    if (big_->phase() > phase) audio_.play(audio::SoundId::RoundStart);
+    if (big_->result() == gameplay::big::Result::Won) audio_.play(audio::SoundId::Winner);
 }
 
 // ---- the end credits: credits.txt and this cabinet's numbers, rolled over the farewell song.

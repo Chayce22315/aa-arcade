@@ -2172,6 +2172,21 @@ void SelfTest::build() {
         return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Turf;
     }, 5);
 
+    // One Big Spindle: join, start, let the CPUs work, tap back.
+    waitFor("big spindle: down to the row", extrasTo(arcade::ExtrasRow::BigSpindle), 10);
+    add("big spindle: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    add("big spindle: P1 joins", taps(SDL_SCANCODE_LCTRL, 1));
+    add("big spindle: a beat", settle(0.3));
+    add("big spindle: P1 starts it", taps(SDL_SCANCODE_LCTRL, 1));
+    waitFor("big spindle: the match is running", [this] { return app_.turfPlaying(); }, 3);
+    add("big spindle: the CPUs throw", settle(10.0));
+    shot("75_big_spindle");
+    add("big spindle: tap the back button", once([this] { tapScreen(0.075f, 0.08f); }));
+    waitFor("big spindle: the extras, on the row", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::BigSpindle;
+    }, 5);
+
     waitFor("backup: down to the backup", extrasTo(arcade::ExtrasRow::Backup), 5);
     add("backup: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
     // Phones share the backup instead of writing exports/, and import it by pasting. The self-test keeps

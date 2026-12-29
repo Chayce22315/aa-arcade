@@ -25,6 +25,7 @@ enum class ExtrasRow {
     Packs,
     Backup,
     Turf, // spindle plus: four players, one circle
+    BigSpindle, // spindle plus: co-op boss
     Credits,
 };
 

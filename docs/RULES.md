@@ -47,6 +47,13 @@ the claim stays. Hitting a needle costs the throw and 1 s. The match ends when t
 claimed or after 90 s; the largest share wins. CPUs fill empty sides. Nothing is recorded. The
 numbers are uncalibrated.
 
+## One Big Spindle
+
+Extras, "one big spindle" (spindle plus): co-op. All four stations fire at once into one boss circle.
+Three phases want 18, 24 and 30 needles, each within 60 s, with a meaner spin each time. A crash costs
+one of 5 shared lives and stuns that station for 1 s. CPUs fill empty sides. Local only, nothing is
+recorded. The numbers are uncalibrated.
+
 ## Game modes
 
 Every mode keeps the shared circle: all stations play the same round at the same time. Scores, the

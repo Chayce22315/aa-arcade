@@ -10,6 +10,7 @@
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/BackupMerge.hpp"
 #include "arcade/EndCredits.hpp"
+#include "gameplay/BigSpindle.hpp"
 #include "gameplay/Turf.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/Spectate.hpp"
@@ -192,12 +193,13 @@ private:
     // credits key on the attract screen, or the last spin's first clear (once the machine is back on attract).
     void openCredits(bool fromExtras);
     // Turf, from the extras.
-    void openTurf();
+    void openTurf(bool coop = false); // coop: One Big Spindle shares these pages
 public:
-    bool turfPlaying() const { return turf_.has_value(); } // the self-test asks
+    bool turfPlaying() const { return turf_.has_value() || big_.has_value(); } // the self-test asks
 private:
     void closeTurf();
     void updateTurf(const input::TickInput& in);
+    void updateBigSpindle(unsigned fire, bool start);
     void updateEndCredits(const input::TickInput& in, double dt);
     // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
     void openPages(arcade::PagesKind kind);
@@ -288,6 +290,8 @@ private:
     bool turfOpen_ = false;
     unsigned turfJoined_ = 0;
     std::optional<gameplay::turf::TurfMatch> turf_; // empty on the join page
+    bool coop_ = false; // the open page is One Big Spindle
+    std::optional<gameplay::big::BigMatch> big_;
     std::optional<int> creditsDue_; // the last spin was cleared for the first time: roll on attract (its station)
     arcade::SpectatorView spectator_;
     net::NetMonitor monitor_;
