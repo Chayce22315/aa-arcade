@@ -39,6 +39,14 @@ match has started.
 - With only one mode switched on, the screen is for joining only: pressing start again begins.
 - Touch: tap a column to join; a joined column splits into thirds (left / vote / right).
 
+## Turf
+
+Extras, "turf" (spindle plus): all four stations fire at once, from four sides, into one circle.
+A stuck needle claims 21 degrees of the ring around it, taking it from rivals, and drops after 8 s;
+the claim stays. Hitting a needle costs the throw and 1 s. The match ends when the whole ring is
+claimed or after 90 s; the largest share wins. CPUs fill empty sides. Nothing is recorded. The
+numbers are uncalibrated.
+
 ## Game modes
 
 Every mode keeps the shared circle: all stations play the same round at the same time. Scores, the

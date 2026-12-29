@@ -218,6 +218,8 @@ void App::pumpEvents() {
             if (e.key.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) {
                 if (service_ && service_->isOpen()) {
                     service_->back();
+                } else if (turfOpen_) {
+                    closeTurf();
                 } else if (endCredits_.isOpen()) {
                     endCredits_.back();
                 } else if (practiceMenu_.isOpen()) {
@@ -364,6 +366,8 @@ void App::tick(std::uint64_t tickEndNs) {
             audio_.play(audio::SoundId::MenuSelect);
         } else if (editor_->isOpen() && !editor_->testPlaying()) {
             editor_->update(in, dt);
+        } else if (turfOpen_) {
+            updateTurf(in);
         } else if (endCredits_.isOpen()) {
             updateEndCredits(in, dt);
         } else if (practiceMenu_.isOpen()) {
@@ -592,7 +596,9 @@ void App::drawFrame(double subTick) {
         if (netInfo_ && netInfoAvailable()) ctx.monitor = &monitor_;
         ctx.netInfoButton = touchUi() && netInfoAvailable();
         onlineHits_.clear();
-        if (endCredits_.isOpen())
+        if (turfOpen_)
+            menus::drawTurf(ctx, turf_ ? &*turf_ : nullptr, turfJoined_);
+        else if (endCredits_.isOpen())
             menus::drawEndCredits(ctx, endCredits_);
         else if (practiceMenu_.isOpen())
             menus::drawPracticeSetup(ctx, practiceMenu_, practiceHits_);
@@ -632,6 +638,7 @@ void App::drawFrame(double subTick) {
 std::string App::screenKey() const {
     if (service_->isOpen()) return "service:" + service_->pageTitle();
     if (editor_->isOpen() && !editor_->testPlaying()) return "editor";
+    if (turfOpen_) return "turf";
     if (endCredits_.isOpen()) return "credits";
     if (practiceMenu_.isOpen()) return "practice";
     if (adventMenu_.isOpen()) return "advent";
@@ -884,6 +891,7 @@ std::vector<arcade::ExtrasEntry> App::extrasEntries() const {
         const std::size_t packs = files + (arcade_->christmasActive() ? 3u : 2u);
         rows.push_back({ExtrasRow::Packs, true, std::format("{} packs", packs)});
     }
+    rows.push_back({ExtrasRow::Turf, true, "plus"});
     rows.push_back({ExtrasRow::Backup, true, touchUi() ? std::string() : std::string("exports/ and imports/")});
     // Watch: a CPU exhibition any time, and the record games there are.
     {
@@ -962,6 +970,10 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
                 extrasMenu_.close();
                 openWatch();
                 return;
+            case arcade::ExtrasRow::Turf:
+                extrasMenu_.close();
+                openTurf();
+                return;
             case arcade::ExtrasRow::Credits:
                 extrasMenu_.close();
                 openCredits(true);
@@ -972,6 +984,63 @@ void App::updateExtrasMenu(const input::TickInput& in, double dt) {
             break;
         }
     }
+}
+
+// ---- turf: a join page, then one match; nothing is recorded.
+void App::openTurf() {
+    turfOpen_ = true;
+    turfJoined_ = 0;
+    turf_.reset();
+}
+
+void App::closeTurf() {
+    turfOpen_ = false;
+    turf_.reset();
+    audio_.play(audio::SoundId::MenuBack);
+    extrasMenu_.open(extrasEntries(), arcade::ExtrasRow::Turf);
+}
+
+void App::updateTurf(const input::TickInput& in) {
+    const auto pressed = [&in](input::Action a) { return in.systemPressed[static_cast<std::size_t>(a)]; };
+    if (pressed(input::Action::MenuBack) || pressed(input::Action::Exit)) {
+        closeTurf();
+        return;
+    }
+    unsigned fire = 0;
+    bool start = false;
+    for (std::size_t s = 0; s < in.stationPressed.size(); ++s) {
+        if (in.stationPressed[s][static_cast<std::size_t>(input::Action::Fire)]) fire |= 1u << s;
+        if (in.stationPressed[s][static_cast<std::size_t>(input::Action::Start)]) start = true;
+    }
+    // Phones: a tap fires for its column; the top left corner leaves.
+    for (const auto& [tx, ty] : in.taps) {
+        if (tx < 0.12f && ty < 0.15f) {
+            closeTurf();
+            return;
+        }
+        fire |= 1u << std::clamp(static_cast<int>(tx * 4.0f), 0, 3);
+    }
+
+    if (turf_ && turf_->over()) {
+        if (fire || start) turf_.reset(), audio_.play(audio::SoundId::MenuSelect);
+        return;
+    }
+    if (!turf_) {
+        if (start || (fire & turfJoined_)) {
+            turf_.emplace(turfJoined_ | fire, ticks_ * 2 + 1);
+            audio_.play(audio::SoundId::RoundStart);
+        } else if (fire) {
+            turfJoined_ |= fire;
+            audio_.play(audio::SoundId::Join);
+        }
+        return;
+    }
+    turf_->tick(fire);
+    for (const gameplay::turf::Claim& c : turf_->claims())
+        if (c.tick == turf_->now()) audio_.play(audio::SoundId::Needle1);
+    for (int s = 0; s < gameplay::turf::kStations; ++s)
+        if (turf_->station(s).crashed && turf_->station(s).crashedAt == turf_->now()) audio_.play(audio::SoundId::Fail);
+    if (turf_->over()) audio_.play(audio::SoundId::Winner);
 }
 
 // ---- the end credits: credits.txt and this cabinet's numbers, rolled over the farewell song.

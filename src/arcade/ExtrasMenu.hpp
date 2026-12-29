@@ -24,6 +24,7 @@ enum class ExtrasRow {
     Story,
     Packs,
     Backup,
+    Turf, // spindle plus: four players, one circle
     Credits,
 };
 

@@ -20,6 +20,7 @@ std::string_view extrasRowName(ExtrasRow row) {
     case ExtrasRow::Story: return "your spindle story";
     case ExtrasRow::Packs: return "level packs";
     case ExtrasRow::Backup: return "backup";
+    case ExtrasRow::Turf: return "turf";
     case ExtrasRow::Credits: return "credits";
     }
     return "?";
@@ -39,6 +40,7 @@ std::string_view extrasRowBlurb(ExtrasRow row) {
     case ExtrasRow::Story: return "your time with spindle on one card, to keep or share";
     case ExtrasRow::Packs: return "every level pack: play, practise, edit or share";
     case ExtrasRow::Backup: return "move your progress, records and settings to another device";
+    case ExtrasRow::Turf: return "who can take up the whole circle?";
     case ExtrasRow::Credits: return "goodbye, spindle";
     }
     return "";

@@ -10,6 +10,7 @@
 #include "arcade/ArcadeMachine.hpp"
 #include "arcade/BackupMerge.hpp"
 #include "arcade/EndCredits.hpp"
+#include "gameplay/Turf.hpp"
 #include "arcade/OnlinePlay.hpp"
 #include "arcade/Spectate.hpp"
 #include "arcade/WatchMenu.hpp"
@@ -185,11 +186,15 @@ private:
     // The extras or a page of them.
     bool extrasOpen() const {
         return extrasMenu_.isOpen() || presetsMenu_.isOpen() || championshipMenu_.isOpen() || packBrowser_.isOpen() ||
-               backupMenu_.isOpen() || pagesMenu_.isOpen() || watchMenu_.isOpen() || endCredits_.isOpen();
+               backupMenu_.isOpen() || pagesMenu_.isOpen() || watchMenu_.isOpen() || endCredits_.isOpen() || turfOpen_;
     }
     // The end credits (docs/RULES.md "The end credits"): from the extras (leaving goes back there), the
     // credits key on the attract screen, or the last spin's first clear (once the machine is back on attract).
     void openCredits(bool fromExtras);
+    // Turf, from the extras.
+    void openTurf();
+    void closeTurf();
+    void updateTurf(const input::TickInput& in);
     void updateEndCredits(const input::TickInput& in, double dt);
     // Records, statistics, the archives and your spindle story (docs/RULES.md "Extras").
     void openPages(arcade::PagesKind kind);
@@ -277,6 +282,9 @@ private:
     arcade::WatchMenu watchMenu_;
     menus::MenuHits watchHits_;
     arcade::EndCredits endCredits_;
+    bool turfOpen_ = false;
+    unsigned turfJoined_ = 0;
+    std::optional<gameplay::turf::TurfMatch> turf_; // empty on the join page
     std::optional<int> creditsDue_; // the last spin was cleared for the first time: roll on attract (its station)
     arcade::SpectatorView spectator_;
     net::NetMonitor monitor_;

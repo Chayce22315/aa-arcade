@@ -21,6 +21,10 @@
 #include "render/Layout.hpp"
 #include "render/Renderer2D.hpp"
 
+namespace spindle::gameplay::turf {
+class TurfMatch;
+}
+
 namespace spindle::menus {
 
 // Where online play's pages drew their rows and keypad keys in the last frame (screen pixels), for taps.
@@ -110,5 +114,7 @@ void drawPages(const ScreenContext& ctx, const arcade::PagesMenu& menu, MenuHits
 void drawWatch(const ScreenContext& ctx, const arcade::WatchMenu& menu, MenuHits& hits);
 // The end credits (screens/EndCredits.cpp): the roll over black, the studio's logo, the last card.
 void drawEndCredits(const ScreenContext& ctx, const arcade::EndCredits& roll);
+// Turf (screens/Turf.cpp): match == nullptr draws the join page, joined = one bit per station.
+void drawTurf(const ScreenContext& ctx, const gameplay::turf::TurfMatch* match, unsigned joined);
 
 } // namespace spindle::menus

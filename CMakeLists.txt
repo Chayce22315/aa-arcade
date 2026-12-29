@@ -278,6 +278,7 @@ add_library(spindle_core STATIC
   src/arcade/LevelEditor.cpp
   src/gameplay/Modes.cpp
   src/gameplay/Match.cpp
+  src/gameplay/Turf.cpp
   src/gameplay/StateHash.cpp
   src/gameplay/CachingLevelProvider.cpp
   src/players/PlayerManager.cpp
@@ -410,6 +411,7 @@ add_library(spindle_platform STATIC
   src/menus/screens/Packs.cpp
   src/menus/screens/Pages.cpp
   src/menus/screens/EndCredits.cpp
+  src/menus/screens/Turf.cpp
   src/menus/screens/NetMonitor.cpp
   src/menus/screens/Spectator.cpp
   src/menus/screens/Online.cpp
@@ -541,6 +543,7 @@ if(SPINDLE_BUILD_TESTS)
     tests/TestPresets.cpp
     tests/TestChampionship.cpp
     tests/TestExtras.cpp
+    tests/TestTurf.cpp
     tests/TestPresetsMenu.cpp
     tests/TestChampionshipMenu.cpp
     tests/TestPackLibrary.cpp

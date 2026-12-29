@@ -2151,6 +2151,26 @@ void SelfTest::build() {
         return !app_.packBrowser().isOpen() && app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Packs;
     }, 5);
 
+    // Turf: join with P1, start, let it fill up, leave back to the extras.
+    waitFor("turf: up to the row", extrasTo(arcade::ExtrasRow::Turf), 10);
+    add("turf: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
+    add("turf: let the join page draw", settle(0.3));
+    shot("73_turf_join");
+    add("turf: P1 joins", taps(SDL_SCANCODE_LCTRL, 1));
+    add("turf: a beat", settle(0.3));
+    add("turf: P1 fires again, the match starts", taps(SDL_SCANCODE_LCTRL, 1));
+    add("turf: the countdown and some claims", settle(12.0));
+    add("turf: P1 fires", taps(SDL_SCANCODE_LCTRL, 1));
+    add("turf: let it land", settle(0.4));
+    phoneShot("74_turf_match_phone");
+    add("turf: let it draw", settle(0.2));
+    shot("74_turf_match");
+    add("turf: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    waitFor("turf: the extras, on turf", [this] {
+        const auto* at = app_.extrasMenu().current();
+        return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Turf;
+    }, 5);
+
     waitFor("backup: down to the backup", extrasTo(arcade::ExtrasRow::Backup), 5);
     add("backup: enter opens it", taps(SDL_SCANCODE_RETURN, 1));
     // Phones share the backup instead of writing exports/, and import it by pasting. The self-test keeps
