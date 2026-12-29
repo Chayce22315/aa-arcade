@@ -73,7 +73,7 @@ void drawTurf(const ScreenContext& c, const gameplay::turf::TurfMatch* match, un
             const float half = static_cast<float>((turf::kClaimHalfWidth + 0.5) * step);
             const float a = static_cast<float>(spin + cl.angle);
             arc(c.r, mid, (120.0f + 60.0f * easeOut(t)) * k, a - half, a + half, 8.0f * k * (1.0f - t), colorOf(cl.owner).withAlpha(1.0f - t));
-            if (cl.stolen > 0) sparkle(c, at(a, turf::kNeedleLength + 40.0 * static_cast<double>(easeOut(t))), 16.0f * k * (1.0f - t), colorOf(cl.owner));
+            if (cl.stolen > 0) sparkle(c, at(static_cast<double>(a), turf::kNeedleLength + 40.0 * static_cast<double>(easeOut(t))), 16.0f * k * (1.0f - t), colorOf(cl.owner));
         }
 
     for (int s = 0; s < turf::kStations; ++s) {
