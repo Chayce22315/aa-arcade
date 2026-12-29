@@ -27,6 +27,13 @@ void drawTurf(const ScreenContext& c, const gameplay::turf::TurfMatch* match, un
 
     textAt(c, "WHO CAN TAKE UP THE WHOLE CIRCLE?", mid.x, areaY(c, 30), 30, colors::kWhite);
 
+    // Phones: the back button. It sits inside the corner that App::updateTurf treats as "leave".
+    if (c.touchUi) {
+        const Rect b{c.layout.width * 0.035f, c.layout.height * 0.03f, c.layout.width * 0.08f, c.layout.height * 0.10f};
+        frame(c, b, px(c, 2.5f), colors::kWhite);
+        textAt(c, "< BACK", b.x + b.w * 0.5f, b.y + b.h * 0.5f - capPx(c, 22) * 0.5f, 22, colors::kWhite);
+    }
+
     if (!match) {
         c.r.ring(mid, static_cast<float>(turf::kNeedleLength) * k, 2.0f * k, colors::kFaint);
         for (int s = 0; s < turf::kStations; ++s) {

@@ -2159,13 +2159,14 @@ void SelfTest::build() {
     add("turf: P1 joins", taps(SDL_SCANCODE_LCTRL, 1));
     add("turf: a beat", settle(0.3));
     add("turf: P1 fires again, the match starts", taps(SDL_SCANCODE_LCTRL, 1));
+    waitFor("turf: the match is running", [this] { return app_.turfPlaying(); }, 3);
     add("turf: the countdown and some claims", settle(12.0));
     add("turf: P1 fires", taps(SDL_SCANCODE_LCTRL, 1));
     add("turf: let it land", settle(0.4));
     phoneShot("74_turf_match_phone");
     add("turf: let it draw", settle(0.2));
     shot("74_turf_match");
-    add("turf: back to the extras", taps(SDL_SCANCODE_BACKSPACE, 1));
+    add("turf: tap the back button", once([this] { tapScreen(0.075f, 0.08f); }));
     waitFor("turf: the extras, on turf", [this] {
         const auto* at = app_.extrasMenu().current();
         return app_.extrasMenu().isOpen() && at && at->row == arcade::ExtrasRow::Turf;

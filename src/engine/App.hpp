@@ -193,6 +193,9 @@ private:
     void openCredits(bool fromExtras);
     // Turf, from the extras.
     void openTurf();
+public:
+    bool turfPlaying() const { return turf_.has_value(); } // the self-test asks
+private:
     void closeTurf();
     void updateTurf(const input::TickInput& in);
     void updateEndCredits(const input::TickInput& in, double dt);
